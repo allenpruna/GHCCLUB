@@ -1,0 +1,62 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, "../../../..");
+
+dotenv.config({ path: path.resolve(root, ".env") });
+
+function int(v: string | undefined, dflt: number) {
+  const n = v ? parseInt(v, 10) : NaN;
+  return Number.isFinite(n) ? n : dflt;
+}
+
+export const config = {
+  port: int(process.env.PORT, 8787),
+  host: process.env.HOST ?? "0.0.0.0",
+  nodeEnv: process.env.NODE_ENV ?? "development",
+  databaseUrl:
+    process.env.DATABASE_URL ?? "postgres://ghc:ghc_dev_only@localhost:5433/ghc_club",
+  clubPasscode: process.env.CLUB_PASSCODE ?? "",
+  sessionSecret: process.env.SESSION_SECRET ?? "dev-only-change-me-please-32chars!!",
+  adminUsername: (process.env.ADMIN_USERNAME ?? "").trim().toLowerCase(),
+  uploadDir: path.isAbsolute(process.env.UPLOAD_DIR ?? "") ? (process.env.UPLOAD_DIR as string) : path.join(root, process.env.UPLOAD_DIR ?? "data/uploads"),
+  thumbDir: path.isAbsolute(process.env.THUMB_DIR ?? "") ? (process.env.THUMB_DIR as string) : path.join(root, process.env.THUMB_DIR ?? "data/thumbs"),
+  maxUploadBytes: int(process.env.MAX_UPLOAD_MB, 20) * 1024 * 1024,
+  cookieDomain: process.env.COOKIE_DOMAIN || undefined,
+  corsOrigin: (process.env.CORS_ORIGIN ?? "http://localhost:5173").split(",").map((s) => s.trim()).filter(Boolean),
+  trustProxy: process.env.NODE_ENV === "production",
+};
+
+export const CHANNELS = [
+  { id: "class_d", displayName: "Class D", requiredExp: 0 },
+  { id: "class_c", displayName: "Class C", requiredExp: 250 },
+  { id: "class_b", displayName: "Class B", requiredExp: 750 },
+  { id: "class_a", displayName: "Class A", requiredExp: 1500 },
+  { id: "class_s", displayName: "Class S", requiredExp: 3000 },
+] as const;
+
+export const EXP_REWARDS = {
+  textMessage: 2,
+  image: 5,
+  file: 5,
+  voiceJoinPer10Min: 5,
+  voiceActivePer10Min: 1,
+} as const;
+
+export function levelForExp(exp: number): { level: number; currentExp: number; nextLevelExp: number; progress: number } {
+  const need = (lvl: number) => Math.floor(100 * Math.pow(lvl - 1, 1.6));
+  let level = 1;
+  while (need(level + 1) <= exp) level++;
+  const cur = need(level);
+  const next = need(level + 1);
+  return { level, currentExp: exp - cur, nextLevelExp: next - cur, progress: next === cur ? 1 : (exp - cur) / (next - cur) };
+}
+
+export function assertProdSecrets() {
+  if (config.nodeEnv === "production") {
+    if (!process.env.CLUB_PASSCODE) throw new Error("CLUB_PASSCODE env is required in production");
+    if ((process.env.SESSION_SECRET ?? "").length < 32) throw new Error("SESSION_SECRET must be >=32 chars in production");
+  }
+}

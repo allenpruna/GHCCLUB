@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ghc-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ghc
+      POSTGRES_PASSWORD: ghc_dev_only
+      POSTGRES_DB: ghc_club
+    ports:
+      - "5433:5432"
+    volumes:
+      - ghc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ghc -d ghc_club"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  ghc_pgdata:

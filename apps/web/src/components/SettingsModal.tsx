@@ -1,0 +1,174 @@
+import { useEffect, useRef, useState } from "react";
+import { api, type Settings } from "../lib/api";
+import Avatar from "./Avatar";
+import { listAudioDevices } from "../lib/voice";
+
+interface Props { me: any; settings: Settings; onSave: (s: Settings) => void; onClose: () => void; onLogout: () => void; voiceLevel?: number; initialTab?: "audio" | "appearance" | "notifications" | "account" | "profile"; onAvatarChange?: (url: string | null) => void }
+
+function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+  return <button type="button" className={`toggle${on ? " on" : ""}`} onClick={onClick} aria-label={label} aria-pressed={on} />;
+}
+
+export default function SettingsModal({ me, settings, onSave, onClose, onLogout, initialTab, onAvatarChange }: Props) {
+  const [tab, setTab] = useState<"audio" | "appearance" | "notifications" | "account" | "profile">(initialTab ?? "audio");
+  const [s, setS] = useState<Settings>(settings);
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
+  const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
+  const [canOutput, setCanOutput] = useState(false);
+  const [level, setLevel] = useState(0);
+  const [testing, setTesting] = useState(false);
+  const [profile, setProfile] = useState<any>(null);
+  const [avatarOverride, setAvatarOverride] = useState<string | null | undefined>(undefined);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarErr, setAvatarErr] = useState("");
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const displayAvatar = avatarOverride !== undefined ? avatarOverride : (profile?.user?.avatarUrl ?? me.avatarUrl ?? null);
+
+  async function onAvatarFile(f: File) {
+    setAvatarErr("");
+    if (!f.type.startsWith("image/")) { setAvatarErr("Please choose an image file."); return; }
+    if (f.size > 5 * 1024 * 1024) { setAvatarErr("Image must be 5 MB or smaller."); return; }
+    setAvatarBusy(true);
+    try {
+      const r = await api.uploadAvatar(f);
+      setAvatarOverride(r.avatarUrl);
+      onAvatarChange?.(r.avatarUrl);
+    } catch (e: any) { setAvatarErr(e.message ?? "Upload failed"); }
+    finally { setAvatarBusy(false); }
+  }
+  async function removeAvatar() {
+    setAvatarBusy(true); setAvatarErr("");
+    try { await api.deleteAvatar(); setAvatarOverride(null); onAvatarChange?.(null); }
+    catch (e: any) { setAvatarErr(e.message ?? "Could not remove picture"); }
+    finally { setAvatarBusy(false); }
+  }
+  const [saved, setSaved] = useState(false);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number>(0);
+
+  useEffect(() => {
+    listAudioDevices().then((d) => { setInputs(d.inputs); setOutputs(d.outputs); setCanOutput(d.canSelectOutput); }).catch(() => {});
+    api.profile().then(setProfile).catch(() => {});
+    navigator.mediaDevices?.addEventListener?.("devicechange", () => listAudioDevices().then((d) => { setInputs(d.inputs); setOutputs(d.outputs); }).catch(() => {}));
+    return () => { stopTest(); };
+  }, []); // eslint-disable-line
+
+  function stopTest() {
+    cancelAnimationFrame(rafRef.current);
+    streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; setTesting(false); setLevel(0);
+  }
+  async function testMic() {
+    if (testing) { stopTest(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: s.micDeviceId ? { deviceId: { exact: s.micDeviceId } } : true });
+      streamRef.current = stream; setTesting(true);
+      const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(stream);
+      const an = ctx.createAnalyser(); an.fftSize = 256; src.connect(an);
+      const buf = new Uint8Array(an.frequencyBinCount);
+      const loop = () => { an.getByteFrequencyData(buf); const avg = buf.reduce((a, b) => a + b, 0) / buf.length; setLevel(Math.min(100, avg * 1.6)); rafRef.current = requestAnimationFrame(loop); };
+      loop();
+    } catch { /* permission denied shown by browser */ }
+  }
+  async function testOutput() {
+    try {
+      const a = new Audio(); a.src = "data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAAAAA=";
+      if (s.speakerDeviceId && "setSinkId" in a) await (a as any).setSinkId(s.speakerDeviceId);
+      await a.play();
+    } catch {}
+  }
+  function patch(p: Partial<Settings>) { const n = { ...s, ...p }; setS(n); onSave(n); setSaved(true); setTimeout(() => setSaved(false), 1200); }
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="modal wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Settings">
+        <div className="modal-head"><h2>Settings {saved && <span style={{ fontSize: 12, color: "var(--accent)" }}>· saved</span>}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close settings">✕</button></div>
+        <div className="settings-tabs" style={{ marginTop: 12 }}>
+          {(["audio", "appearance", "notifications", "account", "profile"] as const).map((t) => (
+            <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>
+          ))}
+        </div>
+        <div className="modal-body">
+          {tab === "audio" && (
+            <>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Microphone</div><div className="sdesc">Used for voice chat</div></div>
+                <select value={s.micDeviceId ?? ""} onChange={(e) => patch({ micDeviceId: e.target.value || undefined })} style={{ background: "#12161d", border: "1px solid var(--border)", borderRadius: 8, padding: "7px 9px", maxWidth: 220 }} aria-label="Microphone">
+                  <option value="">System default</option>
+                  {inputs.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Microphone ${i + 1}`}</option>)}
+                </select></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Test microphone</div><div className="sdesc">{testing ? "Speak — the meter should move" : "Check your input level"}</div></div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}><div className="mic-meter"><i style={{ width: `${level}%` }} /></div>
+                  <button className="mini-btn" onClick={() => void testMic()}>{testing ? "Stop" : "Test"}</button></div></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Output device</div>
+                <div className="sdesc">{canOutput ? "Speakers / headphones for voice & music" : "This browser can't select output devices — your system default is used."}</div></div>
+                <div style={{ display: "flex", gap: 8 }}><select disabled={!canOutput} value={s.speakerDeviceId ?? ""} onChange={(e) => patch({ speakerDeviceId: e.target.value || undefined })}
+                  style={{ background: "#12161d", border: "1px solid var(--border)", borderRadius: 8, padding: "7px 9px", maxWidth: 200 }} aria-label="Output device">
+                  <option value="">System default</option>{outputs.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Output ${i + 1}`}</option>)}</select>
+                  <button className="mini-btn" onClick={() => void testOutput()}>Test</button></div></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Input volume</div><div className="sdesc">Applied to your microphone</div></div>
+                <input type="range" min={0} max={100} value={s.inputVolume ?? 80} onChange={(e) => patch({ inputVolume: +e.target.value })} aria-label="Input volume" /></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Output volume</div><div className="sdesc">Voice & music playback</div></div>
+                <input type="range" min={0} max={100} value={s.outputVolume ?? 80} onChange={(e) => patch({ outputVolume: +e.target.value })} aria-label="Output volume" /></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Start muted</div><div className="sdesc">Join voice with the microphone off</div></div>
+                <Toggle on={!!s.micMutedByDefault} onClick={() => patch({ micMutedByDefault: !s.micMutedByDefault })} label="Start muted" /></div>
+            </>
+          )}
+          {tab === "appearance" && (
+            <>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Compact messages</div><div className="sdesc">Denser chat rows</div></div>
+                <Toggle on={!!s.compact} onClick={() => patch({ compact: !s.compact })} label="Compact mode" /></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Reduce motion</div><div className="sdesc">Calmer animations (also follows your OS setting)</div></div>
+                <Toggle on={!!s.reduceMotion} onClick={() => patch({ reduceMotion: !s.reduceMotion })} label="Reduce motion" /></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Accent</div><div className="sdesc">The presence green, or sky blue</div></div>
+                <div style={{ display: "flex", gap: 6 }}>{["#36C98F", "#54A9FF"].map((c) => (
+                  <button key={c} aria-label={`Accent ${c}`} onClick={() => patch({ accent: c })} style={{ width: 26, height: 26, borderRadius: 8, background: c, border: (s.accent ?? "#36C98F") === c ? "2px solid #fff" : "2px solid transparent" }} />))}</div></div>
+            </>
+          )}
+          {tab === "notifications" && (
+            <>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Sound notifications</div><div className="sdesc">Soft blip on new messages</div></div>
+                <Toggle on={s.soundNotifications !== false} onClick={() => patch({ soundNotifications: s.soundNotifications === false })} label="Sound notifications" /></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Desktop notifications</div><div className="sdesc">Browser notifications when the tab is hidden</div></div>
+                <Toggle on={!!s.desktopNotifications} onClick={async () => { if (!s.desktopNotifications && "Notification" in window) await Notification.requestPermission().catch(() => {}); patch({ desktopNotifications: !s.desktopNotifications }); }} label="Desktop notifications" /></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Message notifications</div><div className="sdesc">In-app popups for joins, voice and music</div></div>
+                <Toggle on={s.messageNotifications !== false} onClick={() => patch({ messageNotifications: s.messageNotifications === false })} label="Message notifications" /></div>
+            </>
+          )}
+          {tab === "account" && (
+            <>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Username</div><div className="sdesc">{me.username} · role: {me.role}</div></div></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Password</div><div className="sdesc">Change via a member with admin access — self-service reset isn't offered for this private club.</div></div></div>
+              <div style={{ marginTop: 16 }}><button className="mini-btn danger" onClick={onLogout}>Log out</button></div>
+            </>
+          )}
+          {tab === "profile" && profile && (
+            <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+              <Avatar username={profile.user.username} avatarUrl={displayAvatar} size={64} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 18, fontWeight: 700 }}>{profile.user.username}</div>
+                <div style={{ color: "var(--muted)", fontSize: 12.5, marginTop: 2 }}>{profile.currentClass} · Level {profile.user.level} · {profile.user.exp} EXP</div>
+                <div className="expbar" style={{ marginTop: 8 }}><i style={{ width: `${Math.round((profile.user.levelProgress ?? 0) * 100)}%` }} /></div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginTop: 14, fontSize: 12.5 }}>
+                  <div><div style={{ color: "var(--muted)" }}>Messages</div><b>{profile.stats.messages}</b></div>
+                  <div><div style={{ color: "var(--muted)" }}>Voice time</div><b>{profile.stats.voiceMinutes} min</b></div>
+                  <div><div style={{ color: "var(--muted)" }}>Joined</div><b>{profile.user.joinedAt ? new Date(profile.user.joinedAt).toLocaleDateString() : "—"}</b></div>
+                </div>
+                <div style={{ marginTop: 18, borderTop: "1px solid #20262f", paddingTop: 14 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>Profile picture</div>
+                  <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>PNG, JPEG, GIF or WebP up to 5 MB. It&apos;s cropped to a square automatically.</div>
+                  <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
+                    <button className="mini-btn primary" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()}>{avatarBusy ? "Working…" : displayAvatar ? "Change picture" : "Upload picture"}</button>
+                    {displayAvatar && <button className="mini-btn danger" disabled={avatarBusy} onClick={() => void removeAvatar()}>Remove</button>}
+                    <input ref={avatarInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void onAvatarFile(f); e.target.value = ""; }} />
+                  </div>
+                  {avatarErr && <div className="field-error">{avatarErr}</div>}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

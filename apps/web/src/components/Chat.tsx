@@ -1,0 +1,191 @@
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { api, fmtSize, fmtTime, type Channel, type Message, type MusicPoll } from "../lib/api";
+import Avatar from "./Avatar";
+import SkipPollPopup from "./SkipPollPopup";
+
+interface Props {
+  channel: Channel; me: any; messages: Message[]; setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
+  hasMore: boolean; setHasMore: (b: boolean) => void; unread: number; setUnread: (n: number | ((p: number) => number)) => void;
+  typingUser: string | null; onLightbox: (src: string, name: string) => void; compact?: boolean;
+  poll: MusicPoll | null; onVote: (choice: "skip" | "retain") => void; onPollExpire: () => void;
+}
+
+const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetry }: {
+  m: Message; me: any; grouped?: boolean; onLightbox: (s: string, n: string) => void; onRetry: (m: Message) => void;
+}) {
+  const mine = m.userId === me.id;
+  return (
+    <div className={`bubble-row${mine ? " mine" : " theirs"}${grouped ? " grouped" : ""}${m.pending ? " pending-msg" : ""}${m.failed ? " failed-msg" : ""}`}>
+      {grouped ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={!mine} />}
+      <div className="bubble-col">
+        {!grouped && (
+          <div className="msg-head">
+            <span className={`msg-user${mine ? " me" : ""}`}>{m.username}</span>
+            <span className="msg-lvl">Lv {m.level}</span>
+            <span className="msg-time">{fmtTime(m.createdAt)}</span>
+          </div>
+        )}
+        <div className="bubble">
+          {m.content && <div className="msg-text">{m.content}</div>}
+          {m.attachments?.map((a) => a.kind === "image" ? (
+            <img key={a.id} className="attach-img" src={a.thumbUrl ?? a.url} alt={a.filename} loading="lazy"
+              onClick={() => onLightbox(a.url, a.filename)} />
+          ) : (
+            <a key={a.id} className="attach-card" href={a.url} download={a.filename} target="_blank" rel="noreferrer">
+              <span className="aicon">{a.kind === "audio" ? "🎵" : "📎"}</span>
+              <span><div className="aname">{a.filename}</div><div className="asize">{fmtSize(a.sizeBytes)} · {a.mimeType}</div></span>
+            </a>
+          ))}
+          {m.pending && <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>Sending…</div>}
+          {m.failed && <div style={{ fontSize: 11.5, color: "var(--danger)", marginTop: 4 }}>{m.failed}<button className="retry-btn" onClick={() => onRetry(m)}>Retry</button></div>}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire }: Props) {
+  const [draft, setDraft] = useState("");
+  const [staged, setStaged] = useState<File[]>([]);
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const loadingRef = useRef(false);
+  const nearBottomRef = useRef(true);
+
+  const scrollBottom = useCallback(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, []);
+  useEffect(() => { nearBottomRef.current = true; scrollBottom(); setUnread(0); }, [channel.id]); // eslint-disable-line
+  useEffect(() => {
+    const el = listRef.current; if (!el) return;
+    if (nearBottomRef.current) { el.scrollTop = el.scrollHeight; setUnread(0); }
+  }, [messages.length]); // eslint-disable-line
+
+  async function loadOlder() {
+    if (loadingRef.current || !hasMore || !messages.length) return;
+    loadingRef.current = true;
+    const el = listRef.current; const prevH = el?.scrollHeight ?? 0; const prevT = el?.scrollTop ?? 0;
+    try {
+      const oldest = messages[0];
+      const cursor = `${new Date(oldest.createdAt).toISOString()}|${oldest.id}`;
+      const r = await api.messages(channel.id, cursor);
+      setHasMore(r.hasMore);
+      if (r.messages.length) setMessages((prev) => [...r.messages, ...prev.filter((p) => !r.messages.some((n) => n.id === p.id))]);
+      requestAnimationFrame(() => { if (el) el.scrollTop = prevT + (el.scrollHeight - prevH); });
+    } catch { /* retry next scroll */ } finally { loadingRef.current = false; }
+  }
+  function onScroll() {
+    const el = listRef.current; if (!el) return;
+    const distBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    nearBottomRef.current = distBottom < 140;
+    if (nearBottomRef.current) setUnread(0);
+    if (el.scrollTop < 90) void loadOlder();
+  }
+
+  const send = useCallback(async (content: string, files: File[], retryClientId?: string, retryMsg?: Message) => {
+    const clientMsgId = retryClientId ?? crypto.randomUUID();
+    if (!retryMsg) {
+      const optimistic: Message = {
+        id: `local-${clientMsgId}`, channelId: channel.id, userId: me.id, username: me.username, role: me.role, avatarUrl: me.avatarUrl ?? null, level: me.level,
+        content, createdAt: new Date().toISOString(), clientMsgId, attachments: [], pending: true, localFiles: files,
+      };
+      setMessages((p) => [...p, optimistic]);
+    }
+    setUploadPct(files.length ? 0 : null);
+    try {
+      const r = await api.sendMessage(channel.id, content, clientMsgId, files, setUploadPct);
+      setMessages((p) => p.map((m) => (m.clientMsgId === clientMsgId ? { ...r.message } : m.id === `local-${clientMsgId}` ? r.message : m)));
+      // Dedup: server WS echo may already have inserted it.
+      setMessages((p) => { const seen = new Set<string>(); return p.filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true))); });
+      return r;
+    } catch (e: any) {
+      setMessages((p) => p.map((m) => (m.clientMsgId === clientMsgId ? { ...m, pending: false, failed: e.message ?? "Failed to send" } : m)));
+      if (e.data?.code === "duplicate" || /change your message/i.test(e.message ?? "")) setError("Please change your message before sending it again.");
+      else if (e.status === 429) setError("Slow down a moment — you're sending too quickly.");
+      throw e;
+    } finally { setUploadPct(null); }
+  }, [channel.id, me, setMessages]);
+
+  async function handleSend() {
+    const text = draft.trim();
+    if (!text && !staged.length) return;
+    setError("");
+    const files = staged;
+    setDraft(""); setStaged([]);
+    if (taRef.current) taRef.current.style.height = "auto";
+    scrollBottom();
+    try { await send(text, files); } catch { /* shown inline */ }
+  }
+
+  function onRetry(m: Message) {
+    setMessages((p) => p.filter((x) => x.id !== m.id));
+    void send(m.content, m.localFiles ?? [], m.clientMsgId ?? undefined).catch(() => {});
+  }
+
+  function addFiles(list: FileList | File[]) {
+    const arr = [...list].slice(0, 5);
+    const bad = arr.find((f) => f.size > 20 * 1024 * 1024);
+    if (bad) { setError(`"${bad.name}" is over the 20 MB limit`); return; }
+    setStaged((p) => [...p, ...arr].slice(0, 5));
+  }
+
+  return (
+    <div className={`composer${dragging ? " dragging" : ""}`} style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, padding: 0, position: "relative" }}
+      onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }}>
+      <div className="chat-header">
+        <div>
+          <h2># {channel.display_name}</h2>
+          <div className="desc">{channel.description}</div>
+        </div>
+        <span className="spacer" />
+        <span className="conn-pill" id="conn-pill">● connecting</span>
+      </div>
+
+      <div className="messages" ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-label={`Messages in ${channel.display_name}`}>
+        {hasMore && <div className="load-older">↑ Scroll up for older messages</div>}
+        {!hasMore && messages.length === 0 && false}
+        {messages.length === 0 ? (
+          <div className="empty-chat"><div className="big">Welcome to {channel.display_name}.</div>Start a conversation — the city is listening, quietly.</div>
+        ) : messages.map((m, i) => {
+          const prev = messages[i - 1];
+          const grouped = !!prev && prev.userId === m.userId && !m.pending && !prev.pending && !m.failed && !prev.failed
+            && Math.abs(+new Date(m.createdAt) - +new Date(prev.createdAt)) < 120_000;
+          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} onLightbox={onLightbox} onRetry={onRetry} />;
+        })}
+      </div>
+      {unread > 0 && <button className="new-pill" onClick={() => { scrollBottom(); setUnread(0); }}>{unread} new message{unread > 1 ? "s" : ""} ↓</button>}
+      <div className="typing">{typingUser ? `${typingUser} is typing…` : ""}</div>
+      {error && <div style={{ padding: "0 18px 6px", color: "var(--danger)", fontSize: 12.5 }} role="alert">{error}</div>}
+
+      <div className="composer" style={{ paddingTop: 0 }}>
+        <div className="composer-box">
+          {uploadPct !== null && <div className="upload-progress"><i style={{ width: `${uploadPct}%` }} /></div>}
+          {staged.length > 0 && (
+            <div className="staged">
+              {staged.map((f, i) => (
+                <span className="staged-chip" key={i}>{f.type.startsWith("image") ? "🖼" : "📎"} {f.name} ({fmtSize(f.size)})
+                  <button aria-label={`Remove ${f.name}`} onClick={() => setStaged((p) => p.filter((_, j) => j !== i))}>✕</button></span>
+              ))}
+            </div>
+          )}
+          <textarea ref={taRef} rows={1} value={draft} placeholder={`Message ${channel.display_name}…  (paste an image with Ctrl+V)`}
+            aria-label={`Message ${channel.display_name}`}
+            onChange={(e) => { setDraft(e.target.value); const t = e.target; t.style.height = "auto"; t.style.height = Math.min(130, t.scrollHeight) + "px"; }}
+            onPaste={(e) => { const imgs = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/")); if (imgs.length) { e.preventDefault(); addFiles(imgs); } }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); } }} />
+          <div className="composer-row">
+            <button className="icon-btn" aria-label="Attach a file" onClick={() => fileRef.current?.click()}>＋</button>
+            <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.mp3,.ogg,.wav,.mp4,.webm,.txt"
+              onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+            <span className="composer-hint">Enter to send · Shift+Enter new line · drag & drop files</span>
+            <button className="send-btn" disabled={!draft.trim() && !staged.length} onClick={() => void handleSend()}>Send</button>
+          </div>
+        </div>
+      </div>
+      {poll && <SkipPollPopup poll={poll} myUserId={me.id} onVote={onVote} onExpire={onPollExpire} />}
+    </div>
+  );
+}

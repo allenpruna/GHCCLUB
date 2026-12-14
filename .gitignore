@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+data/uploads/*
+data/thumbs/*
+!data/uploads/.gitkeep
+!data/thumbs/.gitkeep
+*.log
+.DS_Store
