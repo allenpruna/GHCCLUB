@@ -430,9 +430,8 @@ export default function App() {
       <main className="col-center">
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px 0" }}>
           <button className="icon-btn mobile-only" aria-label="Open channels" onClick={() => setLeftOpen(true)}>☰</button>
-          <button className="mini-btn mobile-only" onClick={goHome}>⌂ Home</button>
           {activeChannel && <span className="mobile-only" style={{ fontSize: 16, fontWeight: 600, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: 1, textAlign: "center" }}>{activeChannel.display_name}</span>}
-          <button className="mini-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>Members</button>
+          <button className="icon-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>👥</button>
         </div>
         {lockedView ? (
           <LockedNotice channel={lockedView} me={me} onExplore={() => { setLockedView(null); setActiveId("class_d"); }} />
