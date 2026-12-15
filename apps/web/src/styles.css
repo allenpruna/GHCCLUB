@@ -127,8 +127,15 @@ button{cursor:pointer}
 .composer{padding:8px 16px 14px}
 .composer-box{position:relative;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:8px}
 .composer-box:focus-within{border-color:#39465a}
-.composer textarea{width:100%;background:transparent;border:0;resize:none;outline:none;font-size:16px;line-height:1.4;max-height:130px;padding:4px 6px}
-.staged{display:flex;gap:8px;flex-wrap:wrap;padding:2px 6px 6px}
+  .composer textarea{width:100%;background:transparent;border:0;resize:none;outline:none;font-size:16px;line-height:1.4;max-height:130px;padding:4px 6px}
+  .composer textarea::-webkit-scrollbar{display:none}
+  .composer textarea{scrollbar-width:none;-ms-overflow-style:none}
+  @media (max-width: 640px){
+    .composer{display:flex;justify-content:center;padding:8px 12px 12px}
+    .composer-box{max-width:100%}
+    .composer-row{align-items:center;gap:6px}
+  }
+  .staged{display:flex;gap:8px;flex-wrap:wrap;padding:2px 6px 6px}
 .staged-chip{display:flex;align-items:center;gap:7px;background:#232a35;border:1px solid var(--border);border-radius:8px;padding:5px 6px 5px 10px;font-size:14px}
 .staged-chip button{background:transparent;border:0;color:var(--muted)}
   .composer-row{display:flex;align-items:center;gap:8px}
