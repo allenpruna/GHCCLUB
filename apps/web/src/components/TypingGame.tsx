@@ -1,22 +1,31 @@
 import { useState, useEffect, useRef } from "react";
 
-const WORDS = ["speed", "focus", "react", "kilo", "class", "typing", "rapid", "arena"];
+const EASY = ["speed", "focus", "react", "kilo", "class", "rapid", "arena", "quick"];
+const HARD = ["challenge", "keyboard", "accuracy", "velocity", "precision"];
+const CALAMITY = ["extraordinary", "achievement", "phenomenal", "unbelievable"];
+
+function wordsFor(d: string) { return d === "easy" ? EASY : d === "hard" ? HARD : CALAMITY; }
+function timeFor(d: string) { return d === "easy" ? 10 : d === "hard" ? 20 : 30; }
+function expFor(d: string, score: number) { return d === "easy" ? score * 2 : d === "hard" ? score * 5 : score * 10; }
 
 export default function TypingGame({ onClose }: { onClose: () => void }) {
-  const [mode, setMode] = useState<"menu" | "solo" | "duel">("menu");
+  const [mode, setMode] = useState<"menu" | "solo" | "duel" | "difficulty">("menu");
+  const [difficulty, setDifficulty] = useState("");
   const [word, setWord] = useState("");
   const [input, setInput] = useState("");
   const [score, setScore] = useState(0);
-  const [time, setTime] = useState(30);
+  const [time, setTime] = useState(0);
   const [running, setRunning] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  function startSolo() {
+  function startSolo(d: string) {
+    setDifficulty(d);
     setMode("solo");
     setScore(0);
-    setTime(30);
+    setTime(timeFor(d));
     setRunning(true);
-    setWord(WORDS[Math.floor(Math.random() * WORDS.length)]);
+    const w = wordsFor(d);
+    setWord(w[Math.floor(Math.random() * w.length)]);
     setTimeout(() => inputRef.current?.focus(), 0);
   }
 
@@ -33,9 +42,10 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    const w = wordsFor(difficulty);
     if (input.trim().toLowerCase() === word) {
       setScore((s) => s + 1);
-      setWord(WORDS[Math.floor(Math.random() * WORDS.length)]);
+      setWord(w[Math.floor(Math.random() * w.length)]);
     }
     setInput("");
   }
@@ -49,9 +59,20 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
             <>
               <p style={{ color: "var(--muted)", marginBottom: 16 }}>Choose a mode</p>
               <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
-                <button className="mini-btn" onClick={startSolo}>Solo (farm EXP)</button>
+                <button className="mini-btn" onClick={() => setMode("difficulty")}>Solo (farm EXP)</button>
                 <button className="mini-btn" onClick={() => setMode("duel")}>Duel (request)</button>
               </div>
+            </>
+          )}
+          {mode === "difficulty" && (
+            <>
+              <p style={{ color: "var(--muted)", marginBottom: 16 }}>Choose difficulty</p>
+              <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+                <button className="mini-btn" onClick={() => startSolo("easy")}>Easy (10s)</button>
+                <button className="mini-btn" onClick={() => startSolo("hard")}>Hard (20s)</button>
+                <button className="mini-btn" onClick={() => startSolo("calamity")}>Calamity (30s)</button>
+              </div>
+              <div style={{ marginTop: 12 }}><button className="mini-btn" onClick={() => setMode("menu")}>Back</button></div>
             </>
           )}
           {mode === "duel" && (
@@ -68,7 +89,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
                 <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
                   placeholder="type the word" style={{ width: "100%", padding: 10, fontSize: 16, borderRadius: 8 }} disabled={!running} />
               </form>
-              {!running && <div style={{ marginTop: 12, fontWeight: 700 }}>Finished! Score {score}<br /><button className="mini-btn" onClick={() => setMode("menu")}>Back</button></div>}
+              {!running && <div style={{ marginTop: 12, fontWeight: 700 }}>Finished! Score {score} · +{expFor(difficulty, score)} EXP<br /><button className="mini-btn" onClick={() => setMode("menu")}>Back</button></div>}
             </>
           )}
         </div>
