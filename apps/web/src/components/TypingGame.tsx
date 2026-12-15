@@ -10,7 +10,9 @@ function timeFor(d: string) { return d === "easy" ? 10 : d === "hard" ? 20 : 30;
 function expFor(d: string, score: number) { return d === "easy" ? score * 2 : d === "hard" ? score * 5 : score * 10; }
 
 export default function TypingGame({ onClose }: { onClose: () => void }) {
-  const [mode, setMode] = useState<"menu" | "solo" | "duel" | "difficulty" | "result">("menu");
+  const [mode, setMode] = useState<"menu" | "solo" | "duel" | "difficulty" | "result" | "wager">("menu");
+  const [opponent, setOpponent] = useState<any>(null);
+  const [wager, setWager] = useState(10);
   const [users, setUsers] = useState<any[]>([]);
   const [difficulty, setDifficulty] = useState("");
   const [word, setWord] = useState("");
@@ -100,12 +102,21 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
               <div style={{ marginTop: 12 }}><button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button></div>
             </>
           )}
-          {mode === "duel" && (
+          {mode === "wager" && (
+            <>
+              <p style={{ color: "#d4b896", marginBottom: 12, fontSize: 18, fontWeight: 700 }}>WAGER VS {opponent?.username}</p>
+              <input type="number" value={wager} onChange={(e) => setWager(Number(e.target.value))} style={{ width: "100%", padding: 10, marginBottom: 12, color: "#fff", background: "#1a120b" }} />
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="wordsmith-btn" style={{ flex: 1 }} onClick={() => setMode("duel")}>BACK</button>
+                <button className="wordsmith-btn" style={{ flex: 1 }} onClick={() => setMode("menu")}>SEND</button>
+              </div>
+            </>
+          )}
             <>
               <p style={{ color: "#d4b896", marginBottom: 12, fontSize: 18, fontWeight: 700 }}>CHOOSE OPPONENT</p>
               <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 220, overflow: "auto" }}>
                 {users.filter((u) => !u.isMe).map((u) => (
-                  <button key={u.id} className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>
+                  <button key={u.id} className="wordsmith-btn" style={{ width: "100%" }} onClick={() => { setOpponent(u); setMode("wager"); }}>
                     {u.username}
                   </button>
                 ))}
