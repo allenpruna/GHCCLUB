@@ -4,7 +4,7 @@ import { getUserFromRequest } from "../lib/auth.js";
 import { userHasChannel } from "../lib/exp.js";
 import { q } from "../lib/db.js";
 import * as music from "../lib/music.js";
-import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect } from "../lib/duel.js";
+import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect, spectatableDuelsFor } from "../lib/duel.js";
 
 export async function wsRoutes(app: FastifyInstance) {
   app.get("/ws", { websocket: true }, async (socket, req) => {
@@ -23,6 +23,8 @@ export async function wsRoutes(app: FastifyInstance) {
     hub.add(conn);
     hub.send(conn, { type: "hello", user: { id: user.id, username: user.username } });
     hub.send(conn, { type: "channel_presence", channels: hub.allChannelPresence() });
+    // Catch late joiners up on any duel already in progress (if not a duelist).
+    for (const s of spectatableDuelsFor(conn.userId)) hub.send(conn, { type: "duel_spectate_start", ...s, status: "running" });
 
     const ping = setInterval(() => { try { socket.ping(); } catch {} }, 20_000);
 

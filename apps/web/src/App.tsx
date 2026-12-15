@@ -10,6 +10,14 @@ import HomePage from "./components/HomePage";
 import TypingGame, { type DuelSignal } from "./components/TypingGame";
 
 export interface DuelInvite { duelId: string; fromUserId: string; fromUsername: string; wager: number; difficulty: string; expiresAt: number }
+export interface DuelSpectate {
+  duelId: string; challengerId: string; challengerUsername: string;
+  opponentId: string; opponentUsername: string; wager: number; difficulty: string;
+  startedAt: number | null; total: number; challengerCompleted: number; opponentCompleted: number;
+  status: "running" | "finished";
+  winnerUserId?: string | null; winnerUsername?: string | null; loserUsername?: string | null;
+  reason?: string; finishedAt?: number;
+}
 
 interface Toast { id: number; text: string; icon: string; key?: string }
 const toastIcon: Record<string, string> = { join: "👋", leave: "🚪", voice_join: "🎙", voice_leave: "🔇", music_add: "🎵", music_skip: "⏭", music_vote: "🗳️", level_up: "⭐", notification: "🔔" };
@@ -51,6 +59,8 @@ export default function App() {
   const [duelInvite, setDuelInvite] = useState<DuelInvite | null>(null);
   const [duelSignal, setDuelSignal] = useState<DuelSignal | null>(null);
   const [acceptedDuelId, setAcceptedDuelId] = useState<string | null>(null);
+  const [spectateList, setSpectateList] = useState<DuelSpectate[]>([]);
+  const [dismissedSpectate, setDismissedSpectate] = useState<string[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const wsAttemptRef = useRef(0);
@@ -155,6 +165,53 @@ export default function App() {
         case "level_up": pushToast(`You reached level ${msg.level}!`, "level_up"); if (meRef.current) setMe({ ...meRef.current, level: msg.level, exp: msg.exp ?? meRef.current.exp }); break;
         case "channels_updated": void refreshChannels(); pushToast("A new class unlocked for you!", "level_up"); break;
         case "pong": break;
+        case "duel_spectate_start": case "duel_spectate_progress": case "duel_spectate_finish": {
+          const myId = meRef.current?.id;
+          // Belt-and-braces: the server already excludes duelists, but never spectate your own duel.
+          if (myId && (msg.challengerId === myId || msg.opponentId === myId)) break;
+          if (msg.type === "duel_spectate_progress") {
+            setSpectateList((p) => p.map((d) => {
+              if (d.duelId !== msg.duelId || d.status !== "running") return d;
+              if (msg.userId === d.challengerId) return { ...d, challengerCompleted: Math.max(d.challengerCompleted, msg.completed ?? 0), total: msg.total ?? d.total };
+              if (msg.userId === d.opponentId) return { ...d, opponentCompleted: Math.max(d.opponentCompleted, msg.completed ?? 0), total: msg.total ?? d.total };
+              return d;
+            }));
+          } else if (msg.type === "duel_spectate_start") {
+            const incoming: DuelSpectate = {
+              duelId: msg.duelId, challengerId: msg.challengerId, challengerUsername: msg.challengerUsername,
+              opponentId: msg.opponentId, opponentUsername: msg.opponentUsername, wager: msg.wager,
+              difficulty: msg.difficulty, startedAt: msg.startedAt ?? null, total: msg.total ?? 0,
+              challengerCompleted: msg.challengerCompleted ?? 0, opponentCompleted: msg.opponentCompleted ?? 0,
+              status: "running",
+            };
+            setSpectateList((p) => {
+              const ex = p.find((d) => d.duelId === incoming.duelId);
+              if (!ex) return [...p.filter((d) => d.status === "running"), incoming];
+              return p.map((d) => d.duelId === incoming.duelId
+                ? { ...incoming, challengerCompleted: Math.max(incoming.challengerCompleted, d.challengerCompleted), opponentCompleted: Math.max(incoming.opponentCompleted, d.opponentCompleted) }
+                : d);
+            });
+          } else {
+            const incoming: DuelSpectate = {
+              duelId: msg.duelId, challengerId: msg.challengerId, challengerUsername: msg.challengerUsername,
+              opponentId: msg.opponentId, opponentUsername: msg.opponentUsername, wager: msg.wager,
+              difficulty: msg.difficulty, startedAt: msg.startedAt ?? null, total: msg.total ?? 0,
+              challengerCompleted: msg.challengerCompleted ?? 0, opponentCompleted: msg.opponentCompleted ?? 0,
+              status: "finished", winnerUserId: msg.winnerUserId ?? null, winnerUsername: msg.winnerUsername ?? null,
+              loserUsername: msg.loserUsername ?? null, reason: msg.reason, finishedAt: msg.finishedAt ?? Date.now(),
+            };
+            setSpectateList((p) => {
+              const ex = p.find((d) => d.duelId === incoming.duelId);
+              if (!ex) return [...p, incoming];
+              return p.map((d) => d.duelId === incoming.duelId
+                ? { ...incoming, challengerCompleted: Math.max(incoming.challengerCompleted, d.challengerCompleted), opponentCompleted: Math.max(incoming.opponentCompleted, d.opponentCompleted) }
+                : d);
+            });
+            const finishedId = msg.duelId as string;
+            setTimeout(() => setSpectateList((p) => p.filter((d) => d.duelId !== finishedId)), 8000);
+          }
+          break;
+        }
         case "duel_invite": {
           setDuelInvite({ duelId: msg.duelId, fromUserId: msg.fromUserId, fromUsername: msg.fromUsername, wager: msg.wager, difficulty: msg.difficulty, expiresAt: msg.expiresAt });
           if (document.hidden && settingsRef.current.soundNotifications !== false) blip();
@@ -399,6 +456,10 @@ export default function App() {
   const duelInvitePopup = duelInvite ? (
     <DuelInvitePopup invite={duelInvite} myExp={me.exp} onAccept={acceptDuelInvite} onDecline={declineDuelInvite} onExpire={() => setDuelInvite((p) => (p?.duelId === duelInvite.duelId ? null : p))} />
   ) : null;
+  const visibleSpectate = spectateList.find((d) => !dismissedSpectate.includes(d.duelId)) ?? null;
+  const spectatePopup = visibleSpectate ? (
+    <DuelSpectatePopup duel={visibleSpectate} onDismiss={() => setDismissedSpectate((p) => [...p, visibleSpectate.duelId])} />
+  ) : null;
   const wordsmith = showGame ? (
     <TypingGame key="wordsmith" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
       duelSignal={duelSignal} acceptedDuelId={acceptedDuelId}
@@ -410,6 +471,7 @@ export default function App() {
     return (
       <>
         {duelInvitePopup}
+        {spectatePopup}
         {wordsmith}
         {lockedView ? (
           <div className="home-shell">
@@ -441,6 +503,7 @@ export default function App() {
   return (
     <div className="app">
       {duelInvitePopup}
+      {spectatePopup}
       {wordsmith}
       {(leftOpen || rightOpen) && <div className="drawer-backdrop" onClick={() => { setLeftOpen(false); setRightOpen(false); }} />}
       <aside className={`col-left${leftOpen ? " open" : ""}`} aria-label="Channels">
@@ -567,6 +630,59 @@ function DuelInvitePopup({ invite, myExp, onAccept, onDecline, onExpire }: {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function fmtRaceTime(ms: number) {
+  const s = Math.max(0, ms) / 1000;
+  const m = Math.floor(s / 60);
+  const sec = s - m * 60;
+  return m > 0 ? `${m}:${sec.toFixed(1).padStart(4, "0")}` : `${sec.toFixed(1)}s`;
+}
+
+/** Non-blocking live card for bystanders watching someone else's Wordsmith duel. */
+function DuelSpectatePopup({ duel, onDismiss }: { duel: DuelSpectate; onDismiss: () => void }) {
+  const [, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (duel.status !== "running") return;
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [duel.status]);
+  const elapsed = duel.startedAt ? (duel.finishedAt ?? Date.now()) - duel.startedAt : 0;
+  useEffect(() => { setNow(Date.now()); }, [elapsed > 0]);
+  const diffLabel = duel.difficulty === "easy" ? "Easy" : duel.difficulty === "hard" ? "Hard" : "Calamity";
+  const total = Math.max(duel.total, duel.challengerCompleted, duel.opponentCompleted);
+  const chalAhead = duel.challengerCompleted > duel.opponentCompleted;
+  const oppAhead = duel.opponentCompleted > duel.challengerCompleted;
+  const bar = (name: string, done: number, ahead: boolean, winner: boolean) => (
+    <div className="duel-spec-row">
+      <span className="duel-spec-name" title={name}>{winner ? "🏆 " : ""}{name}{ahead ? " ▲" : ""}</span>
+      <span className="duel-spec-bar"><span className="duel-spec-fill" style={{ width: total > 0 ? `${Math.min(100, (done / total) * 100)}%` : "0%" }} /></span>
+      <span className="duel-spec-count">{done}/{total}</span>
+    </div>
+  );
+  const finished = duel.status === "finished";
+  return (
+    <div className="duel-spectate" role="status" aria-label="Live duel spectator view">
+      <button type="button" className="duel-spec-close" onClick={onDismiss} aria-label="Dismiss duel viewer">✕</button>
+      <div className="duel-spec-head">
+        <span className={finished ? "duel-spec-badge done" : "duel-spec-badge"}>{finished ? "FINISHED" : "● LIVE"}</span>
+        <span className="duel-spec-title">⚔️ Wordsmith Duel</span>
+        <span className="duel-spec-time">{fmtRaceTime(elapsed)}</span>
+      </div>
+      <div className="duel-spec-meta">{duel.wager} EXP wager · {diffLabel}{total > 0 ? ` · ${total} words` : ""}</div>
+      {bar(duel.challengerUsername, duel.challengerCompleted, chalAhead && !finished, finished && duel.winnerUserId === duel.challengerId)}
+      {bar(duel.opponentUsername, duel.opponentCompleted, oppAhead && !finished, finished && duel.winnerUserId === duel.opponentId)}
+      {finished ? (
+        <div className="duel-spec-result">
+          {duel.winnerUsername
+            ? <>🏆 <b>{duel.winnerUsername}</b> won +{duel.wager} EXP{duel.reason === "forfeit" ? " (forfeit)" : ""}</>
+            : <>🤝 Draw — wagers refunded</>}
+        </div>
+      ) : (
+        <div className="duel-spec-foot">{chalAhead ? `${duel.challengerUsername} is ahead` : oppAhead ? `${duel.opponentUsername} is ahead` : " neck and neck…"}</div>
+      )}
     </div>
   );
 }

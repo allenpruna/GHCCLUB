@@ -83,6 +83,28 @@ function both(d: Duel, data: any) {
   hub.broadcastUser(d.challengerId, data);
   hub.broadcastUser(d.opponentId, data);
 }
+/** Live feed for everyone watching from the sidelines (never the duelists). */
+function spectators(d: Duel, data: any) {
+  for (const c of hub.conns.values()) if (c.userId !== d.challengerId && c.userId !== d.opponentId) hub.send(c, data);
+}
+/** Public duel state safe to show spectators (no word list — that would leak the race). */
+export function spectateState(d: Duel) {
+  return {
+    duelId: d.id,
+    challengerId: d.challengerId, challengerUsername: d.challengerUsername,
+    opponentId: d.opponentId, opponentUsername: d.opponentUsername,
+    wager: d.wager, difficulty: d.difficulty, startedAt: d.startedAt,
+    total: d.words.length,
+    challengerCompleted: d.progress.get(d.challengerId) ?? 0,
+    opponentCompleted: d.progress.get(d.opponentId) ?? 0,
+  };
+}
+/** Running duels a given user may spectate (used to catch late joiners up on connect). */
+export function spectatableDuelsFor(userId: string) {
+  return [...duels.values()]
+    .filter((d) => d.status === "running" && d.challengerId !== userId && d.opponentId !== userId)
+    .map(spectateState);
+}
 function cleanup(d: Duel) {
   if (d.timer) { clearTimeout(d.timer); d.timer = null; }
   if (activeByUser.get(d.challengerId) === d.id) activeByUser.delete(d.challengerId);
@@ -142,6 +164,11 @@ async function settleWin(d: Duel, winnerId: string, reason: "finish" | "forfeit"
     loserUserId: loserId, loserUsername, wager: d.wager, difficulty: d.difficulty,
     reason, times: Object.fromEntries(d.finishedAt),
   });
+  spectators(d, {
+    type: "duel_spectate_finish", ...spectateState(d), status: "finished",
+    winnerUserId: winnerId, winnerUsername, loserUserId: loserId, loserUsername,
+    reason, finishedAt: Date.now(),
+  });
 }
 
 async function settleRefund(d: Duel, status: DuelStatus = "draw") {
@@ -153,6 +180,10 @@ async function settleRefund(d: Duel, status: DuelStatus = "draw") {
   pushExp(d.challengerId, results[d.challengerId]);
   pushExp(d.opponentId, results[d.opponentId]);
   both(d, { type: "duel_draw", duelId: d.id, wager: d.wager, difficulty: d.difficulty, reason: "timeout" });
+  spectators(d, {
+    type: "duel_spectate_finish", ...spectateState(d), status: "finished",
+    winnerUserId: null, winnerUsername: null, reason: "timeout", finishedAt: Date.now(),
+  });
 }
 
 export async function createInvite(from: Conn, toUserId: string, wager: unknown, difficulty: unknown): Promise<Duel | null> {
@@ -296,6 +327,10 @@ export async function acceptDuel(conn: Conn, duelId: unknown, otherUserId?: unkn
   const base = { type: "duel_start", duelId: d.id, wager: d.wager, difficulty: d.difficulty, words: d.words, startedAt: d.startedAt };
   hub.broadcastUser(d.challengerId, { ...base, opponentUserId: d.opponentId, opponentUsername: d.opponentUsername });
   hub.broadcastUser(d.opponentId, { ...base, opponentUserId: d.challengerId, opponentUsername: d.challengerUsername });
+  spectators(d, {
+    type: "duel_spectate_start", ...spectateState(d), status: "running",
+    challengerCompleted: 0, opponentCompleted: 0,
+  });
   return true;
 }
 
@@ -335,6 +370,7 @@ export function reportProgress(conn: Conn, duelId: unknown, completedRaw: unknow
   d.progress.set(conn.userId, completed);
   const otherId = conn.userId === d.challengerId ? d.opponentId : d.challengerId;
   hub.broadcastUser(otherId, { type: "duel_progress", duelId: d.id, userId: conn.userId, completed, total: d.words.length });
+  spectators(d, { type: "duel_spectate_progress", duelId: d.id, userId: conn.userId, username: conn.username, completed, total: d.words.length });
 }
 
 export async function reportFinish(conn: Conn, duelId: unknown): Promise<void> {
