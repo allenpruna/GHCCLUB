@@ -409,7 +409,7 @@ export default function RightSidebar(p: Props) {
               </div>
             </>
           ) : (
-            <div className="empty-player" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: 200, textAlign: "center", padding: 24 }}>
+            <div className="empty-player" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, textAlign: "center", padding: 24 }}>
               <div style={{ fontSize: 48, marginBottom: 12 }}>🎧</div>
               <div style={{ fontSize: 20.5, fontWeight: 600, marginBottom: 8 }}>It's too quiet here...</div>
               <div style={{ color: "var(--muted)", fontSize: 15 }}>Paste a YouTube link or a direct audio URL (.mp3, .ogg, .wav, .m4a) below to start the vibe</div>
