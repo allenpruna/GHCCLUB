@@ -327,13 +327,6 @@ export default function RightSidebar(p: Props) {
                 <span className="vstate">{v.muted ? "🔇 muted" : "🎙 live"}{v.deafened ? " · deafened" : ""}</span>
               </div>
             ))}
-            {p.inVoice && (
-              <div style={{ marginTop: 12, display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-                <button className={`voice-btn${p.muted ? " muted" : ""}`} onClick={p.onToggleMute} aria-label={p.muted ? "Unmute" : "Mute"}>{p.muted ? "🔇" : "🎤"}</button>
-                <button className={`voice-btn${p.deafened ? " deafened" : ""}`} onClick={p.onToggleDeafen} aria-label={p.deafened ? "Undeafen" : "Deafen"}>{p.deafened ? "🔇" : "🔊"}</button>
-                <button className="voice-btn leave" onClick={p.onLeaveVoice} aria-label="Leave call">📞</button>
-              </div>
-            )}
             {p.voiceError && <div className="field-error" style={{ marginTop: 8 }}>{p.voiceError}</div>}
           </div>
         </section>
