@@ -21,9 +21,9 @@ button{cursor:pointer}
 .col-right{background:var(--bg2);border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .brand{padding:14px 16px 10px;border-bottom:1px solid var(--border)}
 .brand h1{margin:0;font-size:20.5px;letter-spacing:.14em}
-.brand .glitch-logo{margin:0;font-size:20.5px;letter-spacing:.14em;line-height:1.3;min-height:1.3em;white-space:nowrap}
+.brand .glitch-logo{margin:0;font-size:22px;letter-spacing:.14em;line-height:1.3;min-height:1.3em;white-space:nowrap}
 .col-left>.brand{min-height:72px}
-.col-left>.brand .glitch-logo{font-size:16.5px}
+.col-left>.brand .glitch-logo{font-size:18px;letter-spacing:.08em}
 .brand .glitch-logo .accent{color:var(--accent)}
 .brand h1 span{color:var(--accent)}
 .brand p{margin:2px 0 0;font-size:12.5px;color:var(--muted);letter-spacing:.06em}

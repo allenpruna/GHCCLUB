@@ -52,11 +52,11 @@ export default function GlitchLogo({ text = "GO HOME CLUB" }: { text?: string })
     };
   }, [text]);
 
-  const [a, b] = display.split(" ");
+  const words = display.split(" ");
   return (
     <h1 className="glitch-logo" data-text={display}>
-      {a}
-      {b !== undefined && <> <span className="accent">{b}</span></>}
+      {words[0]}
+      {words.length > 1 && <> <span className="accent">{words.slice(1).join(" ")}</span></>}
     </h1>
   );
 }
