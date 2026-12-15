@@ -1,4 +1,3 @@
-import { useState, useEffect, useRef } from "react";
 import { api } from "../lib/api";
 
 const EASY = ["speed", "focus", "react", "kilo", "class", "rapid", "arena", "quick"];
@@ -10,7 +9,7 @@ function timeFor(d: string) { return d === "easy" ? 10 : d === "hard" ? 20 : 30;
 function expFor(d: string, score: number) { return d === "easy" ? score * 2 : d === "hard" ? score * 5 : score * 10; }
 
 export default function TypingGame({ onClose }: { onClose: () => void }) {
-  const [mode, setMode] = useState<"menu" | "solo" | "duel" | "difficulty" | "result">("menu");
+  const [users, setUsers] = useState<any[]>([]);
   const [difficulty, setDifficulty] = useState("");
   const [word, setWord] = useState("");
   const [input, setInput] = useState("");
@@ -19,7 +18,11 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   const [running, setRunning] = useState(false);
   const [feedback, setFeedback] = useState<"ok" | "bad" | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const awardedRef = useRef(false);
+  useEffect(() => {
+    if (mode === "duel") {
+      api.users().then((r: any) => setUsers(r.users || [])).catch(() => {});
+    }
+  }, [mode]);
   useEffect(() => {
     if (mode === "result" && !awardedRef.current) {
       awardedRef.current = true;
@@ -96,8 +99,15 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
           )}
           {mode === "duel" && (
             <>
-              <p style={{ color: "var(--muted)" }}>DUEL REQUESTS COMING SOON.</p>
-              <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button>
+              <p style={{ color: "#d4b896", marginBottom: 12, fontSize: 18, fontWeight: 700 }}>CHOOSE OPPONENT</p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 220, overflow: "auto" }}>
+                {users.filter((u) => !u.isMe).map((u) => (
+                  <button key={u.id} className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>
+                    {u.username}
+                  </button>
+                ))}
+              </div>
+              <div style={{ marginTop: 12 }}><button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button></div>
             </>
           )}
           {mode === "solo" && (
