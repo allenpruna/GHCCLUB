@@ -7,6 +7,9 @@ import LeftSidebar, { LockedNotice } from "./components/LeftSidebar";
 import RightSidebar from "./components/RightSidebar";
 import SettingsModal from "./components/SettingsModal";
 import HomePage from "./components/HomePage";
+import TypingGame, { type DuelSignal } from "./components/TypingGame";
+
+export interface DuelInvite { duelId: string; fromUserId: string; fromUsername: string; wager: number; difficulty: string; expiresAt: number }
 
 interface Toast { id: number; text: string; icon: string; key?: string }
 const toastIcon: Record<string, string> = { join: "👋", leave: "🚪", voice_join: "🎙", voice_leave: "🔇", music_add: "🎵", music_skip: "⏭", music_vote: "🗳️", level_up: "⭐", notification: "🔔" };
@@ -43,6 +46,10 @@ export default function App() {
   const [rightOpen, setRightOpen] = useState(false);
   const [lockedView, setLockedView] = useState<Channel | null>(null);
   const [view, setView] = useState<"home" | "chat">("home"); // everyone starts on Home, in no channel
+  const [showGame, setShowGame] = useState(false);
+  const [duelInvite, setDuelInvite] = useState<DuelInvite | null>(null);
+  const [duelSignal, setDuelSignal] = useState<DuelSignal | null>(null);
+  const [acceptedDuelId, setAcceptedDuelId] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const wsAttemptRef = useRef(0);
@@ -54,6 +61,7 @@ export default function App() {
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const msgCacheRef = useRef<Map<string, { messages: Message[]; hasMore: boolean }>>(new Map());
   const settingsRef = useRef(settings); settingsRef.current = settings;
+  const showGameRef = useRef(showGame); showGameRef.current = showGame;
 
   const activeChannel = channels.find((c) => c.id === activeId) ?? channels[0];
 
@@ -146,6 +154,27 @@ export default function App() {
         case "level_up": pushToast(`You reached level ${msg.level}!`, "level_up"); if (meRef.current) setMe({ ...meRef.current, level: msg.level, exp: msg.exp ?? meRef.current.exp }); break;
         case "channels_updated": void refreshChannels(); pushToast("A new class unlocked for you!", "level_up"); break;
         case "pong": break;
+        case "duel_invite": {
+          setDuelInvite({ duelId: msg.duelId, fromUserId: msg.fromUserId, fromUsername: msg.fromUsername, wager: msg.wager, difficulty: msg.difficulty, expiresAt: msg.expiresAt });
+          if (document.hidden && settingsRef.current.soundNotifications !== false) blip();
+          break;
+        }
+        case "duel_invited": case "duel_start": case "duel_declined": case "duel_expired":
+        case "duel_cancelled": case "duel_progress": case "duel_finish": case "duel_draw": case "duel_error": {
+          setDuelSignal({ nonce: Date.now() + Math.random(), ...msg });
+          if (msg.type === "duel_start" || msg.type === "duel_expired" || msg.type === "duel_cancelled")
+            setDuelInvite((p) => (p?.duelId === msg.duelId ? null : p));
+          // If Wordsmith isn't open, surface the outcome as a toast instead.
+          if (!showGameRef.current) {
+            if (msg.type === "duel_declined") pushToast(`${msg.byUsername} declined your duel invite`, "notification");
+            else if (msg.type === "duel_expired") pushToast("Your duel invite expired — no EXP wagered", "notification");
+            else if (msg.type === "duel_cancelled") pushToast(`${msg.byUsername} cancelled the duel invite`, "notification");
+            else if (msg.type === "duel_finish") pushToast(msg.winnerUserId === meRef.current?.id ? `🏆 You won the duel (+${msg.wager} EXP)` : `${msg.winnerUsername} won the duel (-${msg.wager} EXP)`, "notification");
+            else if (msg.type === "duel_draw") pushToast("Duel timed out — wagers refunded", "notification");
+            else if (msg.type === "duel_error" && msg.error) pushToast(msg.error, "error");
+          }
+          break;
+        }
         case "error": if (msg.error) pushToast(msg.error, "error"); break;
       }
     };
@@ -283,6 +312,7 @@ export default function App() {
     try { wsRef.current?.close(); } catch {}
     await api.logout().catch(() => {});
     setMe(null); setView("home"); setLockedView(null); setShowSettings(false); setShowProfile(false); setMessages([]); setChannels([]);
+    setShowGame(false); setDuelInvite(null); setAcceptedDuelId(null); setDuelSignal(null);
   }
   async function saveSettings(s: Settings) {
     setSettings(s);
@@ -321,12 +351,38 @@ export default function App() {
   useEffect(() => { document.documentElement.classList.toggle("compact", !!settings.compact); }, [settings.compact]);
   useEffect(() => { document.documentElement.classList.toggle("reduce-motion", !!settings.reduceMotion); }, [settings.reduceMotion]);
 
+  const openWordsmith = (acceptedId: string | null) => { setAcceptedDuelId(acceptedId); setShowGame(true); };
+  const acceptDuelInvite = () => {
+    if (!duelInvite) return;
+    const id = duelInvite.duelId;
+    sendWS({ type: "duel_accept", duelId: id });
+    setDuelInvite(null);
+    openWordsmith(id); // duel_start (forwarded as a signal) starts the race in TypingGame
+  };
+  const declineDuelInvite = () => {
+    if (!duelInvite) return;
+    sendWS({ type: "duel_decline", duelId: duelInvite.duelId });
+    setDuelInvite(null); // initiator gets a duel_declined notice/toast server-side
+  };
+
   if (!booted) return <div style={{ display: "grid", placeItems: "center", height: "100vh", color: "var(--muted)" }}>Entering the chatroom…</div>;
   if (!me) return <AuthModal onAuth={(u) => { setMe(u); setWelcome(true); setTimeout(() => setWelcome(false), 6000); }} />;
+
+  const duelInvitePopup = duelInvite ? (
+    <DuelInvitePopup invite={duelInvite} myExp={me.exp} onAccept={acceptDuelInvite} onDecline={declineDuelInvite} onExpire={() => setDuelInvite((p) => (p?.duelId === duelInvite.duelId ? null : p))} />
+  ) : null;
+  const wordsmith = showGame ? (
+    <TypingGame key="wordsmith" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
+      duelSignal={duelSignal} acceptedDuelId={acceptedDuelId}
+      onExpChange={(exp, level) => setMe((u) => (u ? { ...u, exp, level } : u))}
+      onClose={() => setShowGame(false)} />
+  ) : null;
 
   if (view === "home") {
     return (
       <>
+        {duelInvitePopup}
+        {wordsmith}
         {lockedView ? (
           <div className="home-shell">
             <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
@@ -337,6 +393,7 @@ export default function App() {
           <HomePage me={me} channels={channels} channelUsers={channelUsers}
             onEnter={(c) => selectChannel(c)} onLocked={(c) => setLockedView(c)}
             onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onLogout={() => void handleLogout()}
+            onWordsmith={() => openWordsmith(null)}
             notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
         )}
         <div className="toasts" aria-live="polite">
@@ -355,6 +412,8 @@ export default function App() {
 
   return (
     <div className="app">
+      {duelInvitePopup}
+      {wordsmith}
       {(leftOpen || rightOpen) && <div className="drawer-backdrop" onClick={() => { setLeftOpen(false); setRightOpen(false); }} />}
       <aside className={`col-left${leftOpen ? " open" : ""}`} aria-label="Channels">
         <LeftSidebar channels={channels} channelUsers={channelUsers} activeId={activeId} me={me} onSelect={(c) => void selectChannel(c)}
@@ -369,6 +428,7 @@ export default function App() {
           <button className="icon-btn mobile-only" aria-label="Open channels" onClick={() => setLeftOpen(true)}>☰</button>
           <button className="mini-btn mobile-only" onClick={goHome}>⌂ Home</button>
           <span style={{ flex: 1 }} />
+          <button className="mini-btn" onClick={() => openWordsmith(null)} title="Wordsmith — solo farm or duel a member">⚔ Wordsmith</button>
           <button className="mini-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>Members</button>
         </div>
         {lockedView ? (
@@ -411,6 +471,48 @@ export default function App() {
           </figure>
         </div>
       )}
+    </div>
+  );
+}
+
+function DuelInvitePopup({ invite, myExp, onAccept, onDecline, onExpire }: {
+  invite: DuelInvite; myExp: number; onAccept: () => void; onDecline: () => void; onExpire: () => void;
+}) {
+  const [left, setLeft] = useState(() => Math.max(0, Math.ceil((invite.expiresAt - Date.now()) / 1000)));
+  useEffect(() => {
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((invite.expiresAt - Date.now()) / 1000));
+      setLeft(s);
+      if (s <= 0) { clearInterval(t); onExpire(); }
+    };
+    const t = setInterval(tick, 250);
+    tick();
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invite.expiresAt, invite.duelId]);
+  const diffLabel = invite.difficulty === "easy" ? "Easy" : invite.difficulty === "hard" ? "Hard" : "Calamity";
+  const btn: React.CSSProperties = { background: "linear-gradient(180deg,#6b4a2f,#3e2a1a)", border: "1px solid #8b6f47", color: "#fff", padding: "12px", fontSize: 16, borderRadius: 8, cursor: "pointer", flex: 1, fontFamily: "Georgia, serif" };
+  return (
+    <div className="overlay" role="dialog" aria-label="Duel invite" style={{ zIndex: 60 }}>
+      <div className="modal" style={{ maxWidth: 420, background: "#2b1f14", border: "2px solid #8b6f47", color: "#fff", fontFamily: "Georgia, serif" }}>
+        <div className="modal-head" style={{ justifyContent: "space-between" }}><h3 style={{ flex: 1, margin: 0 }}>⚔️ Duel Invite ⚔️</h3></div>
+        <div className="modal-body" style={{ textAlign: "center" }}>
+          <p style={{ color: "#d4b896", fontSize: 17, margin: "0 0 8px" }}>
+            <b style={{ color: "#fff" }}>{invite.fromUsername}</b> challenges you to a Wordsmith duel!
+          </p>
+          <p style={{ color: "#d4b896", fontSize: 15, margin: "0 0 6px" }}>
+            Wager: <b style={{ color: "#fff" }}>{invite.wager} EXP</b> · Difficulty: <b style={{ color: "#fff" }}>{diffLabel}</b>
+          </p>
+          <p style={{ color: "#d4b896", fontSize: 14, margin: "0 0 14px" }}>
+            First to finish all the words wins the pot (+{invite.wager} EXP net). Expires in <b style={{ color: "#fff" }}>{left}s</b>.
+            {myExp < invite.wager && <span style={{ color: "#f87171", display: "block", marginTop: 6 }}>You only have {myExp} EXP — you can't cover this wager.</span>}
+          </p>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button style={btn} onClick={onDecline}>DECLINE</button>
+            <button style={{ ...btn, opacity: myExp < invite.wager ? 0.5 : 1 }} onClick={onAccept} disabled={myExp < invite.wager}>ACCEPT</button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

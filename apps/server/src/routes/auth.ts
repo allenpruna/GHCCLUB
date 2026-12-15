@@ -129,6 +129,7 @@ export async function authRoutes(app: FastifyInstance) {
     const channels = await getChannelsForUser(u.id);
     const currentClass = [...channels].reverse().find((c: any) => c.unlocked)?.display_name ?? "Class D";
     return { user: publicUser(usr), currentClass, stats: { messages: Number(stats.messages), voiceMinutes: Math.round(Number(stats.voice_seconds) / 60), expEvents: Number(stats.exp_events) } };
+  });
   app.get("/api/admin/users", { preHandler: requireAuth }, async (req, reply) => {
     const u = currentUser(req);
     if (u.role !== "creator") return reply.code(403).send({ error: "Forbidden" });
@@ -143,7 +144,16 @@ export async function authRoutes(app: FastifyInstance) {
     if (!body.success) return reply.code(400).send({ error: "Invalid role" });
     await q(`UPDATE users SET role=$2, updated_at=now() WHERE id=$1`, [id, body.data.role]);
     return { ok: true };
+
+  app.post("/api/push/subscribe", { preHandler: requireAuth }, async (req, reply) => {
+    const u = currentUser(req);
+    const body = z.object({ endpoint: z.string().url(), keys: z.object({ p256dh: z.string(), auth: z.string() }) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: "Invalid subscription" });
+    await q(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh,auth) VALUES($1,$2,$3,$4) ON CONFLICT(endpoint) DO UPDATE SET user_id=$1,p256dh=$3,auth=$4`,
+      [u.id, body.data.endpoint, body.data.keys.p256dh, body.data.keys.auth]);
+    return { ok: true };
   });
+  app.get("/api/push/vapid-public-key", async () => ({ publicKey: config.vapidPublicKey }));
   });
 }
 

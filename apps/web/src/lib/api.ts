@@ -19,7 +19,9 @@ async function req<T = any>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   awardTypingExp: async (amount: number, dedupeKey: string) => {
     const res = await fetch("/api/exp/typing", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount, dedupeKey }) });
-    return res.json();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data as any).error ?? "Could not award EXP");
+    return data;
   },
   me: () => req<{ user: User }>("/api/auth/me"),
   register: (b: { username: string; password: string; confirm: string; passcode: string }) =>

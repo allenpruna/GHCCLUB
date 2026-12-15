@@ -4,6 +4,7 @@ import { getUserFromRequest } from "../lib/auth.js";
 import { userHasChannel } from "../lib/exp.js";
 import { q } from "../lib/db.js";
 import * as music from "../lib/music.js";
+import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect } from "../lib/duel.js";
 
 export async function wsRoutes(app: FastifyInstance) {
   app.get("/ws", { websocket: true }, async (socket, req) => {
@@ -44,8 +45,13 @@ export async function wsRoutes(app: FastifyInstance) {
             break;
           }
           case "leave_channel": hub.leaveChannel(conn, String(msg.channelId ?? "")); break;
-          case "duel_finish": { const to = String(msg.toUserId ?? ""); hub.broadcastUser(to, { type: "duel_finish", winnerUserId: msg.winnerUserId, wager: msg.wager }); break; }
-          case "duel_progress": { const to = String(msg.toUserId ?? ""); hub.broadcastUser(to, { type: "duel_progress", userId: conn.userId, progress: msg.progress }); break; }
+          case "duel_invite": await createInvite(conn, String(msg.toUserId ?? ""), msg.wager, msg.difficulty); break;
+          case "duel_accept": await acceptDuel(conn, msg.duelId, msg.toUserId); break;
+          case "duel_decline": declineDuel(conn, msg.duelId, msg.toUserId); break;
+          case "duel_cancel": cancelDuel(conn, msg.duelId); break;
+          case "duel_progress": reportProgress(conn, msg.duelId, msg.completed ?? msg.progress); break;
+          case "duel_finish": await reportFinish(conn, msg.duelId); break;
+          case "duel_forfeit": await forfeitDuel(conn, msg.duelId); break;
           case "voice_join": {
             const ch = String(msg.channelId ?? "");
             if (!(await userHasChannel(conn.userId, ch))) { hub.send(conn, { type: "error", error: "Channel locked" }); break; }
@@ -57,27 +63,6 @@ export async function wsRoutes(app: FastifyInstance) {
           case "voice_leave": hub.leaveVoice(conn); break;
           case "voice_state": hub.setVoiceState(conn, msg.muted, msg.deafened); break;
           case "signal": hub.signal(conn, String(msg.toUserId ?? ""), { kind: msg.kind, sdp: msg.sdp, candidate: msg.candidate }); break;
-      case "duel_invite": {
-        const to = String(msg.toUserId ?? "");
-        const from = conn.userId;
-        (globalThis as any).__duels = (globalThis as any).__duels || new Map();
-        (globalThis as any).__duels.set(to, { from, wager: msg.wager, difficulty: msg.difficulty, expires: Date.now() + 30000 });
-        hub.broadcastUser(to, { type: "duel_invite", fromUserId: from, fromUsername: conn.username, wager: msg.wager, difficulty: msg.difficulty });
-        break;
-      }
-      case "duel_accept": {
-        const to = String(msg.toUserId ?? "");
-        const room = (globalThis as any).__duels?.get(conn.userId) || (globalThis as any).__duels?.get(to);
-        const words = ["speed","focus","react","kilo"];
-        hub.broadcastUser(to, { type: "duel_start", words, duration: 30, opponent: conn.username });
-        hub.broadcastUser(conn.userId, { type: "duel_start", words, duration: 30, opponent: (globalThis as any).__duels?.get(conn.userId)?.fromUsername ?? "opponent" });
-        break;
-      }
-      case "duel_decline": {
-        const to = String(msg.toUserId ?? "");
-        hub.broadcastUser(to, { type: "duel_declined", byUserId: conn.userId, byUsername: conn.username });
-        break;
-      }
         }
       } catch (e: any) { hub.send(conn, { type: "error", error: e?.message ?? "error" }); }
     }
@@ -86,7 +71,7 @@ export async function wsRoutes(app: FastifyInstance) {
     handler = handle;
     ready = true;
     for (const raw of early.splice(0)) chain = chain.then(() => handle(raw)).catch(() => {});
-    socket.on("close", () => { clearInterval(ping); hub.remove(conn); });
-    socket.on("error", () => { clearInterval(ping); hub.remove(conn); });
+    socket.on("close", () => { clearInterval(ping); hub.remove(conn); void handleDisconnect(conn.userId); });
+    socket.on("error", () => { clearInterval(ping); hub.remove(conn); void handleDisconnect(conn.userId); });
   });
 }
