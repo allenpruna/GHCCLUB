@@ -20,6 +20,8 @@ Open **http://localhost:5173**, register with the club passcode (given to you in
 
 Production: `npm run build`, serve `apps/web/dist` behind any static host that proxies `/api` + `/ws` to the API, run `node apps/server/dist/index.js` with `NODE_ENV=production` (server refuses to boot without `CLUB_PASSCODE` and a ≥32-char `SESSION_SECRET`). Point `UPLOAD_DIR`/`THUMB_DIR` at durable storage; `src/lib/storage.ts` is the single seam to swap local disk for S3/R2.
 
+Deployed split (Vercel frontend + Render API): `apps/web/vercel.json` rewrites `/api/*` (and `/ws` as a fallback) to `https://ghcclub.onrender.com`. Vercel rewrites cannot carry a WebSocket upgrade on the page domain (`wss://ghcclub.vercel.app/ws` → 404), which silently killed realtime delivery — messages sent via REST saved correctly but never reached other online users. So in https production the client opens the socket **directly** at `wss://ghcclub.onrender.com/ws` (`resolveWsUrl()` in `apps/web/src/lib/api.ts`; override with the `VITE_WS_URL` build env var, or `VITE_WS_URL=same` behind a WS-capable proxy). Because the HttpOnly session cookie is scoped to the Vercel domain and won't be sent to onrender.com, the client first mints a 5-minute signed ticket from `POST /api/auth/ws-ticket` and presents it as `?ticket=…` on the socket URL (cookie auth still works same-origin/locally). While the socket is down the client also polls the latest message page every 5s as a fallback, so REST-sent messages still appear.
+
 Optional: set `ADMIN_USERNAME` in `.env` to auto-promote that account to admin on registration (skip/clear queue, pause/resume privileges).
 
 ## How the pieces map to the spec

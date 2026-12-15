@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Channel, type Message, type MusicState, type Settings, type User, type VoicePeer, type Member } from "./lib/api";
+import { api, resolveWsUrl, type Channel, type Message, type MusicState, type Settings, type User, type VoicePeer, type Member } from "./lib/api";
 import { VoiceManager } from "./lib/voice";
 import AuthModal from "./components/AuthModal";
 import Chat from "./components/Chat";
@@ -42,6 +42,7 @@ export default function App() {
   const [view, setView] = useState<"home" | "chat">("home"); // everyone starts on Home, in no channel
 
   const wsRef = useRef<WebSocket | null>(null);
+  const wsAttemptRef = useRef(0);
   const voiceRef = useRef<VoiceManager | null>(null);
   const voiceContainerRef = useRef<HTMLDivElement | null>(null);
   const activeIdRef = useRef(activeId); activeIdRef.current = activeId;
@@ -75,8 +76,19 @@ export default function App() {
 
   const connectWS = useCallback(() => {
     if (wsRef.current && wsRef.current.readyState <= 1) return;
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${proto}//${location.host}/ws`);
+    const attempt = ++wsAttemptRef.current;
+    void (async () => {
+    if (wsRef.current && wsRef.current.readyState <= 1) return;
+    let ws: WebSocket;
+    try {
+      const url = await resolveWsUrl();
+      if (attempt !== wsAttemptRef.current) return;
+      if (wsRef.current && wsRef.current.readyState <= 1) return;
+      ws = new WebSocket(url);
+    } catch {
+      if (attempt === wsAttemptRef.current) reconnectRef.current = setTimeout(() => connectWS(), 3000);
+      return;
+    }
     wsRef.current = ws;
     ws.onopen = () => {
       setConnState("ok");
@@ -123,11 +135,13 @@ export default function App() {
       }
     };
     ws.onclose = () => {
+      if (attempt !== wsAttemptRef.current) return;
       setConnState("bad");
       const pill = document.getElementById("conn-pill"); if (pill) { pill.textContent = "● reconnecting…"; pill.className = "conn-pill bad"; }
       reconnectRef.current = setTimeout(connectWS, 3000);
     };
     ws.onerror = () => { try { ws.close(); } catch {} };
+    })();
   }, [pushToast, refreshChannels, refreshUsers]);
 
   const sendWS = useCallback((m: any) => { const ws = wsRef.current; if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }, []);
@@ -149,7 +163,27 @@ export default function App() {
     connectWS();
     const hb = setInterval(() => sendWS({ type: "ping" }), 20_000);
     const up = setInterval(refreshUsers, 30_000); void refreshUsers();
-    return () => { clearInterval(hb); clearInterval(up); if (reconnectRef.current) clearTimeout(reconnectRef.current); wsRef.current?.close(); };
+    // Fallback while the socket is down (e.g. blocked network): REST still
+    // works via the /api proxy, so poll the latest page and merge unseen
+    // messages instead of leaving other people's messages invisible.
+    const poll = setInterval(async () => {
+      if (wsRef.current?.readyState === 1 || viewRef.current !== "chat") return;
+      const chId = activeIdRef.current;
+      try {
+        const r = await api.messages(chId);
+        setMessages((p) => {
+          if (activeIdRef.current !== chId) return p;
+          const out = [...p];
+          for (const m of r.messages) {
+            const idx = out.findIndex((x) => x.id === m.id || (m.clientMsgId && x.clientMsgId === m.clientMsgId));
+            if (idx >= 0) out[idx] = { ...out[idx], ...m, pending: false, failed: undefined };
+            else out.push(m);
+          }
+          return out;
+        });
+      } catch { /* retry next tick */ }
+    }, 5000);
+    return () => { wsAttemptRef.current++; clearInterval(hb); clearInterval(up); clearInterval(poll); if (reconnectRef.current) clearTimeout(reconnectRef.current); wsRef.current?.close(); wsRef.current = null; };
   }, [me?.id]); // eslint-disable-line
 
   // Channel switching: preserve cache, fetch newest 20. Runs only inside chat view.
@@ -230,6 +264,7 @@ export default function App() {
 
   async function handleLogout() {
     leaveVoice();
+    wsAttemptRef.current++;
     try { wsRef.current?.close(); } catch {}
     await api.logout().catch(() => {});
     setMe(null); setView("home"); setLockedView(null); setShowSettings(false); setShowProfile(false); setMessages([]); setChannels([]);

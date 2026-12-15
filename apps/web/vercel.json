@@ -1,5 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://ghcclub.onrender.com/api/:path*" }
+    { "source": "/api/:path*", "destination": "https://ghcclub.onrender.com/api/:path*" },
+    { "source": "/ws", "destination": "https://ghcclub.onrender.com/ws" }
   ]
 }

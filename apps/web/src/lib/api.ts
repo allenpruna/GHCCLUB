@@ -21,6 +21,7 @@ export const api = {
     req<{ user: User }>("/api/auth/register", { method: "POST", body: JSON.stringify(b) }),
   login: (b: { username: string; password: string }) => req<{ user: User }>("/api/auth/login", { method: "POST", body: JSON.stringify(b) }),
   logout: () => req("/api/auth/logout", { method: "POST" }),
+  wsTicket: () => req<{ ticket: string; expiresAt: string }>("/api/auth/ws-ticket", { method: "POST", body: "{}" }),
   channels: () => req<{ channels: Channel[]; exp: number }>("/api/channels"),
   messages: (id: string, before?: string | null) =>
     req<{ messages: Message[]; hasMore: boolean; nextCursor: string | null }>(`/api/channels/${id}/messages?limit=20${before ? `&before=${encodeURIComponent(before)}` : ""}`),
@@ -66,6 +67,33 @@ export const api = {
   voteSkip: (ch: string, choice: "skip" | "retain") => req<{ poll: MusicPoll }>(`/api/channels/${ch}/music/vote`, { method: "POST", body: JSON.stringify({ choice }) }),
 };
 export const fmtSize = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+
+// WebSockets cannot ride the Vercel /api rewrite (Vercel static hosting
+// answers wss://<vercel-domain>/ws with 404), so in production the socket
+// connects straight to the Render API host. The HttpOnly session cookie is
+// scoped to the Vercel domain (set via the /api proxy), so a cross-domain
+// socket authenticates with a short-lived ticket instead. Local dev keeps
+// the same-origin Vite proxy (/ws -> localhost:8787) and its cookie.
+// Override with VITE_WS_URL (e.g. wss://api.example.com or "same").
+export async function resolveWsUrl(): Promise<string> {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const envUrl = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
+  const isLocal = ["localhost", "127.0.0.1", "::1", ""].includes(location.hostname);
+  let base: string;
+  if (envUrl === "same") base = `${proto}//${location.host}/ws`;
+  else if (envUrl) base = envUrl.endsWith("/ws") ? envUrl : `${envUrl.replace(/\/$/, "")}/ws`;
+  else if (isLocal || location.protocol !== "https:") base = `${proto}//${location.host}/ws`;
+  else base = "wss://ghcclub.onrender.com/ws";
+  try {
+    const url = new URL(base);
+    if (url.host !== location.host) {
+      const { ticket } = await api.wsTicket();
+      url.searchParams.set("ticket", ticket);
+      return url.toString();
+    }
+  } catch { /* fall through to the raw base URL */ }
+  return base;
+}
 export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const fmtDur = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export const initials = (name: string) => name.slice(0, 2).toUpperCase();

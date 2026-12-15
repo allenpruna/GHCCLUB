@@ -5,7 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import sharp from "sharp";
 import { q, withTx } from "../lib/db.js";
-import { hashPassword, verifyPassword, checkClubPasscode, createSession, destroySession, getUserFromRequest, currentUser, requireAuth } from "../lib/auth.js";
+import { hashPassword, verifyPassword, checkClubPasscode, createSession, destroySession, getUserFromRequest, currentUser, requireAuth, createWsTicket } from "../lib/auth.js";
 import { config, levelForExp } from "../lib/config.js";
 import { sniff } from "../lib/storage.js";
 import { getChannelsForUser } from "../lib/exp.js";
@@ -53,6 +53,10 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/auth/logout", async (req, reply) => { await destroySession(req, reply); return { ok: true }; });
+
+  app.post("/api/auth/ws-ticket", { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
+    return createWsTicket(currentUser(req).id);
+  });
 
   app.get("/api/auth/me", async (req, reply) => {
     const u = await getUserFromRequest(req);
