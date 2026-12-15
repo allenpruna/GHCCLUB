@@ -33,7 +33,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   async function onAvatarFile(f: File) {
     setAvatarErr("");
     if (!f.type.startsWith("image/")) { setAvatarErr("Please choose an image file."); return; }
-    if (f.size > 5 * 1024 * 1024) { setAvatarErr("Image must be 5 MB or smaller."); return; }
+    if (f.size > 25 * 1024 * 1024) { setAvatarErr("Image must be 25 MB or smaller."); return; }
     setAvatarBusy(true);
     try {
       const r = await api.uploadAvatar(f);
@@ -224,11 +224,11 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
                 </div>
                 <div style={{ marginTop: 18, borderTop: "1px solid #20262f", paddingTop: 14 }}>
                   <div style={{ fontWeight: 700, fontSize: 15.5 }}>Profile picture</div>
-                  <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>PNG, JPEG, GIF or WebP up to 5 MB. It&apos;s cropped to a square automatically.</div>
+                  <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>PNG, JPEG, GIF, WebP, HEIC or AVIF up to 25 MB. It&apos;s cropped to a square automatically.</div>
                   <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
                     <button className="mini-btn primary" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()}>{avatarBusy ? "Working…" : displayAvatar ? "Change picture" : "Upload picture"}</button>
                     {displayAvatar && <button className="mini-btn danger" disabled={avatarBusy} onClick={() => void removeAvatar()}>Remove</button>}
-                    <input ref={avatarInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden
+                    <input ref={avatarInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif,image/avif" hidden
                       onChange={(e) => { const f = e.target.files?.[0]; if (f) void onAvatarFile(f); e.target.value = ""; }} />
                   </div>
                   {avatarErr && <div className="field-error">{avatarErr}</div>}

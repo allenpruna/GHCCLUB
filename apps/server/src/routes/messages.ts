@@ -142,9 +142,9 @@ export async function messageRoutes(app: FastifyInstance) {
       for (const f of files) {
         const s = sniff(f.buf);
         if (!s) throw Object.assign(new Error(`Unsupported file type: ${f.filename}`), { status: 415 });
-        const { key, thumbKey, width, height } = await saveBuffer(f.buf, s.ext || "");
+        const { key, thumbKey, width, height, mime } = await saveBuffer(f.buf, s.ext || "");
         await c.query(`INSERT INTO message_attachments(message_id,kind,filename,mime_type,size_bytes,storage_key,thumb_key,width,height)
-                       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [m.id, s.kind, f.filename.slice(0, 120), s.mime, f.buf.length, key, thumbKey, width, height]);
+                       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [m.id, s.kind, f.filename.slice(0, 120), mime ?? s.mime, f.buf.length, key, thumbKey, width, height]);
         savedKinds.push(s.kind);
       }
       const full = (await c.query(`SELECT m.*,u.username,u.role,u.level,u.avatar_key FROM messages m JOIN users u ON u.id=m.user_id WHERE m.id=$1`, [m.id])).rows[0];

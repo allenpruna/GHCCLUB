@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { q, withTx } from "../lib/db.js";
 import { hashPassword, verifyPassword, checkClubPasscode, createSession, destroySession, getUserFromRequest, currentUser, requireAuth, createWsTicket } from "../lib/auth.js";
 import { config, levelForExp } from "../lib/config.js";
-import { sniff } from "../lib/storage.js";
+import { sniff, isHeic, heicToJpeg } from "../lib/storage.js";
 import { getChannelsForUser } from "../lib/exp.js";
 
 const usernameSchema = z.string().trim().min(3).max(10).regex(/^[A-Za-z0-9]+$/, "Letters and numbers only");
@@ -95,13 +95,14 @@ export async function authRoutes(app: FastifyInstance) {
       if (part.type === "file" && (part.fieldname === "file" || part.fieldname === "avatar")) buf = await part.toBuffer();
     }
     if (!buf || !buf.length) return reply.code(400).send({ error: "No image received" });
-    if (buf.length > 5 * 1024 * 1024) return reply.code(413).send({ error: "Profile image must be 5 MB or smaller" });
+    if (buf.length > config.maxUploadBytes) return reply.code(413).send({ error: "Profile image must be 25 MB or smaller" });
     const s = sniff(buf);
-    if (!s || s.kind !== "image") return reply.code(415).send({ error: "Only PNG, JPEG, GIF or WebP images are allowed" });
+    if (!s || s.kind !== "image") return reply.code(415).send({ error: "Only PNG, JPEG, GIF, WebP, HEIC or AVIF images are allowed" });
     const key = `${crypto.randomUUID()}.webp`;
     let data: Buffer;
     try {
-      data = await sharp(buf).rotate().resize(256, 256, { fit: "cover", position: "centre" }).webp({ quality: 82 }).toBuffer();
+      const src = isHeic(buf) ? await heicToJpeg(buf) : buf;
+      data = await sharp(src).rotate().resize(256, 256, { fit: "cover", position: "centre" }).webp({ quality: 82 }).toBuffer();
     } catch { return reply.code(415).send({ error: "Could not read that image" }); }
     await q(`UPDATE users SET avatar_key=$2, avatar_data=$3, updated_at=now() WHERE id=$1`, [u.id, key, data]);
     return { avatarUrl: `/api/avatars/${key}` };
