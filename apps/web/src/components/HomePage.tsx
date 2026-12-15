@@ -48,7 +48,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
           🔔{notifUnread > 0 && <span className="bell-badge">{notifUnread > 99 ? "99+" : notifUnread}</span>}
         </button>
         <button className="icon-btn settings-btn" onClick={onSettings} aria-label="Settings" title="Settings">⚙</button>
-        <button className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out">⏻</button>
+        <button className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></button>
         {showNotifs && (
           <>
             <div className="notif-backdrop" onClick={() => setShowNotifs(false)} />
