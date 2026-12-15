@@ -295,9 +295,8 @@ export default function RightSidebar(p: Props) {
           <div className="section-label">Members — {p.channelName}</div>
           <div className="half-scroll">
             {memberRows.map((m: any) => (
-              <div key={m.userId} className={`member-row${m.active ? " active-user" : ""}`}>
-                <span className="online-dot" style={m.online ? { background: m.active ? "var(--accent)" : "#7a8a5f" } : undefined} title={m.online ? (m.active ? "Active here" : "Online") : "Offline"} />
-                <Avatar username={m.username} avatarUrl={(m as any).avatarUrl} size={26} />
+              <div key={m.userId} className="member-row" title={m.online ? (m.active ? "Active here" : "Online") : "Offline"}>
+                <Avatar username={m.username} avatarUrl={(m as any).avatarUrl} size={26} className={m.active ? "ring-active" : !m.online ? "ring-offline" : ""} />
                 <span className="mname">{m.username}{m.userId === p.me.id ? " (you)" : ""}</span>
                 {m.inVoice && <span title="In voice" aria-label="In voice">🎙</span>}
                 <span className="mlvl">Lv {m.level ?? "?"}</span>
