@@ -428,10 +428,10 @@ export default function App() {
       </aside>
 
       <main className="col-center">
-        <div style={{ display: "flex", gap: 8, padding: "8px 10px 0", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px 0" }}>
           <button className="icon-btn mobile-only" aria-label="Open channels" onClick={() => setLeftOpen(true)}>☰</button>
           <button className="mini-btn mobile-only" onClick={goHome}>⌂ Home</button>
-          <span style={{ flex: 1 }} />
+          {activeChannel && <span className="mobile-only" style={{ fontSize: 16, fontWeight: 600, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: 1, textAlign: "center" }}>{activeChannel.display_name}</span>}
           <button className="mini-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>Members</button>
         </div>
         {lockedView ? (
