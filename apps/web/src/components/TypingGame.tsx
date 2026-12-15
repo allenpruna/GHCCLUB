@@ -62,7 +62,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
-        <div className="modal-head" style={{ fontFamily: "Georgia, serif", justifyContent: "space-between" }}><h3 style={{ flex: 1, margin: 0 }}>Typing Duel</h3><button className="mini-btn" onClick={onClose} style={{ marginLeft: "auto" }}>✕</button></div>
+        <div className="modal-head" style={{ fontFamily: "Georgia, serif", justifyContent: "space-between" }}><h3 style={{ flex: 1, margin: 0 }}>⚔️ Typing Duel ⚔️</h3><button className="mini-btn" onClick={onClose} style={{ marginLeft: "auto" }}>✕</button></div>
         <div className="modal-body" style={{ textAlign: "center", fontFamily: "Georgia, serif" }}>
           {mode === "menu" && (
             <>
