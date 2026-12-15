@@ -465,7 +465,7 @@ export default function App() {
       </main>
 
       <aside className={`col-right${rightOpen ? " open" : ""}`} aria-label="Members, voice and media">
-        <div style={{ display: "flex", justifyContent: "flex-end", padding: "8px 10px 0" }}>
+        <div className="right-close" style={{ justifyContent: "flex-end", padding: "8px 10px 0" }}>
           <button className="icon-btn mobile-only" aria-label="Close panel" onClick={() => setRightOpen(false)}>✕</button>
         </div>
         <RightSidebar channelId={activeId} channelName={activeChannel?.display_name ?? ""} me={me}

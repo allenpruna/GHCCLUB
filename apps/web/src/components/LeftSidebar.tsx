@@ -67,7 +67,7 @@ interface Props {
           </div>
         </div>
       )}
-      <div style={{ display: "flex", borderTop: "1px solid var(--border)", position: "relative" }}>
+      <div className="profile-footer" style={{ display: "flex", borderTop: "1px solid var(--border)", position: "relative" }}>
         <button className="profile-bar" style={{ flex: 1, borderTop: 0 }} onClick={p.onProfile} aria-label="View profile">
           <Avatar username={p.me.username} avatarUrl={p.me.avatarUrl} presence />
           <span className="pmeta"><span className="pname" style={{ display: "block" }}>{p.me.username}</span>

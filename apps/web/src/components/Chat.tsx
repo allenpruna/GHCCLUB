@@ -323,7 +323,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
       <div className="typing">{typingUser ? `${typingUser} is typing…` : ""}</div>
       {error && <div style={{ padding: "0 18px 6px", color: "var(--danger)", fontSize: 14.5 }} role="alert">{error}</div>}
 
-      <div className="composer" style={{ paddingTop: 0 }}>
+      <div className="composer chat-footer" style={{ paddingTop: 0 }}>
         <div className="composer-box">
           {uploadPct !== null && <div className="upload-progress"><i style={{ width: `${uploadPct}%` }} /></div>}
           {staged.length > 0 && (

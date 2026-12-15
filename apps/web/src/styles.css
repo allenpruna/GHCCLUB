@@ -1,7 +1,7 @@
 :root{
   --bg:#101216; --bg2:#181C22; --chat:#14181E; --panel:#1C222A; --accent:#36C98F; --accent2:#54A9FF;
   --text:#E9EDF2; --muted:#929BA8; --border:#2A313B; --danger:#FF6B6B; --warn:#FFC857;
-  --radius:10px; --sidebar-w:248px; --right-w:25vw;
+  --radius:10px; --sidebar-w:248px; --right-w:25vw; --header-h:72px; --footer-h:104px;
   font-family:"Glacial Indifference","Segoe UI",system-ui,-apple-system,sans-serif;
 }
 *{box-sizing:border-box}
@@ -23,7 +23,7 @@ button{cursor:pointer}
 .brand h1{margin:0;font-size:20.5px;letter-spacing:.14em}
 .brand .glitch-logo{margin:0;font-size:22px;letter-spacing:.14em;line-height:1.3;min-height:1.3em;white-space:nowrap}
 .logo-short{display:none}
-.col-left>.brand{min-height:72px}
+.col-left>.brand{min-height:var(--header-h)}
 .col-left>.brand .glitch-logo{font-size:18px;letter-spacing:.08em}
 .brand .glitch-logo .accent{color:var(--accent)}
 .brand h1 span{color:var(--accent)}
@@ -78,7 +78,7 @@ button{cursor:pointer}
 .profile-bar .psub{font-size:12px;color:var(--muted)}
 
 /* ---------- center chat ---------- */
-.chat-header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border);background:var(--bg2)}
+.chat-header{display:flex;align-items:center;gap:12px;height:var(--header-h);padding:12px 18px;border-bottom:1px solid var(--border);background:var(--bg2)}
 .chat-header h2{margin:0;font-size:18.5px}
 .chat-header .desc{font-size:14px;color:var(--muted)}
 .chat-header .spacer{flex:1}
@@ -86,6 +86,7 @@ button{cursor:pointer}
 .conn-pill.ok{color:var(--accent);border-color:#26503f}
 .conn-pill.bad{color:var(--danger);border-color:#5b2b33}
   .mobile-only{display:none}
+  .right-close{display:none}
   .mobile-call-controls{display:none}
   .messages{flex:1;overflow-y:auto;padding:14px 18px 8px;min-height:0;position:relative}
 .bubble-row{display:flex;gap:11px;padding:8px 2px 0;animation:msgin .18s ease-out;max-width:100%}
@@ -396,9 +397,17 @@ button{cursor:pointer}
   .col-right.open{transform:none}
   .drawer-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:65}
   .mobile-only{display:grid}
+  .right-close{display:flex}
   .mobile-call-controls{display:flex}
   .desktop-only{display:none}
   .toasts{right:12px}
+}
+@media (min-width:901px){
+  .right-top .right-half:first-child{padding-top:0}
+  .right-top .right-half:first-child .section-label{height:var(--header-h);display:flex;align-items:center;flex:none;margin:0 -12px;padding:0 12px 0 14px;border-bottom:1px solid var(--border)}
+  .profile-footer{height:var(--footer-h)}
+  .chat-footer{border-top:1px solid var(--border);min-height:var(--footer-h);display:flex;flex-direction:column;justify-content:flex-end}
+  .new-pill{bottom:calc(var(--footer-h) + 12px)}
 }
 /* compact messages (Settings -> Appearance) */
 .compact .bubble-row{padding-top:3px}
