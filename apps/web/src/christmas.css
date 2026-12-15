@@ -1,0 +1,12 @@
+/* Christmas decorations (remove this file + its import in main.tsx to disable) */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 80px;
+  background: url("https://mir-s3-cdn-cf.behance.net/project_modules/hd/e1d26590136839.5e0ee5755b5e8.gif") repeat-x;
+  background-size: auto 80px;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: .85;
+}
