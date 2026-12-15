@@ -6,7 +6,7 @@ import type { VoicePeer } from "./api";
  *  (LiveKit/mediasoup) behind the same signaling verbs if rooms grow large. */
 type Send = (msg: any) => void;
 
-interface Peer { pc: RTCPeerConnection; audio: HTMLAudioElement; userId: string }
+interface Peer { pc: RTCPeerConnection; audio: HTMLAudioElement; userId: string; statsTimer?: number }
 
 const MIC_PROCESSING = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
@@ -23,20 +23,31 @@ export class VoiceManager {
 
   constructor(send: Send, myId: string, container: HTMLDivElement) { this.send = send; this.myId = myId; this.container = container; }
 
+  private async captureMic(micDeviceId?: string): Promise<MediaStream> {
+    if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("Microphone API is not available in this browser context (HTTPS or localhost required).", "NotSupportedError");
+    const hiFi: MediaTrackConstraints = { ...MIC_PROCESSING, sampleRate: 48000, channelCount: 1 };
+    const attempts: MediaTrackConstraints[] = [
+      micDeviceId ? { deviceId: { exact: micDeviceId }, ...hiFi } : hiFi,
+      micDeviceId ? { deviceId: { exact: micDeviceId }, ...MIC_PROCESSING } : { ...MIC_PROCESSING },
+      { ...MIC_PROCESSING },
+    ];
+    let lastErr: any = null;
+    for (const audio of attempts) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+        console.info("[voice] mic track settings", stream.getAudioTracks()[0]?.getSettings());
+        return stream;
+      } catch (e: any) {
+        lastErr = e;
+        if (e?.name !== "OverconstrainedError" && e?.name !== "NotFoundError") throw e;
+      }
+    }
+    throw lastErr;
+  }
+
   async start(channelId: string, micDeviceId?: string): Promise<MediaStream> {
     if (!this.localStream) {
-      if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("Microphone API is not available in this browser context (HTTPS or localhost required).", "NotSupportedError");
-      const base = MIC_PROCESSING;
-      try {
-        this.localStream = await navigator.mediaDevices.getUserMedia({
-          audio: micDeviceId ? { deviceId: { exact: micDeviceId }, ...base } : base,
-          video: false,
-        });
-      } catch (e: any) {
-        if (micDeviceId && (e?.name === "OverconstrainedError" || e?.name === "NotFoundError")) {
-          this.localStream = await navigator.mediaDevices.getUserMedia({ audio: base, video: false });
-        } else throw e;
-      }
+      this.localStream = await this.captureMic(micDeviceId);
     }
     this.send({ type: "voice_join", channelId });
     return this.localStream;
@@ -59,13 +70,7 @@ export class VoiceManager {
   }
   async switchMic(deviceId: string) {
     if (!this.localStream) return;
-    let ns: MediaStream;
-    try {
-      ns = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, ...MIC_PROCESSING } });
-    } catch (e: any) {
-      if (e?.name === "OverconstrainedError" || e?.name === "NotFoundError") ns = await navigator.mediaDevices.getUserMedia({ audio: MIC_PROCESSING });
-      else throw e;
-    }
+    const ns = await this.captureMic(deviceId);
     const track = ns.getAudioTracks()[0];
     const sender = [...this.peers.values()].flatMap((p) => p.pc.getSenders().filter((s) => s.track?.kind === "audio"));
     for (const s of sender) await s.replaceTrack(track);
@@ -107,6 +112,32 @@ export class VoiceManager {
     pc.ontrack = (e) => { audio.srcObject = e.streams[0]; };
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ type: "signal", toUserId: userId, kind: "ice", candidate: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") this.dropPeer(userId); };
+    const peer = this.peers.get(userId);
+    if (peer) {
+      peer.statsTimer = window.setInterval(async () => {
+        if (pc.connectionState === "closed" || pc.connectionState === "failed") return;
+        try {
+          const stats = await pc.getStats();
+          let inbound: any, pair: any;
+          const candidates = new Map<string, any>();
+          stats.forEach((s: any) => {
+            if (s.type === "inbound-rtp" && s.kind === "audio") inbound = s;
+            else if (s.type === "candidate-pair" && s.nominated) pair = s;
+            else if (s.type === "local-candidate" || s.type === "remote-candidate") candidates.set(s.id, s);
+          });
+          const lc = pair ? candidates.get(pair.localCandidateId) : undefined;
+          const rc = pair ? candidates.get(pair.remoteCandidateId) : undefined;
+          console.info(`[voice] peer ${userId.slice(0, 8)} recv`, {
+            packetsLost: inbound?.packetsLost,
+            packetsReceived: inbound?.packetsReceived,
+            jitterMs: inbound && typeof inbound.jitter === "number" ? Math.round(inbound.jitter * 1000) : undefined,
+            decoder: inbound?.decoderImplementation,
+            local: lc ? `${lc.candidateType}/${lc.protocol}` : undefined,
+            remote: rc ? `${rc.candidateType}/${rc.protocol}` : undefined,
+          });
+        } catch { }
+      }, 5000);
+    }
     if (initiator) {
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       this.send({ type: "signal", toUserId: userId, kind: "offer", sdp: pc.localDescription });
@@ -129,6 +160,7 @@ export class VoiceManager {
 
   dropPeer(userId: string) {
     const p = this.peers.get(userId); if (!p) return;
+    if (p.statsTimer) window.clearInterval(p.statsTimer);
     try { p.pc.close(); } catch {}
     p.audio.remove(); this.peers.delete(userId);
   }
