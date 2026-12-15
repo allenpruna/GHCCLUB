@@ -65,7 +65,7 @@ export default function AuthModal({ onAuth }: { onAuth: (u: any) => void }) {
         <div className="modal-head">
           <div>
             <h2>GHC <span style={{ color: "var(--accent)" }}>CLUB</span></h2>
-            <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>A quiet corner of Ikebukuro. Members only.</div>
+            <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 2 }}>A quiet corner of Ikebukuro. Members only.</div>
           </div>
           <div style={{ fontSize: 22 }} aria-hidden>🌃</div>
         </div>
@@ -93,7 +93,7 @@ export default function AuthModal({ onAuth }: { onAuth: (u: any) => void }) {
               <button type="button" onClick={() => setShowPw((s) => !s)} aria-label="Toggle password visibility">{showPw ? "Hide" : "Show"}</button>
             </div>
             {mode === "signup" && password && (
-              <div style={{ fontSize: 11.5, marginTop: 5, color: "var(--muted)" }}>
+              <div style={{ fontSize: 13, marginTop: 5, color: "var(--muted)" }}>
                 <span style={{ color: pwChecks.len ? "var(--accent)" : "var(--danger)" }}>8+ chars</span> ·{" "}
                 <span style={{ color: pwChecks.letter ? "var(--accent)" : "var(--danger)" }}>a letter</span> ·{" "}
                 <span style={{ color: pwChecks.digit ? "var(--accent)" : "var(--danger)" }}>a number</span>
@@ -121,7 +121,7 @@ export default function AuthModal({ onAuth }: { onAuth: (u: any) => void }) {
                   ))}
                 </div>
                 {passErr && <div className="field-error" style={{ textAlign: "center" }}>Incorrect passcode. Check with a club member.</div>}
-                <div style={{ fontSize: 11, color: "var(--muted)", textAlign: "center", marginTop: 6 }}>7 characters — find it from someone already inside.</div>
+                <div style={{ fontSize: 12.5, color: "var(--muted)", textAlign: "center", marginTop: 6 }}>7 characters — find it from someone already inside.</div>
               </div>
             </>
           )}

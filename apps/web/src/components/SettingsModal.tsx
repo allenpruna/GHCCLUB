@@ -81,7 +81,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Settings">
-        <div className="modal-head"><h2>Settings {saved && <span style={{ fontSize: 12, color: "var(--accent)" }}>· saved</span>}</h2>
+        <div className="modal-head"><h2>Settings {saved && <span style={{ fontSize: 14, color: "var(--accent)" }}>· saved</span>}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close settings">✕</button></div>
         <div className="settings-tabs" style={{ marginTop: 12 }}>
           {(["audio", "appearance", "notifications", "account", "profile"] as const).map((t) => (
@@ -145,17 +145,17 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
             <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
               <Avatar username={profile.user.username} avatarUrl={displayAvatar} size={64} />
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 18, fontWeight: 700 }}>{profile.user.username}</div>
-                <div style={{ color: "var(--muted)", fontSize: 12.5, marginTop: 2 }}>{profile.currentClass} · Level {profile.user.level} · {profile.user.exp} EXP</div>
+                <div style={{ fontSize: 20.5, fontWeight: 700 }}>{profile.user.username}</div>
+                <div style={{ color: "var(--muted)", fontSize: 14.5, marginTop: 2 }}>{profile.currentClass} · Level {profile.user.level} · {profile.user.exp} EXP</div>
                 <div className="expbar" style={{ marginTop: 8 }}><i style={{ width: `${Math.round((profile.user.levelProgress ?? 0) * 100)}%` }} /></div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginTop: 14, fontSize: 12.5 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginTop: 14, fontSize: 14.5 }}>
                   <div><div style={{ color: "var(--muted)" }}>Messages</div><b>{profile.stats.messages}</b></div>
                   <div><div style={{ color: "var(--muted)" }}>Voice time</div><b>{profile.stats.voiceMinutes} min</b></div>
                   <div><div style={{ color: "var(--muted)" }}>Joined</div><b>{profile.user.joinedAt ? new Date(profile.user.joinedAt).toLocaleDateString() : "—"}</b></div>
                 </div>
                 <div style={{ marginTop: 18, borderTop: "1px solid #20262f", paddingTop: 14 }}>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>Profile picture</div>
-                  <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>PNG, JPEG, GIF or WebP up to 5 MB. It&apos;s cropped to a square automatically.</div>
+                  <div style={{ fontWeight: 700, fontSize: 15.5 }}>Profile picture</div>
+                  <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>PNG, JPEG, GIF or WebP up to 5 MB. It&apos;s cropped to a square automatically.</div>
                   <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
                     <button className="mini-btn primary" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()}>{avatarBusy ? "Working…" : displayAvatar ? "Change picture" : "Upload picture"}</button>
                     {displayAvatar && <button className="mini-btn danger" disabled={avatarBusy} onClick={() => void removeAvatar()}>Remove</button>}

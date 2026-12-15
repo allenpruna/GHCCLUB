@@ -302,7 +302,7 @@ export default function RightSidebar(p: Props) {
                 <span className="mlvl">Lv {m.level ?? "?"}</span>
               </div>
             ))}
-            {memberRows.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12, padding: "4px 8px" }}>No one around yet.</div>}
+            {memberRows.length === 0 && <div style={{ color: "var(--muted)", fontSize: 14, padding: "4px 8px" }}>No one around yet.</div>}
           </div>
         </section>
 
@@ -405,8 +405,8 @@ export default function RightSidebar(p: Props) {
           ) : (
             <div className="empty-player" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: 200, textAlign: "center", padding: 24 }}>
               <div style={{ fontSize: 48, marginBottom: 12 }}>🎧</div>
-              <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>It's too quiet here...</div>
-              <div style={{ color: "var(--muted)", fontSize: 13 }}>Paste a YouTube link or a direct audio URL (.mp3, .ogg, .wav, .m4a) below to start the vibe</div>
+              <div style={{ fontSize: 20.5, fontWeight: 600, marginBottom: 8 }}>It's too quiet here...</div>
+              <div style={{ color: "var(--muted)", fontSize: 15 }}>Paste a YouTube link or a direct audio URL (.mp3, .ogg, .wav, .m4a) below to start the vibe</div>
             </div>
           )}
         </div>
@@ -419,7 +419,7 @@ export default function RightSidebar(p: Props) {
             <button className="mini-btn primary" disabled={!urlInput.trim()} onClick={() => void addUrl()}>Queue</button>
           </div>
           {localErr && <div className="field-error">{localErr}</div>}
-          <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>YouTube links play through the official YouTube embed, synced for everyone. Direct audio URLs (.mp3, .ogg, .wav, .m4a) also work. Music plays for everyone in the channel.</div>
+          <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>YouTube links play through the official YouTube embed, synced for everyone. Direct audio URLs (.mp3, .ogg, .wav, .m4a) also work. Music plays for everyone in the channel.</div>
         </div>
       </section>
     </div>

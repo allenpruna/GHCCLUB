@@ -36,8 +36,8 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetr
               <span><div className="aname">{a.filename}</div><div className="asize">{fmtSize(a.sizeBytes)} · {a.mimeType}</div></span>
             </a>
           ))}
-          {m.pending && <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>Sending…</div>}
-          {m.failed && <div style={{ fontSize: 11.5, color: "var(--danger)", marginTop: 4 }}>{m.failed}<button className="retry-btn" onClick={() => onRetry(m)}>Retry</button></div>}
+          {m.pending && <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>Sending…</div>}
+          {m.failed && <div style={{ fontSize: 13, color: "var(--danger)", marginTop: 4 }}>{m.failed}<button className="retry-btn" onClick={() => onRetry(m)}>Retry</button></div>}
         </div>
       </div>
     </div>
@@ -158,7 +158,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
       </div>
       {unread > 0 && <button className="new-pill" onClick={() => { scrollBottom(); setUnread(0); }}>{unread} new message{unread > 1 ? "s" : ""} ↓</button>}
       <div className="typing">{typingUser ? `${typingUser} is typing…` : ""}</div>
-      {error && <div style={{ padding: "0 18px 6px", color: "var(--danger)", fontSize: 12.5 }} role="alert">{error}</div>}
+      {error && <div style={{ padding: "0 18px 6px", color: "var(--danger)", fontSize: 14.5 }} role="alert">{error}</div>}
 
       <div className="composer" style={{ paddingTop: 0 }}>
         <div className="composer-box">

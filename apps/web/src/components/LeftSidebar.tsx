@@ -84,7 +84,7 @@ export function LockedNotice({ channel, me, onExplore, backLabel = "Back to Clas
         <h3>{channel.display_name} is locked</h3>
         <p>This class needs <b style={{ color: "var(--text)" }}>{channel.required_exp.toLocaleString()} EXP</b>.<br />
           You have <b style={{ color: "var(--text)" }}>{(me.exp ?? 0).toLocaleString()} EXP</b> — {remaining.toLocaleString()} to go.</p>
-        <p style={{ fontSize: 12 }}>Earn EXP by chatting (+2), sharing images & files (+5), and hanging out in voice. Once unlocked, a class stays yours.</p>
+        <p style={{ fontSize: 14 }}>Earn EXP by chatting (+2), sharing images & files (+5), and hanging out in voice. Once unlocked, a class stays yours.</p>
         <button className="mini-btn primary" onClick={onExplore}>{backLabel}</button>
       </div>
     </div>

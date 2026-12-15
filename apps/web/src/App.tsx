@@ -374,7 +374,7 @@ export default function App() {
         <div className="overlay lightbox" onClick={() => setLightbox(null)} role="dialog" aria-label={`Image ${lightbox.name}`}>
           <figure style={{ margin: 0, textAlign: "center" }}>
             <img src={lightbox.src} alt={lightbox.name} />
-            <figcaption style={{ color: "var(--muted)", fontSize: 12, marginTop: 8 }}>{lightbox.name} · click anywhere to close</figcaption>
+            <figcaption style={{ color: "var(--muted)", fontSize: 14, marginTop: 8 }}>{lightbox.name} · click anywhere to close</figcaption>
           </figure>
         </div>
       )}

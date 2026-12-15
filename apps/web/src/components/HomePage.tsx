@@ -37,8 +37,8 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
         <span style={{ flex: 1 }} />
         <button className="profile-chip" onClick={onProfile} aria-label="View profile">
           <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} />
-          <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 13 }}>{me.username}</span>
-            <span style={{ display: "block", fontSize: 10.5, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
+          <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
+            <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
         </button>
         <button className="icon-btn" onClick={onSettings} aria-label="Settings" title="Settings">⚙</button>
         <button className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out">⏻</button>
@@ -53,7 +53,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
             <div className="stat-box"><span className="stat-label">Level</span><b>{me.level}</b>
               <span className="expbar" style={{ marginTop: 6 }}><i style={{ width: `${levelPct}%` }} /></span></div>
             <div className="stat-box"><span className="stat-label">Experience</span><b>{me.exp} EXP</b>
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>{nextClass ? `${nextClass.required_exp - me.exp} to ${nextClass.display_name}` : "All classes unlocked"}</span></div>
+              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{nextClass ? `${nextClass.required_exp - me.exp} to ${nextClass.display_name}` : "All classes unlocked"}</span></div>
           </div>
         </section>
 
