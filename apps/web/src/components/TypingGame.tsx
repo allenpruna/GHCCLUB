@@ -78,17 +78,17 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
             <>
               <p style={{ color: "var(--muted)", marginBottom: 16 }}>CHOOSE DIFFICULTY</p>
               <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-                <button className="mini-btn" onClick={() => startSolo("easy")}>EASY (10S)</button>
-                <button className="mini-btn" onClick={() => startSolo("hard")}>HARD (20S)</button>
-                <button className="mini-btn" onClick={() => startSolo("calamity")}>CALAMITY (30S)</button>
+                <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => startSolo("easy")}>EASY (10S)</button>
+                <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => startSolo("hard")}>HARD (20S)</button>
+                <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => startSolo("calamity")}>CALAMITY (30S)</button>
               </div>
-              <div style={{ marginTop: 12 }}><button className="mini-btn" onClick={() => setMode("menu")}>BACK</button></div>
+              <div style={{ marginTop: 12 }}><button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button></div>
             </>
           )}
           {mode === "duel" && (
             <>
               <p style={{ color: "var(--muted)" }}>DUEL REQUESTS COMING SOON.</p>
-              <button className="mini-btn" onClick={() => setMode("menu")}>BACK</button>
+              <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button>
             </>
           )}
           {mode === "solo" && (
@@ -99,7 +99,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
                 <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
                   placeholder="type the word" style={{ width: "100%", padding: 10, fontSize: 16, borderRadius: 8 }} disabled={!running} />
               </form>
-              {!running && <div style={{ marginTop: 12, fontWeight: 700 }}>FINISHED! SCORE {score} · +{expFor(difficulty, score)} EXP<br /><button className="mini-btn" onClick={() => setMode("menu")}>BACK</button></div>}
+              {!running && <div style={{ marginTop: 12, fontWeight: 700 }}>FINISHED! SCORE {score} · +{expFor(difficulty, score)} EXP<br /><button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button></div>}
             </>
           )}
         </div>
