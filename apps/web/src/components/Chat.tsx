@@ -361,8 +361,8 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
                 <button className="icon-btn" aria-label="Attach" onClick={() => setAttachOpen(!attachOpen)}>＋</button>
                 {attachOpen && (
                   <div style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: "6px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "10px", boxShadow: "0 8px 24px rgba(0,0,0,.4)", padding: "6px", display: "flex", flexDirection: "column", gap: "4px", zIndex: 20, minWidth: "160px" }}>
-                    <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => { fileRef.current?.click(); setAttachOpen(false); }}>📎 File</button>
-                    <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.rar,.mp3,.ogg,.wav,.mp4,.mov,.webm,.txt,.csv,.md,.gif" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+                    <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => { fileRef.current?.click(); }}>📎 File</button>
+                    <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.rar,.mp3,.ogg,.wav,.mp4,.mov,.webm,.txt,.csv,.md,.gif" onChange={(e) => { if (e.target.files) addFiles(e.target.files); setAttachOpen(false); e.target.value = ""; }} />
                     <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => {
                       const ta = taRef.current; if (!ta) return;
                       const prefix = "#duel @";
@@ -425,8 +425,8 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
                   <button className="icon-btn" aria-label="Attach" onClick={() => setAttachOpen(!attachOpen)}>＋</button>
                   {attachOpen && (
                     <div style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: "6px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "10px", boxShadow: "0 8px 24px rgba(0,0,0,.4)", padding: "6px", display: "flex", flexDirection: "column", gap: "4px", zIndex: 20, minWidth: "160px" }}>
-                      <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => { fileRef.current?.click(); setAttachOpen(false); }}>📎 File</button>
-                      <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.rar,.mp3,.ogg,.wav,.mp4,.mov,.webm,.txt,.csv,.md,.gif" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+                      <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => { fileRef.current?.click(); }}>📎 File</button>
+                      <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.rar,.mp3,.ogg,.wav,.mp4,.mov,.webm,.txt,.csv,.md,.gif" onChange={(e) => { if (e.target.files) addFiles(e.target.files); setAttachOpen(false); e.target.value = ""; }} />
                       <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => {
                         const ta = taRef.current; if (!ta) return;
                         const prefix = "#duel @";
