@@ -296,7 +296,7 @@ export default function RightSidebar(p: Props) {
           <div className="half-scroll">
             {memberRows.map((m: any) => (
               <div key={m.userId} className="member-row" title={m.online ? (m.active ? "Active here" : "Online") : "Offline"}>
-                <Avatar username={m.username} avatarUrl={(m as any).avatarUrl} size={26} className={m.active ? "ring-active" : !m.online ? "ring-offline" : ""} />
+                <Avatar username={m.username} avatarUrl={(m as any).avatarUrl} size={26} presence={m.active ? "active" : m.online ? "online" : "offline"} />
                 <span className="mname">{m.username}{m.userId === p.me.id ? " (you)" : ""}</span>
                 {m.inVoice && <span title="In voice" aria-label="In voice">🎙</span>}
                 <span className="mlvl">Lv {m.level ?? "?"}</span>
@@ -321,7 +321,7 @@ export default function RightSidebar(p: Props) {
             )}
             {p.voicePeers.map((v) => (
               <div key={v.userId} className="voice-peer">
-                <Avatar username={v.username} avatarUrl={v.avatarUrl} size={28} />
+                <Avatar username={v.username} avatarUrl={v.avatarUrl} size={28} presence="active" />
                 <span>{v.username}</span>
                 {p.speakingIds?.includes(v.userId) && <span className="speaking-tag">speaking...</span>}
                 <span className="vstate">{v.muted ? "🔇 muted" : "🎙 live"}{v.deafened ? " · deafened" : ""}</span>

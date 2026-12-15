@@ -19,7 +19,7 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
   return (
     <span className="avatar-stack" title={users.map((u) => u.username).join(", ")} aria-label={`${users.length} inside: ${users.map((u) => u.username).join(", ")}`}>
       {shown.map((u) => (
-        <Avatar key={u.userId} username={u.username} avatarUrl={u.avatarUrl} size={24} className="avatar-mini" mic={!!u.inVoice} micMuted={!!u.muted} />
+        <Avatar key={u.userId} username={u.username} avatarUrl={u.avatarUrl} size={24} className="avatar-mini" presence="active" mic={!!u.inVoice} micMuted={!!u.muted} />
       ))}
       {extra > 0 && <span className="avatar avatar-mini avatar-more">+{extra}</span>}
     </span>
@@ -41,7 +41,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
         <div className="brand" style={{ border: 0, padding: 0 }}><span className="logo-full"><GlitchLogo /></span><span className="logo-short"><GlitchLogo text="GHC" /></span><p>TUNAY LANG MANANATILI</p></div>
         <span style={{ flex: 1 }} />
         <button className="profile-chip hdr-item" onClick={onProfile} aria-label="View profile">
-          <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} />
+          <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} presence="online" />
           <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
             <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
         </button>
@@ -60,7 +60,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
             <div className="notif-backdrop" onClick={() => setShowMenu(false)} />
             <div className="hdr-menu" role="menu" aria-label="Header menu">
               <button type="button" className="hdr-menu-profile" onClick={() => { setShowMenu(false); onProfile(); }}>
-                <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} />
+                <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} presence="online" />
                 <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
                   <span style={{ fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
               </button>

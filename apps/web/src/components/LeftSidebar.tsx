@@ -44,7 +44,7 @@ interface Props {
                 ) : inside.length ? (
                   <span className="avatar-stack" title={inside.map((u) => u.username).join(", ")}>
                     {shown.map((u) => (
-                      <Avatar key={u.userId} username={u.username} avatarUrl={u.avatarUrl} size={24} className="avatar-mini" mic={!!u.inVoice} micMuted={!!u.muted} />
+                      <Avatar key={u.userId} username={u.username} avatarUrl={u.avatarUrl} size={24} className="avatar-mini" presence="active" mic={!!u.inVoice} micMuted={!!u.muted} />
                     ))}
                     {extra > 0 && <span className="avatar avatar-mini avatar-more">+{extra}</span>}
                   </span>
@@ -69,7 +69,7 @@ interface Props {
       )}
       <div className="profile-footer" style={{ display: "flex", borderTop: "1px solid var(--border)", position: "relative" }}>
         <button className="profile-bar" style={{ flex: 1, borderTop: 0 }} onClick={p.onProfile} aria-label="View profile">
-          <Avatar username={p.me.username} avatarUrl={p.me.avatarUrl} presence />
+          <Avatar username={p.me.username} avatarUrl={p.me.avatarUrl} presence="online" />
           <span className="pmeta"><span className="pname" style={{ display: "block" }}>{p.me.username}</span>
             <span className="psub">Lv {p.me.level} · {p.me.exp} EXP</span></span>
         </button>

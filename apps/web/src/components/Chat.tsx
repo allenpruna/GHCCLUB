@@ -20,19 +20,19 @@ interface Props {
   typingUser: string | null; onLightbox: (src: string, name: string) => void; compact?: boolean;
   poll: MusicPoll | null; onVote: (choice: "skip" | "retain") => void; onPollExpire: () => void;
   connState?: "ok" | "bad" | "connecting";
-  users?: { id: string; username: string }[];
+  users?: { id: string; username: string; online?: boolean }[];
   focusMessageId?: string | null;
   onFocusHandled?: () => void;
 }
 
-const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLightbox, onRetry, onImageLoad, flash }: {
-  m: Message; me: any; grouped?: boolean; continues?: boolean; onLightbox: (src: string, name: string) => void; onRetry: (m: Message) => void; onImageLoad?: () => void; flash?: boolean;
+const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLightbox, onRetry, onImageLoad, flash, presence }: {
+  m: Message; me: any; grouped?: boolean; continues?: boolean; onLightbox: (src: string, name: string) => void; onRetry: (m: Message) => void; onImageLoad?: () => void; flash?: boolean; presence?: "active" | "online" | "offline";
 }) {
   const mine = m.userId === me.id;
   const contentParts = m.content ? m.content.split(/(@[A-Za-z0-9]{3,10})/g) : [];
   return (
     <div id={`msg-${m.id}`} className={`bubble-row${mine ? " mine" : " theirs"}${grouped ? " grouped" : ""}${grouped && !continues ? " last" : ""}${flash ? " flash" : ""}${m.pending ? " pending-msg" : ""}${m.failed ? " failed-msg" : ""}`}>
-      {continues ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={!mine} />}
+      {continues ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={presence} />}
       <div className="bubble-col">
         {!grouped && (
           <div className="msg-head">
@@ -315,7 +315,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
           const next = messages[i + 1];
           const continues = !!next && next.userId === m.userId && !m.pending && !next.pending && !m.failed && !next.failed
             && Math.abs(+new Date(next.createdAt) - +new Date(m.createdAt)) < 120_000;
-          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} continues={continues} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} flash={m.id === flashId} />;
+          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} continues={continues} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} flash={m.id === flashId} presence={m.userId === me.id || users.some((u) => u.id === m.userId && u.online) ? "online" : "offline"} />;
         })}
        </div>
       </div>
@@ -362,7 +362,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
                 {attachOpen && (
                   <div style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: "6px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "10px", boxShadow: "0 8px 24px rgba(0,0,0,.4)", padding: "6px", display: "flex", flexDirection: "column", gap: "4px", zIndex: 20, minWidth: "160px" }}>
                     <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => { fileRef.current?.click(); setAttachOpen(false); }}>📎 File</button>
-                    <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.mp3,.ogg,.wav,.mp4,.webm,.txt" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+                    <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.rar,.mp3,.ogg,.wav,.mp4,.mov,.webm,.txt,.csv,.md,.gif" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
                     <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => {
                       const ta = taRef.current; if (!ta) return;
                       const prefix = "#duel @";
@@ -426,7 +426,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
                   {attachOpen && (
                     <div style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: "6px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "10px", boxShadow: "0 8px 24px rgba(0,0,0,.4)", padding: "6px", display: "flex", flexDirection: "column", gap: "4px", zIndex: 20, minWidth: "160px" }}>
                       <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => { fileRef.current?.click(); setAttachOpen(false); }}>📎 File</button>
-                      <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.mp3,.ogg,.wav,.mp4,.webm,.txt" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+                      <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.rar,.mp3,.ogg,.wav,.mp4,.mov,.webm,.txt,.csv,.md,.gif" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
                       <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => {
                         const ta = taRef.current; if (!ta) return;
                         const prefix = "#duel @";

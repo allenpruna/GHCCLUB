@@ -49,6 +49,19 @@ export function sniff(buf: Buffer): { mime: string; kind: "image" | "file" | "au
   if (buf.subarray(0, 4).toString("ascii") === "OggS") return { mime: "audio/ogg", kind: "audio", ext: ".ogg" };
   // WAV
   if (hex === "52494646" && buf.subarray(8, 12).toString("ascii") === "WAVE") return { mime: "audio/wav", kind: "audio", ext: ".wav" };
+  // RAR archives
+  if (hex.startsWith("52617221")) return { mime: "application/vnd.rar", kind: "file", ext: ".rar" };
+  // Plain text (.txt/.md/.csv/...): no magic bytes — accept only clean UTF-8 text with no markup
+  // (rejecting "<" keeps SVG/HTML uploads out, avoiding inline-script serving risks).
+  if (buf.length > 0) {
+    const head = buf.subarray(0, 65536);
+    if (!head.includes(0) && !head.toString("utf8").trimStart().startsWith("<")) {
+      try {
+        new TextDecoder("utf-8", { fatal: true }).decode(head);
+        return { mime: "text/plain", kind: "file", ext: ".txt" };
+      } catch { /* not text */ }
+    }
+  }
   return null;
 }
 export const ALLOWED_KINDS = new Set(["image", "file", "audio"]);
