@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, fmtSize, fmtTime, type Channel, type Message, type MusicPoll } from "../lib/api";
 import Avatar from "./Avatar";
 import SkipPollPopup from "./SkipPollPopup";
@@ -61,6 +61,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [mentionIdx, setMentionIdx] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const loadingRef = useRef(false);
@@ -96,8 +97,8 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
     });
   }
   // Entering a channel: pin to the bottom; the messages effect scrolls once the new channel's messages render.
-  useEffect(() => { pinnedRef.current = true; pinOnNextRef.current = true; restoreRef.current = null; setUnread(0); }, [channel.id]); // eslint-disable-line
-  useEffect(() => {
+  useLayoutEffect(() => { pinnedRef.current = true; pinOnNextRef.current = true; restoreRef.current = null; setUnread(0); }, [channel.id]); // eslint-disable-line
+  useLayoutEffect(() => {
     const el = listRef.current; if (!el) return;
     const restore = restoreRef.current;
     if (restore) { restoreRef.current = null; progScroll(restore.t + (el.scrollHeight - restore.h)); return; }
@@ -106,8 +107,23 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
       if (pinnedRef.current) setUnread(0);
       requestAnimationFrame(() => { if (pinnedRef.current || pinOnNextRef.current) { const e2 = listRef.current; if (e2) progScroll(e2.scrollHeight); } });
     }
-    if (pinOnNextRef.current && messages.length) pinOnNextRef.current = false;
+    // Only consume the join-pin once this channel's own list has rendered
+    // (on switch the previous channel's list is still passed briefly).
+    if (pinOnNextRef.current && messages.length && messages[0].channelId === channel.id) pinOnNextRef.current = false;
   }, [messages, channel.id]); // eslint-disable-line
+  // Keep the bottom stuck through late layout shifts (image loads, font
+  // swap, composer resize) while pinned or awaiting the join pin.
+  useEffect(() => {
+    const c = contentRef.current; const el = listRef.current; if (!c || !el) return;
+    const ro = new ResizeObserver(() => {
+      if (!pinnedRef.current && !pinOnNextRef.current) return;
+      if (restoreRef.current) return;
+      const e2 = listRef.current; if (!e2) return;
+      if (e2.scrollHeight - e2.scrollTop - e2.clientHeight > 2) progScroll(e2.scrollHeight);
+    });
+    ro.observe(c); ro.observe(el);
+    return () => ro.disconnect();
+  }, [progScroll]);
 
   async function loadOlder() {
     if (loadingRef.current || !hasMore || !messages.length) return;
@@ -210,6 +226,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
       </div>
 
       <div className="messages" ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-label={`Messages in ${channel.display_name}`}>
+       <div ref={contentRef}>
         {hasMore && messages.length > 0 && <div className="load-older">↑ Scroll up for older messages</div>}
         {!hasMore && messages.length > 0 && <div className="begin-note">— this is where it all began —</div>}
         {messages.length === 0 ? (
@@ -223,6 +240,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
             && Math.abs(+new Date(next.createdAt) - +new Date(m.createdAt)) < 120_000;
           return <MessageRow key={m.id} m={m} me={me} grouped={grouped} continues={continues} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} flash={m.id === flashId} />;
         })}
+       </div>
       </div>
       {unread > 0 && <button className="new-pill" onClick={() => { scrollBottom(); setUnread(0); }}>{unread} new message{unread > 1 ? "s" : ""} ↓</button>}
       <div className="typing">{typingUser ? `${typingUser} is typing…` : ""}</div>
