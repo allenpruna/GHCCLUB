@@ -409,6 +409,7 @@ button{cursor:pointer}
   .chat-footer{border-top:1px solid var(--border);min-height:var(--footer-h);display:flex;flex-direction:column;justify-content:flex-end;padding:0}
   .chat-footer>.composer-box{flex:1;width:100%;border:0;border-radius:0;display:flex;flex-direction:column}
   .chat-footer>.composer-box:focus-within{box-shadow:inset 0 0 0 1px #39465a}
+  .chat-footer>.composer-box>.composer-row{margin-top:auto}
   .new-pill{bottom:calc(var(--footer-h) + 12px)}
 }
 /* compact messages (Settings -> Appearance) */
