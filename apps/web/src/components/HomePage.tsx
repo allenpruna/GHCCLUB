@@ -28,6 +28,7 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
 export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
   const sorted = [...channels].sort((a, b) => a.required_exp - b.required_exp);
   const currentClass = [...sorted].reverse().find((c) => c.unlocked);
   const nextClass = sorted.find((c) => !c.unlocked);
@@ -38,17 +39,43 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
       <header className="home-top">
         <div className="brand" style={{ border: 0, padding: 0 }}><span className="logo-full"><GlitchLogo /></span><span className="logo-short"><GlitchLogo text="GHC" /></span><p>TUNAY LANG MANANATILI</p></div>
         <span style={{ flex: 1 }} />
-        <button className="profile-chip" onClick={onProfile} aria-label="View profile">
+        <button className="profile-chip hdr-item" onClick={onProfile} aria-label="View profile">
           <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} />
           <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
             <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
         </button>
-        <button className="icon-btn bell-btn" onClick={() => setShowNotifs((v) => !v)}
+        <button className="icon-btn bell-btn hdr-item" onClick={() => setShowNotifs((v) => !v)}
           aria-label={`Notifications${notifUnread ? `, ${notifUnread} unread` : ""}`} title="Notifications">
           🔔{notifUnread > 0 && <span className="bell-badge">{notifUnread > 99 ? "99+" : notifUnread}</span>}
         </button>
-        <button className="icon-btn settings-btn" onClick={onSettings} aria-label="Settings" title="Settings">⚙</button>
-        <button className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></button>
+        <button className="icon-btn settings-btn hdr-item" onClick={onSettings} aria-label="Settings" title="Settings">⚙</button>
+        <button className="icon-btn hdr-item" onClick={onLogout} aria-label="Log out" title="Log out"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></button>
+        <button className="icon-btn bell-btn hdr-menu-btn" onClick={() => setShowMenu((v) => !v)}
+          aria-label={`Menu${notifUnread ? `, ${notifUnread} unread notifications` : ""}`} title="Menu">
+          ☰{notifUnread > 0 && <span className="bell-badge">{notifUnread > 99 ? "99+" : notifUnread}</span>}
+        </button>
+        {showMenu && (
+          <>
+            <div className="notif-backdrop" onClick={() => setShowMenu(false)} />
+            <div className="hdr-menu" role="menu" aria-label="Header menu">
+              <button type="button" className="hdr-menu-profile" onClick={() => { setShowMenu(false); onProfile(); }}>
+                <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} />
+                <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
+                  <span style={{ fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
+              </button>
+              <button type="button" className="hdr-menu-item" onClick={() => { setShowMenu(false); setShowNotifs(true); }}>
+                <span aria-hidden>🔔</span><span>Notifications</span>
+                {notifUnread > 0 && <span className="hdr-menu-badge">{notifUnread > 99 ? "99+" : notifUnread}</span>}
+              </button>
+              <button type="button" className="hdr-menu-item" onClick={() => { setShowMenu(false); onSettings(); }}>
+                <span aria-hidden>⚙</span><span>Settings</span>
+              </button>
+              <button type="button" className="hdr-menu-item" onClick={onLogout}>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg><span>Log out</span>
+              </button>
+            </div>
+          </>
+        )}
         {showNotifs && (
           <>
             <div className="notif-backdrop" onClick={() => setShowNotifs(false)} />
