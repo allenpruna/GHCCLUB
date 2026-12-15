@@ -21,7 +21,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const awardedRef = useRef(false);
   useEffect(() => {
-    if (mode === "solo" && !running && time === 0 && !awardedRef.current) {
+    if (mode === "result" && !awardedRef.current) {
       awardedRef.current = true;
       api.awardTypingExp(expFor(difficulty, score), `typing:${difficulty}:${Date.now()}`).catch(() => {});
     }
