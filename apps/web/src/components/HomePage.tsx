@@ -144,7 +144,8 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
             </div>
           </section>
 
-          <aside className="home-side" aria-label="Typing duel">
+          <aside className="home-side" aria-label="Games">
+            <div className="home-sec-title">GAMES</div>
             <div className="home-placeholder">
               <div className="home-ph-icon" aria-hidden>⌨️</div>
               <h3>Wordsmith</h3>
