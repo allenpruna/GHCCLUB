@@ -3,6 +3,17 @@ import { api, fmtSize, fmtTime, type Channel, type Message, type MusicPoll } fro
 import Avatar from "./Avatar";
 import SkipPollPopup from "./SkipPollPopup";
 
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 640);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
+  return isMobile;
+}
+
 interface Props {
   channel: Channel; me: any; messages: Message[]; setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   hasMore: boolean; setHasMore: (b: boolean) => void; unread: number; setUnread: (n: number | ((p: number) => number)) => void;
@@ -52,6 +63,7 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLight
 });
 
 export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting", users = [], focusMessageId, onFocusHandled }: Props) {
+  const isMobile = useIsMobile();
   const [draft, setDraft] = useState("");
   const [staged, setStaged] = useState<File[]>([]);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
@@ -360,7 +372,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
                 </div>
               )}
             </div>
-            <textarea ref={taRef} rows={1} value={draft} placeholder={`Message ${channel.display_name}…  (paste an image with Ctrl+V)`}
+            <textarea ref={taRef} rows={1} value={draft} placeholder={isMobile ? "Send a message…" : `Message ${channel.display_name}…  (paste an image with Ctrl+V)`}
               aria-label={`Message ${channel.display_name}`}
               onChange={(e) => { setDraft(e.target.value); const t = e.target; t.style.height = "auto"; t.style.height = Math.min(130, t.scrollHeight) + "px"; syncMention(t); syncDuel(t); }}
               onClick={(e) => { syncMention(e.currentTarget); syncDuel(e.currentTarget); }}
