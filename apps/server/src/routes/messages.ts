@@ -190,7 +190,7 @@ export async function messageRoutes(app: FastifyInstance) {
     });
     if (!ok) return reply.code(400).send({ error: "Insufficient EXP" });
     return { ok: true };
-  });
+  app.post("/api/exp/typing", { preHandler: requireAuth }, async (req, reply) => {
     const u = currentUser(req);
     const { amount, dedupeKey } = req.body as any;
     const amt = Math.max(0, Math.min(500, Number(amount) || 0));
@@ -200,3 +200,4 @@ export async function messageRoutes(app: FastifyInstance) {
     return res;
   });
 }
+
