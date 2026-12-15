@@ -62,14 +62,15 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420, background: "#2b1f14", border: "2px solid #8b6f47", color: "#f5e6c8", fontFamily: "Georgia, serif" }}>
+        <style>{`.wordsmith-btn{background:linear-gradient(180deg,#6b4a2f,#3e2a1a);border:1px solid #8b6f47;color:#f5e6c8;padding:12px;font-size:16px;border-radius:8px;cursor:pointer;transition:transform .1s,filter .15s}.wordsmith-btn:hover{filter:brightness(1.2);transform:translateY(-1px)}.wordsmith-btn:active{transform:translateY(1px)}`}</style>
         <div className="modal-head" style={{ fontFamily: "Georgia, serif", justifyContent: "space-between" }}><h3 style={{ flex: 1, margin: 0, fontFamily: "Georgia, serif" }}>⚔️ Wordsmith ⚔️</h3><button className="mini-btn" onClick={onClose} style={{ marginLeft: "auto" }}>✕</button></div>
         <div className="modal-body" style={{ textAlign: "center", fontFamily: "Georgia, serif" }}>
           {mode === "menu" && (
             <>
               <p style={{ color: "#d4b896", marginBottom: 16, fontSize: 20, fontWeight: 700 }}>Choose a mode</p>
               <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
-                <button className="mini-btn" style={{ width: "100%", padding: 12, fontSize: 16 }} onClick={() => setMode("difficulty")}>Solo (farm EXP)</button>
-                <button className="mini-btn" style={{ width: "100%", padding: 12, fontSize: 16 }} onClick={() => setMode("duel")}>Duel (request)</button>
+                <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("difficulty")}>Solo (farm EXP)</button>
+                <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("duel")}>Duel (request)</button>
               </div>
             </>
           )}
