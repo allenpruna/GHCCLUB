@@ -57,18 +57,20 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
           </div>
         </section>
 
-        {selectedLocked && (
-          <div className="locked-banner" role="status">
-            <span style={{ fontSize: 20 }}>🔒</span>
-            <div style={{ flex: 1 }}>
-              <b>{selectedLocked.display_name} needs {selectedLocked.required_exp.toLocaleString()} EXP.</b>{" "}
-              <span style={{ color: "var(--muted)" }}>You have {me.exp.toLocaleString()} EXP — {(selectedLocked.required_exp - me.exp).toLocaleString()} to go. Chat (+2), share images/files (+5), and spend time in voice to earn more.</span>
-            </div>
-            <button className="mini-btn" onClick={() => setSelectedLocked(null)}>Dismiss</button>
-          </div>
-        )}
-
-        <section className="channel-grid" aria-label="All classes">
+        <div className="home-main">
+          <section className="home-channels" aria-label="All classes">
+            <h3 className="home-sec-title">Classrooms</h3>
+            {selectedLocked && (
+              <div className="locked-banner" role="status">
+                <span style={{ fontSize: 20 }}>🔒</span>
+                <div style={{ flex: 1 }}>
+                  <b>{selectedLocked.display_name} needs {selectedLocked.required_exp.toLocaleString()} EXP.</b>{" "}
+                  <span style={{ color: "var(--muted)" }}>You have {me.exp.toLocaleString()} EXP — {(selectedLocked.required_exp - me.exp).toLocaleString()} to go. Chat (+2), share images/files (+5), and spend time in voice to earn more.</span>
+                </div>
+                <button className="mini-btn" onClick={() => setSelectedLocked(null)}>Dismiss</button>
+              </div>
+            )}
+            <div className="channel-rows">
           {sorted.map((c) => {
             const inside = channelUsers[c.id] ?? [];
             const locked = !c.unlocked;
@@ -78,21 +80,35 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
                 onClick={() => locked ? setSelectedLocked(c) : onEnter(c)}
                 aria-label={locked ? `${c.display_name}, locked, needs ${c.required_exp} EXP` : `Enter ${c.display_name}`}>
                 <span className="card-watermark" aria-hidden>{letter}</span>
-                <span className="card-top">
-                  <span className="card-name">{c.display_name}</span>
-                  {locked ? <span className="lock-badge big">🔒 {c.required_exp.toLocaleString()} EXP</span> : <span className="open-badge">● OPEN</span>}
+                <span className="card-main">
+                  <span className="card-top">
+                    <span className="card-name">{c.display_name}</span>
+                    {locked ? <span className="lock-badge big">🔒 {c.required_exp.toLocaleString()} EXP</span> : <span className="open-badge">● OPEN</span>}
+                  </span>
+                  <span className="card-desc">{c.description}</span>
+                  {locked && <span className="expbar"><i style={{ width: `${Math.min(100, Math.round((me.exp / Math.max(1, c.required_exp)) * 100))}%` }} /></span>}
                 </span>
-                <span className="card-desc">{c.description}</span>
-                <span className="card-people">
-                  <AvatarStack users={inside} />
-                  <span className="card-count">{inside.length} inside</span>
+                <span className="card-side">
+                  <span className="card-people">
+                    <AvatarStack users={inside} />
+                    <span className="card-count">{inside.length} inside</span>
+                  </span>
+                  <span className="card-cta">{locked ? `Locked — ${Math.max(0, c.required_exp - me.exp).toLocaleString()} EXP to go` : "Enter classroom →"}</span>
                 </span>
-                {locked && <span className="expbar"><i style={{ width: `${Math.min(100, Math.round((me.exp / Math.max(1, c.required_exp)) * 100))}%` }} /></span>}
-                <span className="card-cta">{locked ? `Locked — ${Math.max(0, c.required_exp - me.exp).toLocaleString()} EXP to go` : "Enter classroom →"}</span>
               </button>
             );
           })}
-        </section>
+            </div>
+          </section>
+
+          <aside className="home-side" aria-label="Coming soon">
+            <div className="home-placeholder">
+              <div className="home-ph-icon" aria-hidden>✨</div>
+              <h3>Something cool is coming</h3>
+              <p>We will add something cool in this section in the future. Stay tuned.</p>
+            </div>
+          </aside>
+        </div>
         <p className="home-foot">Earn EXP by chatting, sharing, and hanging out in voice. New classes appear here as you climb.</p>
       </div>
     </div>
