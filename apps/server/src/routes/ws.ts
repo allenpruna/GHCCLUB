@@ -65,7 +65,10 @@ export async function wsRoutes(app: FastifyInstance) {
       }
       case "duel_accept": {
         const to = String(msg.toUserId ?? "");
-        hub.broadcastUser(to, { type: "duel_accepted", byUserId: conn.userId, byUsername: conn.username });
+        const room = (globalThis as any).__duels?.get(conn.userId) || (globalThis as any).__duels?.get(to);
+        const words = ["speed","focus","react","kilo"];
+        hub.broadcastUser(to, { type: "duel_start", words, duration: 30, opponent: conn.username });
+        hub.broadcastUser(conn.userId, { type: "duel_start", words, duration: 30, opponent: (globalThis as any).__duels?.get(conn.userId)?.fromUsername ?? "opponent" });
         break;
       }
       case "duel_decline": {
