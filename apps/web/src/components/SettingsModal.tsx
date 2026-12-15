@@ -17,6 +17,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   const [canOutput, setCanOutput] = useState(false);
   const [level, setLevel] = useState(0);
   const [testing, setTesting] = useState(false);
+  const [outputTesting, setOutputTesting] = useState(false);
   const [profile, setProfile] = useState<any>(null);
   const [avatarOverride, setAvatarOverride] = useState<string | null | undefined>(undefined);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -45,16 +46,22 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   const [saved, setSaved] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
+  const micCtxRef = useRef<AudioContext | null>(null);
+  const micTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const outCtxRef = useRef<AudioContext | null>(null);
+  const outTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     listAudioDevices().then((d) => { setInputs(d.inputs); setOutputs(d.outputs); setCanOutput(d.canSelectOutput); }).catch(() => {});
     api.profile().then(setProfile).catch(() => {});
     navigator.mediaDevices?.addEventListener?.("devicechange", () => listAudioDevices().then((d) => { setInputs(d.inputs); setOutputs(d.outputs); }).catch(() => {}));
-    return () => { stopTest(); };
+    return () => { stopTest(); stopOutputTest(); };
   }, []); // eslint-disable-line
 
   function stopTest() {
     cancelAnimationFrame(rafRef.current);
+    if (micTimerRef.current) { clearTimeout(micTimerRef.current); micTimerRef.current = null; }
+    const ctx = micCtxRef.current; micCtxRef.current = null; if (ctx) void ctx.close().catch(() => {});
     streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; setTesting(false); setLevel(0);
   }
   async function testMic() {
@@ -62,19 +69,46 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: s.micDeviceId ? { deviceId: { exact: s.micDeviceId } } : true });
       streamRef.current = stream; setTesting(true);
-      const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(stream);
-      const an = ctx.createAnalyser(); an.fftSize = 256; src.connect(an);
+      const ctx = new AudioContext(); micCtxRef.current = ctx;
+      if (s.speakerDeviceId && "setSinkId" in ctx) { try { await (ctx as any).setSinkId(s.speakerDeviceId); } catch {} }
+      await ctx.resume();
+      const src = ctx.createMediaStreamSource(stream);
+      const gain = ctx.createGain(); gain.gain.value = (s.inputVolume ?? 80) / 100;
+      const an = ctx.createAnalyser(); an.fftSize = 256;
+      src.connect(an); an.connect(gain); gain.connect(ctx.destination);
       const buf = new Uint8Array(an.frequencyBinCount);
       const loop = () => { an.getByteFrequencyData(buf); const avg = buf.reduce((a, b) => a + b, 0) / buf.length; setLevel(Math.min(100, avg * 1.6)); rafRef.current = requestAnimationFrame(loop); };
       loop();
-    } catch { /* permission denied shown by browser */ }
+      micTimerRef.current = setTimeout(stopTest, 30000);
+    } catch { /* permission denied shown by browser */ setTesting(false); }
+  }
+  function stopOutputTest() {
+    if (outTimerRef.current) { clearTimeout(outTimerRef.current); outTimerRef.current = null; }
+    const ctx = outCtxRef.current; outCtxRef.current = null; setOutputTesting(false);
+    if (ctx) void ctx.close().catch(() => {});
   }
   async function testOutput() {
+    if (outputTesting) { stopOutputTest(); return; }
     try {
-      const a = new Audio(); a.src = "data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAAAAA=";
-      if (s.speakerDeviceId && "setSinkId" in a) await (a as any).setSinkId(s.speakerDeviceId);
-      await a.play();
-    } catch {}
+      const ctx = new AudioContext(); outCtxRef.current = ctx;
+      if (s.speakerDeviceId && "setSinkId" in ctx) { try { await (ctx as any).setSinkId(s.speakerDeviceId); } catch {} }
+      await ctx.resume();
+      const master = ctx.createGain();
+      master.gain.value = Math.max(0.05, (s.outputVolume ?? 80) / 100) * 0.5;
+      master.connect(ctx.destination);
+      const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25];
+      const t0 = ctx.currentTime + 0.05;
+      notes.forEach((f, i) => {
+        const o = ctx.createOscillator(); o.type = "triangle"; o.frequency.value = f;
+        const g = ctx.createGain(); const start = t0 + i * 0.28;
+        g.gain.setValueAtTime(0, start);
+        g.gain.linearRampToValueAtTime(1, start + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.26);
+        o.connect(g); g.connect(master); o.start(start); o.stop(start + 0.28);
+      });
+      setOutputTesting(true);
+      outTimerRef.current = setTimeout(stopOutputTest, notes.length * 280 + 400);
+    } catch { stopOutputTest(); }
   }
   function patch(p: Partial<Settings>) { const n = { ...s, ...p }; setS(n); onSave(n); setSaved(true); setTimeout(() => setSaved(false), 1200); }
 
@@ -92,19 +126,19 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
           {tab === "audio" && (
             <>
               <div className="setting-row"><div className="smeta"><div className="slabel">Microphone</div><div className="sdesc">Used for voice chat</div></div>
-                <select value={s.micDeviceId ?? ""} onChange={(e) => patch({ micDeviceId: e.target.value || undefined })} style={{ background: "#12161d", border: "1px solid var(--border)", borderRadius: 8, padding: "7px 9px", maxWidth: 220 }} aria-label="Microphone">
+                <select className="device-select" value={s.micDeviceId ?? ""} onChange={(e) => patch({ micDeviceId: e.target.value || undefined })} aria-label="Microphone">
                   <option value="">System default</option>
                   {inputs.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Microphone ${i + 1}`}</option>)}
                 </select></div>
-              <div className="setting-row"><div className="smeta"><div className="slabel">Test microphone</div><div className="sdesc">{testing ? "Speak — the meter should move" : "Check your input level"}</div></div>
+              <div className="setting-row"><div className="smeta"><div className="slabel">Test microphone</div><div className="sdesc">{testing ? "You should hear yourself — wear headphones to avoid feedback" : "Hear your own voice played back through your output device"}</div></div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}><div className="mic-meter"><i style={{ width: `${level}%` }} /></div>
                   <button className="mini-btn" onClick={() => void testMic()}>{testing ? "Stop" : "Test"}</button></div></div>
               <div className="setting-row"><div className="smeta"><div className="slabel">Output device</div>
-                <div className="sdesc">{canOutput ? "Speakers / headphones for voice & music" : "This browser can't select output devices — your system default is used."}</div></div>
-                <div style={{ display: "flex", gap: 8 }}><select disabled={!canOutput} value={s.speakerDeviceId ?? ""} onChange={(e) => patch({ speakerDeviceId: e.target.value || undefined })}
-                  style={{ background: "#12161d", border: "1px solid var(--border)", borderRadius: 8, padding: "7px 9px", maxWidth: 200 }} aria-label="Output device">
+                <div className="sdesc">{outputTesting ? "Playing a short test melody on the selected device…" : canOutput ? "Speakers / headphones for voice & music" : "This browser can't select output devices — your system default is used."}</div></div>
+                <div style={{ display: "flex", gap: 8, flex: 1, minWidth: 0, maxWidth: 340 }}><select className="device-select" disabled={!canOutput} value={s.speakerDeviceId ?? ""} onChange={(e) => patch({ speakerDeviceId: e.target.value || undefined })}
+                  aria-label="Output device">
                   <option value="">System default</option>{outputs.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Output ${i + 1}`}</option>)}</select>
-                  <button className="mini-btn" onClick={() => void testOutput()}>Test</button></div></div>
+                  <button className="mini-btn" onClick={() => void testOutput()}>{outputTesting ? "Stop" : "Test"}</button></div></div>
               <div className="setting-row"><div className="smeta"><div className="slabel">Input volume</div><div className="sdesc">Applied to your microphone</div></div>
                 <input type="range" min={0} max={100} value={s.inputVolume ?? 80} onChange={(e) => patch({ inputVolume: +e.target.value })} aria-label="Input volume" /></div>
               <div className="setting-row"><div className="smeta"><div className="slabel">Output volume</div><div className="sdesc">Voice & music playback</div></div>

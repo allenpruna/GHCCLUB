@@ -269,6 +269,11 @@ button{cursor:pointer}
 .toggle.on::after{left:22px;background:var(--accent)}
 .mic-meter{height:8px;background:#12161d;border:1px solid var(--border);border-radius:99px;overflow:hidden;width:180px}
 .mic-meter>i{display:block;height:100%;background:var(--accent);transition:width .06s}
+.device-select{appearance:none;-webkit-appearance:none;flex:1 1 auto;min-width:0;max-width:260px;background-color:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:14px;padding:7px 30px 7px 10px;cursor:pointer;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23929BA8' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+.device-select:hover{border-color:#3a4556}
+.device-select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(54,201,143,.25)}
+.device-select:disabled{opacity:.5;cursor:default}
+.device-select option{background:var(--panel);color:var(--text)}
 .lightbox{cursor:zoom-out}
 .lightbox img{max-width:min(92vw,1000px);max-height:86vh;border-radius:12px;border:1px solid var(--border);box-shadow:0 24px 70px rgba(0,0,0,.6)}
 .drawer-backdrop{display:none}
