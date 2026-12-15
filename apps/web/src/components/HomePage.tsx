@@ -3,6 +3,7 @@ import { type Channel, type Notif } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
 import NotificationsPanel from "./NotificationsPanel";
+import TypingGame from "./TypingGame";
 
 interface Props {
   me: any; channels: Channel[]; channelUsers: Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>;
@@ -28,6 +29,7 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
 export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [showGame, setShowGame] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const sorted = [...channels].sort((a, b) => a.required_exp - b.required_exp);
   const currentClass = [...sorted].reverse().find((c) => c.unlocked);
@@ -143,13 +145,15 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
             </div>
           </section>
 
-          <aside className="home-side" aria-label="Coming soon">
+          <aside className="home-side" aria-label="Typing duel">
             <div className="home-placeholder">
-              <div className="home-ph-icon" aria-hidden>✨</div>
-              <h3>Something cool is coming</h3>
-              <p>We will add something cool in this section in the future. Stay tuned.</p>
+              <div className="home-ph-icon" aria-hidden>⌨️</div>
+              <h3>Typing Duel</h3>
+              <p>Challenge others in a fast typing race.</p>
+              <button className="mini-btn" onClick={() => setShowGame(true)}>Play</button>
             </div>
           </aside>
+          {showGame && <TypingGame onClose={() => setShowGame(false)} />}
         </div>
         <p className="home-foot">Earn EXP by chatting, sharing, and hanging out in voice. New classes appear here as you climb.</p>
       </div>
