@@ -62,6 +62,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
   const [mentionIdx, setMentionIdx] = useState(0);
   const [duel, setDuel] = useState<{ start: number; query: string; stage: "user" | "wager" | "difficulty" } | null>(null);
   const [duelIdx, setDuelIdx] = useState(0);
+  const [attachOpen, setAttachOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -364,18 +365,24 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); }
             }} />
           <div className="composer-row">
-            <button className="icon-btn" aria-label="Attach a file" onClick={() => fileRef.current?.click()}>＋</button>
-            <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.mp3,.ogg,.wav,.mp4,.webm,.txt"
-              onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
-            <button className="icon-btn" aria-label="Start a Wordsmith duel" onClick={() => {
-              const ta = taRef.current; if (!ta) return;
-              const prefix = "#duel @";
-              const next = prefix;
-              setDraft(next);
-              requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(prefix.length, prefix.length); syncDuel(ta); });
-            }}>⚔️</button>
-            <span className="composer-hint">Enter to send · Shift+Enter new line · drag & drop files</span>
-            <button className="send-btn" disabled={!draft.trim() && !staged.length} onClick={() => void handleSend()}>Send</button>
+            <div className="attach-dropdown" style={{ position: "relative" }}>
+              <button className="icon-btn" aria-label="Attach" onClick={() => setAttachOpen(!attachOpen)}>＋</button>
+              {attachOpen && (
+                <div style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: "6px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "10px", boxShadow: "0 8px 24px rgba(0,0,0,.4)", padding: "6px", display: "flex", flexDirection: "column", gap: "4px", zIndex: 20, minWidth: "160px" }}>
+                  <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => { fileRef.current?.click(); setAttachOpen(false); }}>📎 File</button>
+                  <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.mp3,.ogg,.wav,.mp4,.webm,.txt" onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+                  <button type="button" className="icon-btn" style={{ justifyContent: "flex-start", gap: "10px", width: "auto", padding: "8px 12px" }} onClick={() => {
+                    const ta = taRef.current; if (!ta) return;
+                    const prefix = "#duel @";
+                    setDraft(prefix);
+                    requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(prefix.length, prefix.length); syncDuel(ta); });
+                    setAttachOpen(false);
+                  }}>⚔️ Wordsmith</button>
+                </div>
+              )}
+            </div>
+            <span className="composer-hint desktop-only">Enter to send · Shift+Enter new line · drag & drop files</span>
+            <button className="icon-btn send-btn" disabled={!draft.trim() && !staged.length} onClick={() => void handleSend()} aria-label="Send">➤</button>
           </div>
         </div>
       </div>
