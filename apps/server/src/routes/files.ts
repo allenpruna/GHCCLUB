@@ -42,6 +42,10 @@ export async function fileRoutes(app: FastifyInstance) {
   app.get("/api/avatars/:key", { preHandler: requireAuth }, async (req, reply) => {
     const key = (req.params as any).key as string;
     if (!safeKey(key)) return reply.code(400).send({ error: "Bad key" });
+    const row = (await q(`SELECT avatar_data FROM users WHERE avatar_key=$1`, [key])).rows[0];
+    if (row?.avatar_data) {
+      return reply.header("Content-Type", "image/webp").header("Cache-Control", "private, max-age=86400").send(row.avatar_data);
+    }
     const p = uploadPath(key);
     if (!fs.existsSync(p)) return reply.code(404).send({ error: "Not found" });
     reply.header("Content-Type", "image/webp").header("Cache-Control", "private, max-age=86400");

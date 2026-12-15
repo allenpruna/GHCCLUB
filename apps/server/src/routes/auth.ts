@@ -1,7 +1,5 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import fs from "node:fs/promises";
-import path from "node:path";
 import crypto from "node:crypto";
 import sharp from "sharp";
 import { q, withTx } from "../lib/db.js";
@@ -100,22 +98,18 @@ export async function authRoutes(app: FastifyInstance) {
     if (buf.length > 5 * 1024 * 1024) return reply.code(413).send({ error: "Profile image must be 5 MB or smaller" });
     const s = sniff(buf);
     if (!s || s.kind !== "image") return reply.code(415).send({ error: "Only PNG, JPEG, GIF or WebP images are allowed" });
-    await fs.mkdir(config.uploadDir, { recursive: true });
     const key = `${crypto.randomUUID()}.webp`;
+    let data: Buffer;
     try {
-      await sharp(buf).rotate().resize(256, 256, { fit: "cover", position: "centre" }).webp({ quality: 82 }).toFile(path.join(config.uploadDir, key));
+      data = await sharp(buf).rotate().resize(256, 256, { fit: "cover", position: "centre" }).webp({ quality: 82 }).toBuffer();
     } catch { return reply.code(415).send({ error: "Could not read that image" }); }
-    const prev = (await q<{ avatar_key: string | null }>(`SELECT avatar_key FROM users WHERE id=$1`, [u.id])).rows[0];
-    await q(`UPDATE users SET avatar_key=$2, updated_at=now() WHERE id=$1`, [u.id, key]);
-    if (prev?.avatar_key && prev.avatar_key !== key) fs.unlink(path.join(config.uploadDir, path.basename(prev.avatar_key))).catch(() => {});
+    await q(`UPDATE users SET avatar_key=$2, avatar_data=$3, updated_at=now() WHERE id=$1`, [u.id, key, data]);
     return { avatarUrl: `/api/avatars/${key}` };
   });
 
   app.delete("/api/me/avatar", { preHandler: requireAuth }, async (req, reply) => {
     const u = currentUser(req);
-    const prev = (await q<{ avatar_key: string | null }>(`SELECT avatar_key FROM users WHERE id=$1`, [u.id])).rows[0];
-    await q(`UPDATE users SET avatar_key=NULL, updated_at=now() WHERE id=$1`, [u.id]);
-    if (prev?.avatar_key) fs.unlink(path.join(config.uploadDir, path.basename(prev.avatar_key))).catch(() => {});
+    await q(`UPDATE users SET avatar_key=NULL, avatar_data=NULL, updated_at=now() WHERE id=$1`, [u.id]);
     return { ok: true };
   });
 
