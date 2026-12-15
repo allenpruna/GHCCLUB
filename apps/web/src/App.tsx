@@ -25,6 +25,7 @@ export default function App() {
   const [channelUsers, setChannelUsers] = useState<Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>>({});
   const [allUsers, setAllUsers] = useState<any[]>([]);
   const [voicePeers, setVoicePeers] = useState<VoicePeer[]>([]);
+  const [speakingIds, setSpeakingIds] = useState<string[]>([]);
   const [inVoice, setInVoice] = useState(false);
   const [muted, setMuted] = useState(false);
   const [deafened, setDeafened] = useState(false);
@@ -298,6 +299,7 @@ export default function App() {
   const ensureVoice = useCallback(async () => {
     if (!voiceRef.current && voiceContainerRef.current && meRef.current) {
       voiceRef.current = new VoiceManager(sendWS, meRef.current.id, voiceContainerRef.current);
+      voiceRef.current.onSpeaking = (userId, speaking) => setSpeakingIds((prev) => speaking ? (prev.includes(userId) ? prev : [...prev, userId]) : prev.filter((x) => x !== userId));
       if (settingsRef.current.speakerDeviceId) void voiceRef.current.setSpeaker(settingsRef.current.speakerDeviceId);
     }
     return voiceRef.current!;
@@ -324,7 +326,7 @@ export default function App() {
       );
     }
   }
-  function leaveVoice() { voiceRef.current?.stop(); setInVoice(false); setMuted(false); setDeafened(false); setVoicePeers([]); sendWS({ type: "voice_leave" }); }
+  function leaveVoice() { voiceRef.current?.stop(); setInVoice(false); setMuted(false); setDeafened(false); setVoicePeers([]); setSpeakingIds([]); sendWS({ type: "voice_leave" }); }
   function toggleMute() { const n = !muted; setMuted(n); voiceRef.current?.setMuted(n); }
   function toggleDeafen() { const n = !deafened; setDeafened(n); voiceRef.current?.setDeafened(n); }
 
@@ -491,7 +493,7 @@ export default function App() {
           <button className="icon-btn mobile-only" aria-label="Close panel" onClick={() => setRightOpen(false)}>✕</button>
         </div>
         <RightSidebar channelId={activeId} channelName={activeChannel?.display_name ?? ""} me={me}
-          members={members} allUsers={allUsers} voicePeers={voicePeers} inVoice={inVoice}
+          members={members} allUsers={allUsers} voicePeers={voicePeers} speakingIds={speakingIds} inVoice={inVoice}
           onToggleVoice={() => void toggleVoice()} onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
           voiceError={voiceError} muted={muted} deafened={deafened}
           music={music} refreshMusic={() => void refreshMusic(activeId)} onLightbox={(src, name) => setLightbox({ src, name })} />

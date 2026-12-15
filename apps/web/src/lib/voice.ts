@@ -7,6 +7,7 @@ import type { VoicePeer } from "./api";
 type Send = (msg: any) => void;
 
 interface Peer { pc: RTCPeerConnection; audio: HTMLAudioElement; userId: string; statsTimer?: number }
+interface LevelWatch { analyser: AnalyserNode; source: MediaStreamAudioSourceNode; lastLoud: number; speaking: boolean }
 
 export const MIC_PROCESSING = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
@@ -17,6 +18,10 @@ export class VoiceManager {
   deafened = false;
   speakerId: string | undefined;
   onPeers?: (peers: VoicePeer[]) => void;
+  onSpeaking?: (userId: string, speaking: boolean) => void;
+  private ctx: AudioContext | null = null;
+  private watches = new Map<string, LevelWatch>();
+  private levelRaf: number | undefined;
   private send: Send;
   private myId: string;
   private container: HTMLDivElement;
@@ -48,6 +53,7 @@ export class VoiceManager {
   async start(channelId: string, micDeviceId?: string): Promise<MediaStream> {
     if (!this.localStream) {
       this.localStream = await this.captureMic(micDeviceId);
+      this.watch(this.myId, this.localStream);
     }
     this.send({ type: "voice_join", channelId });
     return this.localStream;
@@ -76,6 +82,8 @@ export class VoiceManager {
     for (const s of sender) await s.replaceTrack(track);
     this.localStream.getTracks().forEach((t) => t.stop());
     this.localStream = ns;
+    this.unwatch(this.myId);
+    this.watch(this.myId, ns);
     this.setMuted(this.muted);
   }
 
@@ -109,7 +117,7 @@ export class VoiceManager {
         await sender.setParameters(params);
       }
     } catch { }
-    pc.ontrack = (e) => { audio.srcObject = e.streams[0]; };
+    pc.ontrack = (e) => { audio.srcObject = e.streams[0]; if (e.streams[0]) this.watch(userId, e.streams[0]); };
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ type: "signal", toUserId: userId, kind: "ice", candidate: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") this.dropPeer(userId); };
     const peer = this.peers.get(userId);
@@ -158,13 +166,60 @@ export class VoiceManager {
     }
   }
 
+  private watch(userId: string, stream: MediaStream) {
+    if (!stream?.getAudioTracks().length || this.watches.has(userId)) return;
+    try {
+      if (!this.ctx) this.ctx = new AudioContext();
+      if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => {});
+      const source = this.ctx.createMediaStreamSource(stream);
+      const analyser = this.ctx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      this.watches.set(userId, { analyser, source, lastLoud: 0, speaking: false });
+      this.startLevelLoop();
+    } catch { }
+  }
+
+  private unwatch(userId: string) {
+    const w = this.watches.get(userId);
+    if (!w) return;
+    this.watches.delete(userId);
+    try { w.source.disconnect(); } catch { }
+    if (w.speaking) this.onSpeaking?.(userId, false);
+  }
+
+  private startLevelLoop() {
+    if (this.levelRaf != null) return;
+    const buf = new Uint8Array(512);
+    const tick = () => {
+      this.levelRaf = undefined;
+      if (!this.watches.size) return;
+      const now = performance.now();
+      for (const [userId, w] of this.watches) {
+        w.analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+        if (Math.sqrt(sum / buf.length) > 0.02) w.lastLoud = now;
+        const speaking = now - w.lastLoud < 350;
+        if (speaking !== w.speaking) { w.speaking = speaking; this.onSpeaking?.(userId, speaking); }
+      }
+      this.levelRaf = requestAnimationFrame(tick);
+    };
+    this.levelRaf = requestAnimationFrame(tick);
+  }
+
   dropPeer(userId: string) {
     const p = this.peers.get(userId); if (!p) return;
+    this.unwatch(userId);
     if (p.statsTimer) window.clearInterval(p.statsTimer);
     try { p.pc.close(); } catch {}
     p.audio.remove(); this.peers.delete(userId);
   }
   stop() {
+    for (const id of [...this.watches.keys()]) this.unwatch(id);
+    if (this.levelRaf != null) cancelAnimationFrame(this.levelRaf);
+    this.levelRaf = undefined;
+    if (this.ctx) { void this.ctx.close().catch(() => {}); this.ctx = null; }
     for (const id of [...this.peers.keys()]) this.dropPeer(id);
     this.localStream?.getTracks().forEach((t) => t.stop());
     this.localStream = null; this.muted = false; this.deafened = false;

@@ -4,7 +4,7 @@ import Avatar from "./Avatar";
 
 interface Props {
   channelId: string; channelName: string; me: any;
-  members: Member[]; allUsers: any[]; voicePeers: VoicePeer[]; inVoice: boolean;
+  members: Member[]; allUsers: any[]; voicePeers: VoicePeer[]; speakingIds?: string[]; inVoice: boolean;
   onToggleVoice: () => void; onToggleMute: () => void; onToggleDeafen: () => void; onLeaveVoice: () => void;
   voiceError: string; muted: boolean; deafened: boolean;
   music: MusicState; refreshMusic: () => void; onLightbox: (src: string, name: string) => void;
@@ -323,6 +323,7 @@ export default function RightSidebar(p: Props) {
               <div key={v.userId} className="voice-peer">
                 <Avatar username={v.username} avatarUrl={v.avatarUrl} size={28} />
                 <span>{v.username}</span>
+                {p.speakingIds?.includes(v.userId) && <span className="speaking-tag">speaking...</span>}
                 <span className="vstate">{v.muted ? "🔇 muted" : "🎙 live"}{v.deafened ? " · deafened" : ""}</span>
               </div>
             ))}

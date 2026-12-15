@@ -197,7 +197,7 @@ button{cursor:pointer}
 .voice-empty-sub{font-size:13px;line-height:1.5;max-width:240px}
 .voice-peer{display:flex;align-items:center;gap:9px;padding:4px 8px;font-size:15px}
 .voice-peer .vstate{margin-left:auto;font-size:12.5px;color:var(--muted)}
-.voice-peer.speaking .avatar{box-shadow:0 0 0 2px var(--accent)}
+.speaking-tag{font-size:10px;font-weight:700;color:var(--accent);background:rgba(54,201,143,.14);border-radius:99px;padding:1px 6px;flex:none}
 .media-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .media-thumb{border-radius:8px;border:1px solid var(--border);overflow:hidden;cursor:pointer;background:#11151b;aspect-ratio:4/3}
 .media-thumb img{width:100%;height:100%;object-fit:cover;display:block}
