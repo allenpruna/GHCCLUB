@@ -8,6 +8,8 @@ type Send = (msg: any) => void;
 
 interface Peer { pc: RTCPeerConnection; audio: HTMLAudioElement; userId: string }
 
+const MIC_PROCESSING = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
+
 export class VoiceManager {
   localStream: MediaStream | null = null;
   peers = new Map<string, Peer>();
@@ -24,7 +26,7 @@ export class VoiceManager {
   async start(channelId: string, micDeviceId?: string): Promise<MediaStream> {
     if (!this.localStream) {
       if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("Microphone API is not available in this browser context (HTTPS or localhost required).", "NotSupportedError");
-      const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      const base = MIC_PROCESSING;
       try {
         this.localStream = await navigator.mediaDevices.getUserMedia({
           audio: micDeviceId ? { deviceId: { exact: micDeviceId }, ...base } : base,
@@ -59,9 +61,9 @@ export class VoiceManager {
     if (!this.localStream) return;
     let ns: MediaStream;
     try {
-      ns = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true } });
+      ns = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, ...MIC_PROCESSING } });
     } catch (e: any) {
-      if (e?.name === "OverconstrainedError" || e?.name === "NotFoundError") ns = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (e?.name === "OverconstrainedError" || e?.name === "NotFoundError") ns = await navigator.mediaDevices.getUserMedia({ audio: MIC_PROCESSING });
       else throw e;
     }
     const track = ns.getAudioTracks()[0];
