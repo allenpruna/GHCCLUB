@@ -37,7 +37,6 @@ export class VoiceManager {
           this.localStream = await navigator.mediaDevices.getUserMedia({ audio: base, video: false });
         } else throw e;
       }
-      this.localStream.getAudioTracks().forEach((t) => { t.contentHint = "speech"; });
     }
     this.send({ type: "voice_join", channelId });
     return this.localStream;
@@ -68,7 +67,6 @@ export class VoiceManager {
       else throw e;
     }
     const track = ns.getAudioTracks()[0];
-    if (track) track.contentHint = "speech";
     const sender = [...this.peers.values()].flatMap((p) => p.pc.getSenders().filter((s) => s.track?.kind === "audio"));
     for (const s of sender) await s.replaceTrack(track);
     this.localStream.getTracks().forEach((t) => t.stop());
@@ -93,6 +91,19 @@ export class VoiceManager {
     this.container.appendChild(audio);
     this.peers.set(userId, { pc, audio, userId });
     this.localStream?.getAudioTracks().forEach((t) => pc.addTrack(t, this.localStream!));
+    try {
+      const sender = pc.getSenders().find((s) => s.track?.kind === "audio");
+      if (sender) {
+        const transceiver: any = pc.getTransceivers().find((t) => t.sender === sender);
+        const opus = RTCRtpSender.getCapabilities?.("audio")?.codecs?.filter((c) => c.mimeType === "audio/opus");
+        if (transceiver?.setCodecPreferences && opus?.length) transceiver.setCodecPreferences(opus);
+        const params = sender.getParameters();
+        if (!params.encodings?.length) params.encodings = [{} as RTCRtpEncodingParameters];
+        params.encodings[0].maxBitrate = 128000;
+        (params as any).degradationPreference = "maintain-quality";
+        await sender.setParameters(params);
+      }
+    } catch { }
     pc.ontrack = (e) => { audio.srcObject = e.streams[0]; };
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ type: "signal", toUserId: userId, kind: "ice", candidate: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") this.dropPeer(userId); };
