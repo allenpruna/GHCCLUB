@@ -132,6 +132,17 @@ export async function messageRoutes(app: FastifyInstance) {
     const att = await attachFor([message.id]);
     const payload = serializeMessage(message, att.get(message.id) ?? []);
     hub.broadcastChannel(channelId, { type: "message", channelId, message: payload });
+    // Fire-and-forget push notifications to subscribers (excluding sender)
+    (async () => {
+      try {
+        const { rows } = await q(`SELECT endpoint,p256dh,auth FROM push_subscriptions WHERE user_id <> $1`, [u.id]);
+        const webpush = await import("web-push");
+        webpush.setVapidDetails(config.vapidSubject, config.vapidPublicKey, config.vapidPrivateKey);
+        for (const r of rows) {
+          webpush.sendNotification({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, JSON.stringify({ title: u.username, body: (content||"").slice(0,80), url: "/" })).catch(()=>{});
+        }
+      } catch {}
+    })();
 
     // Mentions: notify tagged users (stored so they survive offline, pushed live if connected).
     if (hasText) {
