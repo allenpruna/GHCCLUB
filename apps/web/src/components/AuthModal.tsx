@@ -64,7 +64,7 @@ export default function AuthModal({ onAuth }: { onAuth: (u: any) => void }) {
       <form className="modal" onSubmit={submit} noValidate>
         <div className="modal-head">
           <div>
-            <h2>GHC <span style={{ color: "var(--accent)" }}>CLUB</span></h2>
+            <h2>GO <span style={{ color: "var(--accent)" }}>HOME CLUB</span></h2>
             <div style={{ fontSize: 14, color: "var(--muted)", marginTop: 2 }}>A quiet corner of Ikebukuro. Members only.</div>
           </div>
           <div style={{ fontSize: 22 }} aria-hidden>🌃</div>

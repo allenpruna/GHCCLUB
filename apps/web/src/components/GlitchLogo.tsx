@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 
 const JP = "アカサタナハマヤラワガザダバパィゥェォン";
-const EN = "GHC CLUB";
+const EN = "GO HOME CLUB";
 
 function scrambleChar(ch: string) {
   return ch === " " ? " " : JP[Math.floor(Math.random() * JP.length)];
 }
 
-export default function GlitchLogo({ text = "GHC CLUB" }: { text?: string }) {
+export default function GlitchLogo({ text = "GO HOME CLUB" }: { text?: string }) {
   const [display, setDisplay] = useState(text);
 
   useEffect(() => {
