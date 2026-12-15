@@ -12,7 +12,7 @@ export default function LeftSidebar(p: Props) {
   const sorted = [...p.channels].sort((a: any, b: any) => (b.required_exp - a.required_exp));
   return (
     <>
-      <div className="brand"><GlitchLogo /><p>IK EBUKURO · EST. TONIGHT</p></div>
+      <div className="brand"><GlitchLogo /><p>TUNAY LANG MANANATILI</p></div>
       <div className="channel-list" role="navigation" aria-label="Channels">
         {p.onHome && (
           <button className={`channel-row${p.isHome ? " active" : ""}`} onClick={p.onHome} aria-current={p.isHome}>

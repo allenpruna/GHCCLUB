@@ -33,7 +33,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
   return (
     <div className="home-shell">
       <header className="home-top">
-        <div className="brand" style={{ border: 0, padding: 0 }}><GlitchLogo /><p>IK EBUKURO · EST. TONIGHT</p></div>
+        <div className="brand" style={{ border: 0, padding: 0 }}><GlitchLogo /><p>TUNAY LANG MANANATILI</p></div>
         <span style={{ flex: 1 }} />
         <button className="profile-chip" onClick={onProfile} aria-label="View profile">
           <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} />
