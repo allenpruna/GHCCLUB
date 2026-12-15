@@ -14,7 +14,7 @@ interface Props {
 export function AvatarStack({ users, max = 5 }: { users: { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]; max?: number }) {
   const shown = users.slice(0, max);
   const extra = users.length - shown.length;
-  if (!users.length) return <span className="csub">Empty</span>;
+  if (!users.length) return null;
   return (
     <span className="avatar-stack" title={users.map((u) => u.username).join(", ")} aria-label={`${users.length} inside: ${users.map((u) => u.username).join(", ")}`}>
       {shown.map((u) => (
