@@ -55,7 +55,24 @@ export async function wsRoutes(app: FastifyInstance) {
           case "voice_leave": hub.leaveVoice(conn); break;
           case "voice_state": hub.setVoiceState(conn, msg.muted, msg.deafened); break;
           case "signal": hub.signal(conn, String(msg.toUserId ?? ""), { kind: msg.kind, sdp: msg.sdp, candidate: msg.candidate }); break;
-          case "typing": hub.broadcastChannel(String(msg.channelId ?? ""), { type: "typing", channelId: msg.channelId, userId: conn.userId, username: conn.username }, conn.userId); break;
+      case "duel_invite": {
+        const to = String(msg.toUserId ?? "");
+        const from = conn.userId;
+        (globalThis as any).__duels = (globalThis as any).__duels || new Map();
+        (globalThis as any).__duels.set(to, { from, wager: msg.wager, difficulty: msg.difficulty, expires: Date.now() + 30000 });
+        hub.broadcastUser(to, { type: "duel_invite", fromUserId: from, fromUsername: conn.username, wager: msg.wager, difficulty: msg.difficulty });
+        break;
+      }
+      case "duel_accept": {
+        const to = String(msg.toUserId ?? "");
+        hub.broadcastUser(to, { type: "duel_accepted", byUserId: conn.userId, byUsername: conn.username });
+        break;
+      }
+      case "duel_decline": {
+        const to = String(msg.toUserId ?? "");
+        hub.broadcastUser(to, { type: "duel_declined", byUserId: conn.userId, byUsername: conn.username });
+        break;
+      }
         }
       } catch (e: any) { hub.send(conn, { type: "error", error: e?.message ?? "error" }); }
     }
