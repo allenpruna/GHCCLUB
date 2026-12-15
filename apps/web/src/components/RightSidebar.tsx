@@ -5,7 +5,8 @@ import Avatar from "./Avatar";
 interface Props {
   channelId: string; channelName: string; me: any;
   members: Member[]; allUsers: any[]; voicePeers: VoicePeer[]; inVoice: boolean;
-  onToggleVoice: () => void; voiceError: string;
+  onToggleVoice: () => void; onToggleMute: () => void; onToggleDeafen: () => void; onLeaveVoice: () => void;
+  voiceError: string; muted: boolean; deafened: boolean;
   music: MusicState; refreshMusic: () => void; onLightbox: (src: string, name: string) => void;
 }
 
@@ -308,9 +309,9 @@ export default function RightSidebar(p: Props) {
 
         <section className="right-half voice-room" role="button" tabIndex={0}
           aria-label={p.inVoice ? "Leave voice chat" : "Join voice chat"}
-          onClick={p.onToggleVoice}
-          onKeyDown={(e) => { if (e.key === "Enter") p.onToggleVoice(); }}>
-          <div className="section-label">Voice — {p.voicePeers.length} connected · click to {p.inVoice ? "leave" : "join"}</div>
+          onClick={p.inVoice ? undefined : p.onToggleVoice}
+          onKeyDown={(e) => { if (e.key === "Enter" && !p.inVoice) p.onToggleVoice(); }}>
+          <div className="section-label">Voice — {p.voicePeers.length} connected · {p.inVoice ? "click to leave" : "click to join"}</div>
           <div className="half-scroll">
             {p.voicePeers.length === 0 && (
               <div className="voice-empty">
@@ -326,6 +327,13 @@ export default function RightSidebar(p: Props) {
                 <span className="vstate">{v.muted ? "🔇 muted" : "🎙 live"}{v.deafened ? " · deafened" : ""}</span>
               </div>
             ))}
+            {p.inVoice && (
+              <div style={{ marginTop: 12, display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+                <button className={`voice-btn${p.muted ? " muted" : ""}`} onClick={p.onToggleMute} aria-label={p.muted ? "Unmute" : "Mute"}>{p.muted ? "🔇" : "🎤"}</button>
+                <button className={`voice-btn${p.deafened ? " deafened" : ""}`} onClick={p.onToggleDeafen} aria-label={p.deafened ? "Undeafen" : "Deafen"}>{p.deafened ? "🔇" : "🔊"}</button>
+                <button className="voice-btn leave" onClick={p.onLeaveVoice} aria-label="Leave call">📞</button>
+              </div>
+            )}
             {p.voiceError && <div className="field-error" style={{ marginTop: 8 }}>{p.voiceError}</div>}
           </div>
         </section>

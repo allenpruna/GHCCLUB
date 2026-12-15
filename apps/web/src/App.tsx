@@ -468,7 +468,8 @@ export default function App() {
         </div>
         <RightSidebar channelId={activeId} channelName={activeChannel?.display_name ?? ""} me={me}
           members={members} allUsers={allUsers} voicePeers={voicePeers} inVoice={inVoice}
-          onToggleVoice={() => void toggleVoice()} voiceError={voiceError}
+          onToggleVoice={() => void toggleVoice()} onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
+          voiceError={voiceError} muted={muted} deafened={deafened}
           music={music} refreshMusic={() => void refreshMusic(activeId)} onLightbox={(src, name) => setLightbox({ src, name })} />
       </aside>
 
