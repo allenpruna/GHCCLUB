@@ -57,6 +57,8 @@ export const api = {
     const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error ?? "Upload failed"); return d as { avatarUrl: string };
   },
   deleteAvatar: () => req("/api/me/avatar", { method: "DELETE" }),
+  vapidPublicKey: () => req<{ publicKey: string }>("/api/push/vapid-public-key"),
+  pushSubscribe: (sub: any) => req("/api/push/subscribe", { method: "POST", body: JSON.stringify(sub) }),
   adminUsers: () => req<{ users: any[] }>("/api/admin/users"),
   setRole: (id: string, role: string) => req("/api/admin/users/"+id+"/role", { method: "PUT", body: JSON.stringify({ role }) }),
   music: (id: string) => req<MusicState>(`/api/channels/${id}/music`),

@@ -292,7 +292,7 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
     const m = modeRef.current;
     if (m === "waiting" && duelIdRef.current) sendWS({ type: "duel_cancel", duelId: duelIdRef.current });
     else if (m === "race" && duelIdRef.current && !finishedSentRef.current) sendWS({ type: "duel_forfeit", duelId: duelIdRef.current });
-    else if (m === "menu" && acceptedDuelId && acceptedDuelId !== duelIdRef.current) sendWS({ type: "duel_decline", duelId: acceptedDuelId });
+    else if (m === "menu" && awaitingAcceptedStart && acceptedDuelId) sendWS({ type: "duel_decline", duelId: acceptedDuelId });
     onClose();
   }
 
@@ -313,14 +313,14 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
           {notice && <p role="status" style={{ color: "#fbbf24", fontSize: 14, margin: "0 0 12px" }}>{notice}</p>}
 
           {mode === "menu" && (
-            acceptedDuelId && acceptedDuelId !== duelIdRef.current ? (
+            awaitingAcceptedStart ? (
               <p style={{ color: "#d4b896", fontSize: 16 }}>Starting your duel…</p>
             ) : (
               <>
                 <p style={{ color: "#d4b896", marginBottom: 16, fontSize: 20, fontWeight: 700 }}>CHOOSE A MODE</p>
                 <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
-                  <button className={btn} style={{ width: "100%" }} disabled={!!acceptedDuelId} onClick={() => { setNotice(null); setMode("difficulty"); }}>SOLO (FARM EXP)</button>
-                  <button className={btn} style={{ width: "100%" }} disabled={!!acceptedDuelId} onClick={() => { setNotice(null); setMode("duelList"); }}>DUEL (REQUEST)</button>
+                  <button className={btn} style={{ width: "100%" }} onClick={() => { setNotice(null); setMode("difficulty"); }}>SOLO (FARM EXP)</button>
+                  <button className={btn} style={{ width: "100%" }} onClick={() => { setNotice(null); setMode("duelList"); }}>DUEL (REQUEST)</button>
                 </div>
                 {!wsOpen && <p style={{ color: "#f87171", fontSize: 13, marginTop: 10 }}>Reconnecting… duels need a live connection.</p>}
               </>
