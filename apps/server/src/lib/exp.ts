@@ -33,8 +33,10 @@ export async function awardExp(userId: string, amount: number, reason: string, d
 }
 
 export async function userHasChannel(userId: string, channelId: string): Promise<boolean> {
-  const { rows } = await q(`SELECT 1 FROM channel_memberships WHERE user_id=$1 AND channel_id=$2`, [userId, channelId]);
-  return rows.length > 0;
+  const { rows } = await q(`SELECT role FROM users WHERE id=$1`, [userId]);
+  if (rows[0]?.role === 'hunter' || rows[0]?.role === 'creator' || rows[0]?.role === 'admin' || rows[0]?.role === 'moderator') return true;
+  const r = await q(`SELECT 1 FROM channel_memberships WHERE user_id=$1 AND channel_id=$2`, [userId, channelId]);
+  return r.rows.length > 0;
 }
 
 export async function getChannelsForUser(userId: string) {
