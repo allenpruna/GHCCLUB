@@ -140,10 +140,20 @@ export async function authRoutes(app: FastifyInstance) {
     const u = currentUser(req);
     if (u.role !== "creator") return reply.code(403).send({ error: "Forbidden" });
     const id = (req.params as any).id;
-    const body = z.object({ role: z.enum(["member","moderator","admin","hunter"]) }).safeParse(req.body);
+    const body = z.object({ role: z.enum(["member","moderator","admin","hunter","mercenary"]) }).safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: "Invalid role" });
-    await q(`UPDATE users SET role=$2, updated_at=now() WHERE id=$1`, [id, body.data.role]);
-    return { ok: true };
+    const newRole = body.data.role;
+    const target = (await q(`SELECT id,username,role,exp FROM users WHERE id=$1`, [id])).rows[0];
+    if (!target) return reply.code(404).send({ error: "User not found" });
+    let newExp = target.exp;
+    if (newRole === "hunter") newExp = Math.max(target.exp, 750);
+    else if (newRole === "mercenary") newExp = Math.max(target.exp, 3000);
+    const { levelForExp } = await import("../lib/config.js");
+    const lvl = levelForExp(newExp);
+    await q(`UPDATE users SET role=$2, exp=$3, level=$4, updated_at=now() WHERE id=$1`, [id, newRole, newExp, lvl.level]);
+    await q(`INSERT INTO channel_memberships(user_id,channel_id) SELECT $1,id FROM channels WHERE required_exp<=$2 ON CONFLICT DO NOTHING`, [id, newExp]);
+    return { ok: true, newExp, newLevel: lvl.level };
+  });
 
   app.post("/api/push/subscribe", { preHandler: requireAuth }, async (req, reply) => {
     const u = currentUser(req);
@@ -154,7 +164,6 @@ export async function authRoutes(app: FastifyInstance) {
     return { ok: true };
   });
   app.get("/api/push/vapid-public-key", async () => ({ publicKey: config.vapidPublicKey }));
-  });
 }
 
 export function publicUser(u: any) {

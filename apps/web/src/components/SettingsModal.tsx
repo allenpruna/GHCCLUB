@@ -45,6 +45,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
     finally { setAvatarBusy(false); }
   }
   const [saved, setSaved] = useState(false);
+  const [roleChange, setRoleChange] = useState<{ userId: string; username: string; currentRole: string; newRole: string } | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
   const micCtxRef = useRef<AudioContext | null>(null);
@@ -196,6 +197,69 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
                       onChange={(e) => { const f = e.target.files?.[0]; if (f) void onAvatarFile(f); e.target.value = ""; }} />
                   </div>
                   {avatarErr && <div className="field-error">{avatarErr}</div>}
+                </div>
+              </div>
+            </div>
+          )}
+          {tab === "permissions" && me?.role === "creator" && (
+            <div style={{ maxHeight: "40vh", overflow: "auto" }}>
+              <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>
+                Assign roles. Hunters get Class B (750 EXP), Mercenaries get Class S (3000 EXP).
+              </div>
+              {adminUsers.length === 0 ? (
+                <div style={{ color: "var(--muted)", textAlign: "center", padding: 20 }}>Loading users…</div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {adminUsers.map((u: any) => (
+                    <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8 }}>
+                      <Avatar username={u.username} avatarUrl={u.avatarUrl ?? null} size={32} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 15 }}>{u.username}</div>
+                        <div style={{ fontSize: 12.5, color: "var(--muted)" }}>Lv {u.level} · {u.exp} EXP · joined {u.joined_at ? new Date(u.joined_at).toLocaleDateString() : "—"}</div>
+                      </div>
+                      <select
+                        className="device-select"
+                        style={{ width: 160 }}
+                        value={u.role}
+                        onChange={(e) => {
+                          const newRole = e.target.value;
+                          if (newRole !== u.role) {
+                            setRoleChange({ userId: u.id, username: u.username, currentRole: u.role, newRole });
+                          }
+                        }}
+                      >
+                        <option value="member">Member</option>
+                        <option value="hunter">Hunter (Class B)</option>
+                        <option value="mercenary">Mercenary (Class S)</option>
+                        <option value="moderator">Moderator</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {roleChange && (
+            <div className="overlay" onClick={() => setRoleChange(null)} style={{ zIndex: 90 }}>
+              <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+                <div className="modal-head"><h3>Confirm role change</h3></div>
+                <div className="modal-body">
+                  <p style={{ margin: "0 0 12px" }}>Change <b>{roleChange.username}</b> from <b>{roleChange.currentRole}</b> to <b>{roleChange.newRole}</b>?</p>
+                  {roleChange.newRole === "hunter" && <p style={{ color: "var(--accent)", margin: "0 0 12px" }}>⚡ Will grant Class B access (750 EXP minimum)</p>}
+                  {roleChange.newRole === "mercenary" && <p style={{ color: "var(--warn)", margin: "0 0 12px" }}>⚡ Will grant Class S access (3000 EXP minimum)</p>}
+                  <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                    <button className="mini-btn" onClick={() => setRoleChange(null)}>Cancel</button>
+                    <button className="mini-btn primary" onClick={async () => {
+                      try {
+                        await api.setRole(roleChange.userId, roleChange.newRole);
+                        // Refresh user list
+                        const r = await api.adminUsers();
+                        setAdminUsers(r.users || []);
+                      } catch {}
+                      setRoleChange(null);
+                    }}>Confirm</button>
+                  </div>
                 </div>
               </div>
             </div>

@@ -1,5 +1,5 @@
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
-ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('member','moderator','admin','creator','hunter'));
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('member','moderator','admin','creator','hunter','mercenary'));
 
 INSERT INTO users(username,username_lower,password_hash,role,exp,level)
 SELECT 'Aoji','aoji','$argon2id$v=19$m=65536,t=3,p=4$rbz6YwsxZSeEt1AnK+W3kQ$4jHxbidbVM8SJogx5XY5KvD4i0VNWhGkFTusB8x6LLM','creator',3000,6
