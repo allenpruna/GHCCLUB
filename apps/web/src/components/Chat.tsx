@@ -60,6 +60,8 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
   const [flashId, setFlashId] = useState<string | null>(null);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [mentionIdx, setMentionIdx] = useState(0);
+  const [duel, setDuel] = useState<{ start: number; query: string; stage: "user" | "wager" | "difficulty" } | null>(null);
+  const [duelIdx, setDuelIdx] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -78,6 +80,20 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
   const scrollBottom = useCallback(() => { const el = listRef.current; if (el) progScroll(el.scrollHeight); }, [progScroll]);
   const handleImgLoad = useCallback(() => { if (pinnedRef.current) scrollBottom(); }, [scrollBottom]);
   const mentionOptions = mention ? users.filter((u) => u.id !== me.id && u.username.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 6) : [];
+  const duelOptions = duel ? (() => {
+    if (duel.stage === "user") {
+      return users.filter((u) => u.id !== me.id && u.username.toLowerCase().includes(duel.query.toLowerCase())).slice(0, 6);
+    }
+    if (duel.stage === "wager") {
+      const suggestions = ["10", "25", "50", "100", "200", "500"];
+      return suggestions.filter((w) => w.startsWith(duel.query)).map((w) => ({ username: `${w}exp`, id: `wager-${w}` }));
+    }
+    if (duel.stage === "difficulty") {
+      const difficulties = ["easy", "hard", "calamity"];
+      return difficulties.filter((d) => d.startsWith(duel.query.toLowerCase())).map((d) => ({ username: d, id: `diff-${d}` }));
+    }
+    return [];
+  })() : [];
   function syncMention(ta: HTMLTextAreaElement) {
     const pos = ta.selectionStart ?? ta.value.length;
     const m = ta.value.slice(0, pos).match(/(^|\s)@([A-Za-z0-9]*)$/);
@@ -92,6 +108,54 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
     setDraft(next); setMention(null);
     requestAnimationFrame(() => {
       ta.focus(); const caret = mention.start + insert.length;
+      try { ta.setSelectionRange(caret, caret); } catch {}
+      ta.style.height = "auto"; ta.style.height = Math.min(130, ta.scrollHeight) + "px";
+    });
+  }
+  function syncDuel(ta: HTMLTextAreaElement) {
+    const pos = ta.selectionStart ?? ta.value.length;
+    const val = ta.value.slice(0, pos);
+    // Check most specific first: difficulty > wager > user
+    // Stage 3: #duel @username 10exp eas
+    const match3 = val.match(/^#duel\s+@[A-Za-z0-9]{3,10}\s+\d+exp\s+([a-z]*)$/i);
+    if (match3) {
+      setDuel({ start: pos - match3[1].length, query: match3[1], stage: "difficulty" });
+      setDuelIdx(0);
+      return;
+    }
+    // Stage 2: #duel @username 10 or #duel @username 10exp
+    const match2 = val.match(/^#duel\s+@[A-Za-z0-9]{3,10}\s+(\d+exp?)?$/i);
+    if (match2) {
+      const query = match2[1] ?? "";
+      setDuel({ start: pos - query.length, query, stage: "wager" });
+      setDuelIdx(0);
+      return;
+    }
+    // Stage 1: #duel @user (incomplete username, not followed by space)
+    const match1 = val.match(/^#duel\s+@([A-Za-z0-9]{0,2})$|^#duel\s+@([A-Za-z0-9]{3,10})(?!\s)/);
+    if (match1) {
+      const query = match1[1] ?? match1[2] ?? "";
+      setDuel({ start: pos - query.length - 1, query, stage: "user" });
+      setDuelIdx(0);
+      return;
+    }
+    setDuel(null);
+  }
+  function selectDuel(option: { username: string; id: string }) {
+    const ta = taRef.current; if (!ta || !duel) return;
+    const end = ta.selectionStart ?? draft.length;
+    let insert = "";
+    if (duel.stage === "user") {
+      insert = `@${option.username} `;
+    } else if (duel.stage === "wager") {
+      insert = `${option.username.replace("exp", "")}exp `;
+    } else if (duel.stage === "difficulty") {
+      insert = `${option.username} `;
+    }
+    const next = draft.slice(0, duel.start) + insert + draft.slice(end);
+    setDraft(next); setDuel(null);
+    requestAnimationFrame(() => {
+      ta.focus(); const caret = duel.start + insert.length;
       try { ta.setSelectionRange(caret, caret); } catch {}
       ta.style.height = "auto"; ta.style.height = Math.min(130, ta.scrollHeight) + "px";
     });
@@ -267,11 +331,22 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
               ))}
             </div>
           )}
+          {duel && duelOptions.length > 0 && (
+            <div className="mention-pop" role="listbox" aria-label="Duel options">
+              {duelOptions.map((u, i) => (
+                <button type="button" key={u.id} role="option" aria-selected={i === duelIdx} className={i === duelIdx ? "active" : ""}
+                  onMouseDown={(e) => { e.preventDefault(); selectDuel(u); }}>
+                  {u.id.startsWith("wager-") ? "💰" : u.id.startsWith("diff-") ? "⚔️" : <Avatar username={u.username} size={22} />}
+                  {u.username}
+                </button>
+              ))}
+            </div>
+          )}
           <textarea ref={taRef} rows={1} value={draft} placeholder={`Message ${channel.display_name}…  (paste an image with Ctrl+V)`}
             aria-label={`Message ${channel.display_name}`}
-            onChange={(e) => { setDraft(e.target.value); const t = e.target; t.style.height = "auto"; t.style.height = Math.min(130, t.scrollHeight) + "px"; syncMention(t); }}
-            onClick={(e) => syncMention(e.currentTarget)}
-            onKeyUp={(e) => { if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)) syncMention(e.currentTarget); }}
+            onChange={(e) => { setDraft(e.target.value); const t = e.target; t.style.height = "auto"; t.style.height = Math.min(130, t.scrollHeight) + "px"; syncMention(t); syncDuel(t); }}
+            onClick={(e) => { syncMention(e.currentTarget); syncDuel(e.currentTarget); }}
+            onKeyUp={(e) => { if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)) { syncMention(e.currentTarget); syncDuel(e.currentTarget); } }}
             onPaste={(e) => { const imgs = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/")); if (imgs.length) { e.preventDefault(); addFiles(imgs); } }}
             onKeyDown={(e) => {
               if (mention && mentionOptions.length) {
@@ -280,12 +355,25 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
                 if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); selectMention(mentionOptions[mentionIdx].username); return; }
                 if (e.key === "Escape") { setMention(null); return; }
               }
+              if (duel && duelOptions.length) {
+                if (e.key === "ArrowDown") { e.preventDefault(); setDuelIdx((i) => (i + 1) % duelOptions.length); return; }
+                if (e.key === "ArrowUp") { e.preventDefault(); setDuelIdx((i) => (i - 1 + duelOptions.length) % duelOptions.length); return; }
+                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); selectDuel(duelOptions[duelIdx]); return; }
+                if (e.key === "Escape") { setDuel(null); return; }
+              }
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); }
             }} />
           <div className="composer-row">
             <button className="icon-btn" aria-label="Attach a file" onClick={() => fileRef.current?.click()}>＋</button>
             <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.mp3,.ogg,.wav,.mp4,.webm,.txt"
               onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+            <button className="icon-btn" aria-label="Start a Wordsmith duel" onClick={() => {
+              const ta = taRef.current; if (!ta) return;
+              const prefix = "#duel @";
+              const next = prefix;
+              setDraft(next);
+              requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(prefix.length, prefix.length); syncDuel(ta); });
+            }}>⚔️</button>
             <span className="composer-hint">Enter to send · Shift+Enter new line · drag & drop files</span>
             <button className="send-btn" disabled={!draft.trim() && !staged.length} onClick={() => void handleSend()}>Send</button>
           </div>

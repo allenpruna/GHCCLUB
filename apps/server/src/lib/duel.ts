@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { q, withTx } from "./db.js";
 import { hub, type Conn } from "./hub.js";
 import { levelForExp } from "./config.js";
+import { userExp } from "./exp.js";
 
 /**
  * Wordsmith duel engine (server-authoritative).
@@ -92,11 +93,6 @@ function settleToTerminal(d: Duel, status: DuelStatus) {
   cleanup(d);
   // Keep finished duels briefly inspectable; drop shortly after.
   setTimeout(() => duels.delete(d.id), 60_000).unref?.();
-}
-
-async function userExp(userId: string): Promise<{ exp: number; username: string } | null> {
-  const { rows } = await q<{ exp: number; username: string }>(`SELECT exp,username FROM users WHERE id=$1`, [userId]);
-  return rows[0] ?? null;
 }
 
 /** Lock both duelists (id order = deadlock-free), apply exp deltas, ledger rows, levels + unlocks. */
@@ -194,6 +190,55 @@ export async function createInvite(from: Conn, toUserId: string, wager: unknown,
   hub.broadcastUser(toUserId, {
     type: "duel_invite", duelId: duel.id, fromUserId: from.userId, fromUsername: from.username,
     wager, difficulty, expiresAt: duel.expiresAt,
+  });
+  return duel;
+}
+
+/**
+ * Create a duel invite from user IDs (for chat command parsing).
+ * Does not require a WebSocket connection.
+ */
+export async function createInviteByUserId(
+  challengerId: string,
+  challengerUsername: string,
+  opponentId: string,
+  wager: unknown,
+  difficulty: unknown
+): Promise<Duel | { error: string } | null> {
+  if (!isValidWager(wager)) return { error: `Wager must be between ${MIN_WAGER} and ${MAX_WAGER} EXP.` };
+  if (!isValidDifficulty(difficulty)) return { error: "Pick a difficulty first (easy, hard, calamity)." };
+  if (!opponentId || opponentId === challengerId) return { error: "You can't duel yourself." };
+  if (activeByUser.has(challengerId)) return { error: "You're already in a duel. Finish it first." };
+  if (activeByUser.has(opponentId)) return { error: "That player is already in a duel." };
+  if (!hub.byUser.get(opponentId)?.size) return { error: "That player is offline and can't receive your invite." };
+
+  const [me, them] = await Promise.all([userExp(challengerId), userExp(opponentId)]);
+  if (!them) return { error: "That player no longer exists." };
+  if (!me || me.exp < (wager as number)) return { error: `You need at least ${wager} EXP to wager that much (you have ${me?.exp ?? 0}).` };
+  if (them.exp < (wager as number)) return { error: `${them.username} only has ${them.exp} EXP and can't cover a ${wager} EXP wager.` };
+
+  const now = Date.now();
+  const duel: Duel = {
+    id: crypto.randomUUID(),
+    challengerId, challengerUsername,
+    opponentId, opponentUsername: them.username,
+    wager: wager as number, difficulty: difficulty as DuelDifficulty, status: "pending",
+    createdAt: now, expiresAt: now + INVITE_TTL_MS, startedAt: null,
+    words: [], progress: new Map(), finishedAt: new Map(), timer: null,
+  };
+  duels.set(duel.id, duel);
+  activeByUser.set(duel.challengerId, duel.id);
+  activeByUser.set(duel.opponentId, duel.id);
+  duel.timer = setTimeout(() => { void expirePending(duel.id); }, INVITE_TTL_MS);
+  duel.timer.unref?.();
+
+  hub.broadcastUser(challengerId, {
+    type: "duel_invited", duelId: duel.id, toUserId: opponentId, toUsername: them.username,
+    wager: duel.wager, difficulty: duel.difficulty, expiresAt: duel.expiresAt,
+  });
+  hub.broadcastUser(opponentId, {
+    type: "duel_invite", duelId: duel.id, fromUserId: challengerId, fromUsername: challengerUsername,
+    wager: duel.wager, difficulty: duel.difficulty, expiresAt: duel.expiresAt,
   });
   return duel;
 }

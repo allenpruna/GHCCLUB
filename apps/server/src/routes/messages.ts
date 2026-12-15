@@ -1,11 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { q, withTx } from "../lib/db.js";
-import { requireAuth, currentUser, isStaff } from "../lib/auth.js";
+import { requireAuth, currentUser } from "../lib/auth.js";
 import { config } from "../lib/config.js";
 import { awardExp, normalizeContent, userHasChannel, rewards } from "../lib/exp.js";
 import { saveBuffer, sniff } from "../lib/storage.js";
 import { hub } from "../lib/hub.js";
+import { createInviteByUserId } from "../lib/duel.js";
 
 const PAGE = 20;
 const buckets = new Map<string, number[]>();
@@ -93,6 +94,27 @@ export async function messageRoutes(app: FastifyInstance) {
       content = b.data.content; clientMsgId = b.data.clientMsgId ?? null;
     }
     content = content.slice(0, 4000);
+
+    // Parse #duel @username <wager>exp <difficulty> command
+    const duelMatch = content.trim().match(/^#duel\s+@([A-Za-z0-9]{3,10})\s+(\d+)exp\s+(easy|hard|calamity)$/i);
+    if (duelMatch) {
+      const [, targetUsername, wagerStr, difficulty] = duelMatch;
+      const wager = parseInt(wagerStr, 10);
+      const target = (await q(`SELECT id FROM users WHERE username_lower = $1`, [targetUsername.toLowerCase()])).rows[0];
+      if (!target) {
+        return reply.code(404).send({ error: `User @${targetUsername} not found.` });
+      }
+      const result = await createInviteByUserId(u.id, u.username, target.id, wager, difficulty);
+      if (result && "error" in result) {
+        return reply.code(400).send({ error: result.error });
+      }
+      if (result) {
+        // Don't store the command as a regular message; return success with duel info
+        return reply.code(200).send({ duel: { id: result.id, wager: result.wager, difficulty: result.difficulty, opponent: result.opponentUsername, expiresAt: result.expiresAt }, command: true });
+      }
+      return reply.code(500).send({ error: "Failed to create duel invite." });
+    }
+
     const hasText = content.trim().length > 0;
     if (!hasText && files.length === 0) return reply.code(400).send({ error: "Message is empty" });
     if (files.length > 5) return reply.code(400).send({ error: "At most 5 attachments per message" });

@@ -48,4 +48,9 @@ export async function getChannelsForUser(userId: string) {
   return rows;
 }
 
+export async function userExp(userId: string): Promise<{ exp: number; username: string } | null> {
+  const { rows } = await q<{ exp: number; username: string }>(`SELECT exp,username FROM users WHERE id=$1`, [userId]);
+  return rows[0] ?? null;
+}
+
 export const rewards = EXP_REWARDS;

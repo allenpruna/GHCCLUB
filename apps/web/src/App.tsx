@@ -432,7 +432,6 @@ export default function App() {
           <button className="icon-btn mobile-only" aria-label="Open channels" onClick={() => setLeftOpen(true)}>☰</button>
           <button className="mini-btn mobile-only" onClick={goHome}>⌂ Home</button>
           <span style={{ flex: 1 }} />
-          <button className="mini-btn" onClick={() => openWordsmith(null)} title="Wordsmith — solo farm or duel a member">⚔ Wordsmith</button>
           <button className="mini-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>Members</button>
         </div>
         {lockedView ? (
