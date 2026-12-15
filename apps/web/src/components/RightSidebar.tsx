@@ -268,12 +268,14 @@ export default function RightSidebar(p: Props) {
   }
 
   function changeVolume(v: number) {
-    const vol = Math.max(0, Math.min(100, v)) / 100;
+    const pct = Math.max(0, Math.min(100, v));
+    const vol = Math.pow(pct / 100, 2);
+    const nextMuted = pct === 0;
     volumeRef.current = vol; setVolume(vol);
-    if (v > 0) { mutedRef.current = false; setMuted(false); }
+    mutedRef.current = nextMuted; setMuted(nextMuted);
     try { localStorage.setItem("ghc.musicVolume", String(vol)); } catch {}
-    const audio = audioRef.current; if (audio) audio.volume = v > 0 ? vol : mutedRef.current ? 0 : vol;
-    if (ytPlayerRef.current) { try { ytPlayerRef.current.setVolume(Math.round(vol * 100)); if (v > 0) ytPlayerRef.current.unMute(); } catch {} }
+    const audio = audioRef.current; if (audio) audio.volume = nextMuted ? 0 : vol;
+    if (ytPlayerRef.current) { try { if (nextMuted) ytPlayerRef.current.mute(); else { ytPlayerRef.current.setVolume(Math.round(vol * 100)); ytPlayerRef.current.unMute(); } } catch {} }
   }
 
   function toggleMute() {
@@ -286,7 +288,7 @@ export default function RightSidebar(p: Props) {
   const queued = p.music.queue.filter((q) => q.status === "queued");
   const pollActive = !!np && !!p.music.poll && p.music.poll.queueId === np.id;
   const pollSecsLeft = pollActive ? Math.max(0, Math.ceil((new Date(p.music.poll!.endsAt).getTime() - Date.now()) / 1000)) : 0;
-  const volPct = muted ? 0 : Math.round(volume * 100);
+  const volPct = muted ? 0 : Math.round(Math.sqrt(volume) * 100);
 
   return (
     <div className="right-col">
