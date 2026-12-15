@@ -10,7 +10,7 @@ function timeFor(d: string) { return d === "easy" ? 10 : d === "hard" ? 20 : 30;
 function expFor(d: string, score: number) { return d === "easy" ? score * 2 : d === "hard" ? score * 5 : score * 10; }
 
 export default function TypingGame({ onClose }: { onClose: () => void }) {
-  const [mode, setMode] = useState<"menu" | "solo" | "duel" | "difficulty">("menu");
+  const [mode, setMode] = useState<"menu" | "solo" | "duel" | "difficulty" | "result">("menu");
   const [difficulty, setDifficulty] = useState("");
   const [word, setWord] = useState("");
   const [input, setInput] = useState("");
@@ -43,7 +43,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
     if (mode !== "solo" || !running) return;
     const t = setInterval(() => {
       setTime((v) => {
-        if (v <= 1) { setRunning(false); return 0; }
+        if (v <= 1) { setRunning(false); setMode("result"); return 0; }
         return v - 1;
       });
     }, 1000);
@@ -104,7 +104,14 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
                 <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
                   placeholder="type the word" style={{ width: "100%", padding: 10, fontSize: 16, borderRadius: 8, color: "#fff", background: "#1a120b" }} disabled={!running} />
               </form>
-              {!running && <div style={{ marginTop: 12, fontWeight: 700 }}>FINISHED! SCORE {score} · +{expFor(difficulty, score)} EXP<br /><button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button></div>}
+          {mode === "result" && (
+            <>
+              <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>FINISHED!</div>
+              <div style={{ fontSize: 16, marginBottom: 4 }}>Score: {score}</div>
+              <div style={{ fontSize: 16, marginBottom: 12 }}>EXP Gained: +{expFor(difficulty, score)}</div>
+              <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button>
+            </>
+          )}
             </>
           )}
         </div>
