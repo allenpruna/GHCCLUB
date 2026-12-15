@@ -97,7 +97,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
               <div style={{ fontSize: 32, fontWeight: 700, marginBottom: 16 }}>{word}</div>
               <form onSubmit={submit}>
                 <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
-                  placeholder="type the word" style={{ width: "100%", padding: 10, fontSize: 16, borderRadius: 8 }} disabled={!running} />
+                  placeholder="type the word" style={{ width: "100%", padding: 10, fontSize: 16, borderRadius: 8, color: "#fff", background: "#1a120b" }} disabled={!running} />
               </form>
               {!running && <div style={{ marginTop: 12, fontWeight: 700 }}>FINISHED! SCORE {score} · +{expFor(difficulty, score)} EXP<br /><button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button></div>}
             </>
