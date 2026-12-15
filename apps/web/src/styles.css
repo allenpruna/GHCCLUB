@@ -168,7 +168,10 @@ button{cursor:pointer}
 .online-dot.offline{background:#3c4656}
 .voice-room{cursor:pointer;border-radius:10px}
 .voice-room:hover{background:#1e242e}
-.voice-room.empty{color:var(--muted);font-size:14.5px}
+.voice-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:16px;height:100%;min-height:110px;color:var(--muted)}
+.voice-empty-icon{font-size:34px;line-height:1}
+.voice-empty-title{font-size:16px;font-weight:600;color:var(--text)}
+.voice-empty-sub{font-size:13px;line-height:1.5;max-width:240px}
 .voice-peer{display:flex;align-items:center;gap:9px;padding:4px 8px;font-size:15px}
 .voice-peer .vstate{margin-left:auto;font-size:12.5px;color:var(--muted)}
 .voice-peer.speaking .avatar{box-shadow:0 0 0 2px var(--accent)}

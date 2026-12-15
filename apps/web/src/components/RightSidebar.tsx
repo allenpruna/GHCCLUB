@@ -312,7 +312,13 @@ export default function RightSidebar(p: Props) {
           onKeyDown={(e) => { if (e.key === "Enter") p.onToggleVoice(); }}>
           <div className="section-label">Voice — {p.voicePeers.length} connected · click to {p.inVoice ? "leave" : "join"}</div>
           <div className="half-scroll">
-            {p.voicePeers.length === 0 && <div className="voice-room empty">No one talking right now. Click to join the room.</div>}
+            {p.voicePeers.length === 0 && (
+              <div className="voice-empty">
+                <div className="voice-empty-icon" aria-hidden>🎙️</div>
+                <div className="voice-empty-title">{p.inVoice ? "You're in voice alone" : "It's quiet in here..."}</div>
+                <div className="voice-empty-sub">{p.inVoice ? "Waiting for others — anyone who joins will show up here." : "No one is in voice right now. Click to be the first to join."}</div>
+              </div>
+            )}
             {p.voicePeers.map((v) => (
               <div key={v.userId} className="voice-peer">
                 <Avatar username={v.username} avatarUrl={v.avatarUrl} size={28} />
