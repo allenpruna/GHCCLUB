@@ -66,7 +66,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
         <div className="modal-body" style={{ textAlign: "center", fontFamily: "Georgia, serif" }}>
           {mode === "menu" && (
             <>
-              <p style={{ color: "var(--muted)", marginBottom: 16 }}>Choose a mode</p>
+              <p style={{ color: "#d4b896", marginBottom: 16, fontSize: 20, fontWeight: 700 }}>Choose a mode</p>
               <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
                 <button className="mini-btn" style={{ width: "100%", padding: 12, fontSize: 16 }} onClick={() => setMode("difficulty")}>Solo (farm EXP)</button>
                 <button className="mini-btn" style={{ width: "100%", padding: 12, fontSize: 16 }} onClick={() => setMode("duel")}>Duel (request)</button>
