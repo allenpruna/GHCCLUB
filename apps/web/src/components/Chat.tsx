@@ -292,14 +292,14 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
       onDrop={(e) => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }}>
       <div className="chat-header desktop-only">
+        <span className={`conn-pill${connState === "ok" ? " ok" : connState === "bad" ? " bad" : ""}`}>
+          ● {connState === "ok" ? "connected" : connState === "bad" ? "reconnecting…" : "connecting"}
+        </span>
+        <span className="spacer" />
         <div>
           <h2># {channel.display_name}</h2>
           <div className="desc">{channel.description}</div>
         </div>
-        <span className="spacer" />
-        <span className={`conn-pill${connState === "ok" ? " ok" : connState === "bad" ? " bad" : ""}`}>
-          ● {connState === "ok" ? "connected" : connState === "bad" ? "reconnecting…" : "connecting"}
-        </span>
       </div>
 
       <div className="messages" ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-label={`Messages in ${channel.display_name}`}>
