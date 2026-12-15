@@ -55,7 +55,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
     const w = wordsFor(difficulty);
     if (input.trim().toLowerCase() === word) {
       setScore((s) => s + 1);
-      const w = wordsFor(d);
+      const w = wordsFor(difficulty);
       let next = w[Math.floor(Math.random() * w.length)];
       while (next === word && w.length > 1) next = w[Math.floor(Math.random() * w.length)];
       setWord(next);
