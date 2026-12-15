@@ -117,6 +117,7 @@ button{cursor:pointer}
 .empty-chat{margin:auto;text-align:center;color:var(--muted);padding:40px 20px}
 .empty-chat .big{font-size:19.5px;color:var(--text);margin-bottom:6px}
 .load-older{text-align:center;color:var(--muted);font-size:14px;padding:6px}
+.begin-note{text-align:center;color:var(--muted);font-size:12.5px;letter-spacing:.08em;padding:8px 6px 2px}
 .new-pill{position:absolute;left:50%;transform:translateX(-50%);bottom:96px;background:var(--accent);color:#06281b;font-weight:700;font-size:14px;border:0;border-radius:99px;padding:6px 14px;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:5}
 .typing{font-size:13px;color:var(--muted);padding:0 20px 4px;min-height:16px}
 

@@ -11,8 +11,8 @@ interface Props {
   connState?: "ok" | "bad" | "connecting";
 }
 
-const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetry }: {
-  m: Message; me: any; grouped?: boolean; onLightbox: (s: string, n: string) => void; onRetry: (m: Message) => void;
+const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetry, onImageLoad }: {
+  m: Message; me: any; grouped?: boolean; onLightbox: (src: string, name: string) => void; onRetry: (m: Message) => void; onImageLoad?: () => void;
 }) {
   const mine = m.userId === me.id;
   return (
@@ -30,7 +30,7 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetr
           {m.content && <div className="msg-text">{m.content}</div>}
           {m.attachments?.map((a) => a.kind === "image" ? (
             <img key={a.id} className="attach-img" src={a.thumbUrl ?? a.url} alt={a.filename} loading="lazy"
-              onClick={() => onLightbox(a.url, a.filename)} />
+              onLoad={onImageLoad} onClick={() => onLightbox(a.url, a.filename)} />
           ) : (
             <a key={a.id} className="attach-card" href={a.url} download={a.filename} target="_blank" rel="noreferrer">
               <span className="aicon">{a.kind === "audio" ? "🎵" : "📎"}</span>
@@ -55,33 +55,40 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const loadingRef = useRef(false);
-  const nearBottomRef = useRef(true);
 
   const scrollBottom = useCallback(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, []);
-  useEffect(() => { nearBottomRef.current = true; scrollBottom(); setUnread(0); }, [channel.id]); // eslint-disable-line
+  const pinnedRef = useRef(true);
+  const restoreRef = useRef<{ h: number; t: number } | null>(null);
+  const switchAtRef = useRef(0);
+  const handleImgLoad = useCallback(() => { if (pinnedRef.current) scrollBottom(); }, [scrollBottom]);
+  // Entering a channel: pin to the bottom; the messages effect scrolls once the new channel's messages render.
+  useEffect(() => { pinnedRef.current = true; restoreRef.current = null; switchAtRef.current = Date.now(); setUnread(0); }, [channel.id]); // eslint-disable-line
   useEffect(() => {
     const el = listRef.current; if (!el) return;
-    if (nearBottomRef.current) { el.scrollTop = el.scrollHeight; setUnread(0); }
-  }, [messages.length]); // eslint-disable-line
+    const restore = restoreRef.current;
+    if (restore) { restoreRef.current = null; el.scrollTop = restore.t + (el.scrollHeight - restore.h); return; }
+    if (pinnedRef.current) { el.scrollTop = el.scrollHeight; setUnread(0); }
+  }, [messages, channel.id]); // eslint-disable-line
 
   async function loadOlder() {
     if (loadingRef.current || !hasMore || !messages.length) return;
     loadingRef.current = true;
-    const el = listRef.current; const prevH = el?.scrollHeight ?? 0; const prevT = el?.scrollTop ?? 0;
+    const el = listRef.current;
+    restoreRef.current = { h: el?.scrollHeight ?? 0, t: el?.scrollTop ?? 0 };
     try {
       const oldest = messages[0];
       const cursor = `${new Date(oldest.createdAt).toISOString()}|${oldest.id}`;
       const r = await api.messages(channel.id, cursor);
       setHasMore(r.hasMore);
       if (r.messages.length) setMessages((prev) => [...r.messages, ...prev.filter((p) => !r.messages.some((n) => n.id === p.id))]);
-      requestAnimationFrame(() => { if (el) el.scrollTop = prevT + (el.scrollHeight - prevH); });
-    } catch { /* retry next scroll */ } finally { loadingRef.current = false; }
+      else restoreRef.current = null;
+    } catch { restoreRef.current = null; /* retry next scroll */ } finally { loadingRef.current = false; }
   }
   function onScroll() {
     const el = listRef.current; if (!el) return;
     const distBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    nearBottomRef.current = distBottom < 140;
-    if (nearBottomRef.current) setUnread(0);
+    if (distBottom < 140) { pinnedRef.current = true; setUnread(0); }
+    else if (!restoreRef.current && Date.now() - switchAtRef.current > 400) pinnedRef.current = false;
     if (el.scrollTop < 90) void loadOlder();
   }
 
@@ -116,6 +123,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
     const files = staged;
     setDraft(""); setStaged([]);
     if (taRef.current) taRef.current.style.height = "auto";
+    pinnedRef.current = true;
     scrollBottom();
     try { await send(text, files); } catch { /* shown inline */ }
   }
@@ -148,15 +156,15 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
       </div>
 
       <div className="messages" ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-label={`Messages in ${channel.display_name}`}>
-        {hasMore && <div className="load-older">↑ Scroll up for older messages</div>}
-        {!hasMore && messages.length === 0 && false}
+        {hasMore && messages.length > 0 && <div className="load-older">↑ Scroll up for older messages</div>}
+        {!hasMore && messages.length > 0 && <div className="begin-note">— this is where it all began —</div>}
         {messages.length === 0 ? (
           <div className="empty-chat"><div className="big">Welcome to {channel.display_name}.</div>Start a conversation — the city is listening, quietly.</div>
         ) : messages.map((m, i) => {
           const prev = messages[i - 1];
           const grouped = !!prev && prev.userId === m.userId && !m.pending && !prev.pending && !m.failed && !prev.failed
             && Math.abs(+new Date(m.createdAt) - +new Date(prev.createdAt)) < 120_000;
-          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} onLightbox={onLightbox} onRetry={onRetry} />;
+          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} />;
         })}
       </div>
       {unread > 0 && <button className="new-pill" onClick={() => { scrollBottom(); setUnread(0); }}>{unread} new message{unread > 1 ? "s" : ""} ↓</button>}
