@@ -199,6 +199,20 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => document.documentElement.style.setProperty("--vvh", `${vv.height}px`);
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+      document.documentElement.style.removeProperty("--vvh");
+    };
+  }, []);
+
+  useEffect(() => {
     if (!me) return;
     void refreshChannels();
     void fetchNotifications();
