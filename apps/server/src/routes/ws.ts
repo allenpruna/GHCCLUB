@@ -44,6 +44,7 @@ export async function wsRoutes(app: FastifyInstance) {
             break;
           }
           case "leave_channel": hub.leaveChannel(conn, String(msg.channelId ?? "")); break;
+          case "duel_finish": { const to = String(msg.toUserId ?? ""); hub.broadcastUser(to, { type: "duel_finish", winnerUserId: msg.winnerUserId, wager: msg.wager }); break; }
           case "duel_progress": { const to = String(msg.toUserId ?? ""); hub.broadcastUser(to, { type: "duel_progress", userId: conn.userId, progress: msg.progress }); break; }
           case "voice_join": {
             const ch = String(msg.channelId ?? "");
