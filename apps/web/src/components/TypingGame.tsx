@@ -71,6 +71,7 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
   const soloAwardedRef = useRef(false);
   const handledNonceRef = useRef<number>(0);
   const duelIdRef = useRef<string | null>(null);
+  const awaitingAckRef = useRef(false); // true only between SEND and its duel_invited ack
   const finishedSentRef = useRef(false);
   const modeRef = useRef<Mode>("menu");
   modeRef.current = mode;
@@ -160,10 +161,25 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
     const sid = (s.duelId as string | undefined) ?? null;
     const mine = !!sid && (sid === duelIdRef.current || sid === acceptedDuelId);
     switch (s.type) {
-      case "duel_invited":
-        if (modeRef.current === "waiting") { setDuelId(sid); duelIdRef.current = sid; if (s.expiresAt) setExpiresAt(s.expiresAt); }
-        else if (sid) sendWS({ type: "duel_cancel", duelId: sid }); // invite abandoned before ack arrived — cancel it server-side
+      case "duel_invited": {
+        // Ignore stale acks replayed on a fresh mount: only the ack for an
+        // invite THIS mount just sent counts. If that invite was already
+        // abandoned (cancel/close before ack), cancel it server-side.
+        if (!awaitingAckRef.current) break;
+        awaitingAckRef.current = false;
+        if (modeRef.current === "waiting") {
+          setDuelId(sid); duelIdRef.current = sid;
+          if (typeof s.expiresAt === "number") {
+            // Clamp to the known 30s TTL so client/server clock skew can't
+            // make a fresh invite read as instantly expired.
+            const now = Date.now();
+            const remaining = Math.min(30_000, Math.max(1_000, s.expiresAt - now));
+            setExpiresAt(now + remaining);
+          }
+        }
+        else if (sid) sendWS({ type: "duel_cancel", duelId: sid });
         break;
+      }
       case "duel_start": {
         if (!mine) break;
         setStartedFor(sid);
@@ -218,9 +234,12 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
         break;
       case "duel_error":
         if (s.error) {
-          if (modeRef.current === "waiting") { resetPending(); setNotice(s.error); setMode("duelList"); }
+          // Pre-ack errors (invite rejected) carry no duelId; later errors
+          // carry the duel's id. Ignore errors for other/stale duels.
+          const relevant = !sid || sid === duelIdRef.current || sid === acceptedDuelId;
+          if (modeRef.current === "waiting" && relevant) { awaitingAckRef.current = false; resetPending(); setNotice(s.error); setMode("duelList"); }
           else if (mine && sid === acceptedDuelId) { resetPending(); setNotice(s.error); setMode("menu"); }
-          else if (modeRef.current === "wager") setNotice(s.error);
+          else if (modeRef.current === "wager" && relevant) setNotice(s.error);
         }
         break;
     }
@@ -269,6 +288,7 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
     if (!opponent || wagerError || !wsOpen) return;
     setNotice(null);
     resetPending();
+    awaitingAckRef.current = true;
     setExpiresAt(Date.now() + 30_000);
     setSecondsLeft(30);
     setMode("waiting");

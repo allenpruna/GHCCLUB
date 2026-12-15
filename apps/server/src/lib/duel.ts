@@ -266,7 +266,7 @@ export function declineDuel(conn: Conn, duelId: unknown, otherUserId?: unknown):
 
 export function cancelDuel(conn: Conn, duelId: unknown): boolean {
   const d = typeof duelId === "string" ? duels.get(duelId) : undefined;
-  if (!d || d.status !== "pending" || d.challengerId !== conn.userId) { error(conn, "That invite can't be cancelled."); return false; }
+  if (!d || d.status !== "pending" || d.challengerId !== conn.userId) { error(conn, "That invite can't be cancelled.", d?.id); return false; }
   settleToTerminal(d, "cancelled");
   hub.broadcastUser(d.opponentId, { type: "duel_cancelled", duelId: d.id, byUserId: d.challengerId, byUsername: d.challengerUsername });
   return true;
@@ -310,6 +310,10 @@ export async function forfeitDuel(conn: Conn, duelId: unknown): Promise<void> {
 
 /** Disconnect: pending -> cancelled (opponent notified); running -> forfeit loss. */
 export async function handleDisconnect(userId: string): Promise<void> {
+  // A user may hold several sockets (tabs/devices, reconnect churn). Only
+  // treat it as a disconnect when their last connection is gone — ws.ts
+  // removes the closing conn before calling this, so byUser is current.
+  if (hub.byUser.get(userId)?.size) return;
   const duelId = activeByUser.get(userId);
   if (!duelId) return;
   const d = duels.get(duelId);

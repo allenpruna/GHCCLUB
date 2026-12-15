@@ -351,7 +351,11 @@ export default function App() {
   useEffect(() => { document.documentElement.classList.toggle("compact", !!settings.compact); }, [settings.compact]);
   useEffect(() => { document.documentElement.classList.toggle("reduce-motion", !!settings.reduceMotion); }, [settings.reduceMotion]);
 
-  const openWordsmith = (acceptedId: string | null) => { setAcceptedDuelId(acceptedId); setShowGame(true); };
+  const openWordsmith = (acceptedId: string | null) => {
+    setAcceptedDuelId(acceptedId);
+    if (!acceptedId) setDuelSignal(null); // drop stale signals so a fresh mount can't replay them
+    setShowGame(true);
+  };
   const acceptDuelInvite = () => {
     if (!duelInvite) return;
     const id = duelInvite.duelId;
@@ -478,10 +482,17 @@ export default function App() {
 function DuelInvitePopup({ invite, myExp, onAccept, onDecline, onExpire }: {
   invite: DuelInvite; myExp: number; onAccept: () => void; onDecline: () => void; onExpire: () => void;
 }) {
-  const [left, setLeft] = useState(() => Math.max(0, Math.ceil((invite.expiresAt - Date.now()) / 1000)));
+  // Countdown on a local deadline clamped to the known 30s TTL, so a
+  // client clock ahead of the server can't make a fresh invite read 0s.
+  const deadlineRef = useRef(0);
+  if (!deadlineRef.current) {
+    const now = Date.now();
+    deadlineRef.current = now + Math.min(30_000, Math.max(1_000, invite.expiresAt - now));
+  }
+  const [left, setLeft] = useState(() => Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000)));
   useEffect(() => {
     const tick = () => {
-      const s = Math.max(0, Math.ceil((invite.expiresAt - Date.now()) / 1000));
+      const s = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
       setLeft(s);
       if (s <= 0) { clearInterval(t); onExpire(); }
     };
