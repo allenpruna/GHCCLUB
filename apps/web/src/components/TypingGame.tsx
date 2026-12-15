@@ -1,3 +1,4 @@
+import { useState, useEffect, useRef } from "react";
 import { api } from "../lib/api";
 
 const EASY = ["speed", "focus", "react", "kilo", "class", "rapid", "arena", "quick"];
