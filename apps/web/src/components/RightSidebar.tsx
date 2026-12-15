@@ -49,8 +49,6 @@ export default function RightSidebar(p: Props) {
     try { const v = Number(localStorage.getItem("ghc.musicVolume")); return v >= 0 && v <= 1 && localStorage.getItem("ghc.musicVolume") !== null ? v : 0.7; } catch { return 0.7; }
   });
   const [muted, setMuted] = useState(false);
-  const [localPaused, setLocalPaused] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const loadedForRef = useRef<string | null>(null);
   const ytHostRef = useRef<HTMLDivElement>(null);
@@ -59,15 +57,13 @@ export default function RightSidebar(p: Props) {
   const reportedDurRef = useRef<string | null>(null);
   const isStaff = p.me.role === "admin" || p.me.role === "moderator";
   const np = p.music.nowPlaying;
-  const canRoomControl = !!np && (isStaff || np.requested_by === p.me.id);
 
   // Latest-value refs for player callbacks/effects that must not re-subscribe.
   const npRef = useRef(np); npRef.current = np;
   const posRef = useRef(0);
   const volumeRef = useRef(volume); volumeRef.current = volume;
   const mutedRef = useRef(muted); mutedRef.current = muted;
-  const localPausedRef = useRef(localPaused); localPausedRef.current = localPaused;
-  const isPlayingRef = useRef(isPlaying); isPlayingRef.current = isPlaying;
+  const resumeAtRef = useRef(0);
   const channelIdRef = useRef(p.channelId); channelIdRef.current = p.channelId;
 
   useEffect(() => {
@@ -79,10 +75,9 @@ export default function RightSidebar(p: Props) {
     return () => clearInterval(t);
   }, [np?.id, np?.started_at, np?.positionSec]);
 
-  // New track: local pause/blocked state resets (room state still wins via sync effects below).
+  // New track: playback-blocked state resets.
   useEffect(() => {
-    localPausedRef.current = false;
-    setLocalPaused(false); setIsPlaying(false); setBlocked(false);
+    setBlocked(false);
     loadedForRef.current = null;
   }, [np?.id]);
 
@@ -107,7 +102,7 @@ export default function RightSidebar(p: Props) {
   function syncYtToRoom(player: any, item: QueueItem & { positionSec: number }) {
     try {
       const pos = posRef.current || item.positionSec || 0;
-      const wantPlay = !!item.started_at && !localPausedRef.current;
+      const wantPlay = !!item.started_at;
       if (ytLoadedForRef.current !== item.id) {
         ytLoadedForRef.current = item.id;
         if (wantPlay) player.loadVideoById({ videoId: item.source_ref, startSeconds: pos });
@@ -116,7 +111,7 @@ export default function RightSidebar(p: Props) {
         const cur = player.getCurrentTime?.() || 0;
         if (Math.abs(cur - pos) > 2.5) player.seekTo(pos, true);
       }
-      if (wantPlay) player.playVideo(); else player.pauseVideo();
+      if (wantPlay) player.playVideo();
     } catch {}
   }
 
@@ -137,7 +132,7 @@ export default function RightSidebar(p: Props) {
       ytPlayerRef.current = new YT.Player(host, {
         width: "100%", height: "100%",
         videoId: item.source_ref,
-        playerVars: { autoplay: 0, controls: 1, modestbranding: 1, playsinline: 1, rel: 0 },
+        playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0 },
         events: {
           onReady: (e: any) => {
             const cur = npRef.current;
@@ -146,8 +141,23 @@ export default function RightSidebar(p: Props) {
           onStateChange: (e: any) => {
             const cur = npRef.current;
             if (cur?.source !== "youtube") return;
-            if (e.data === 1) { setIsPlaying(true); setBlocked(false); reportDuration(e.target, cur); }
-            else if (e.data === 2 || e.data === 0) setIsPlaying(false);
+            if (e.data === 1) { setBlocked(false); reportDuration(e.target, cur); }
+            else if (e.data === 0) { /* ended: server clock advances the queue */ }
+            else if (e.data === 2 && cur.started_at) {
+              // No pause: if the embed pauses itself (autoplay policy,
+              // buffering stall, background tab), resume it in sync —
+              // throttled so a stubborn embed can't spin a resume loop.
+              const nowMs = Date.now();
+              if (nowMs - resumeAtRef.current > 1500) {
+                resumeAtRef.current = nowMs;
+                try {
+                  const t = e.target.getCurrentTime?.() || 0;
+                  if (Math.abs(t - posRef.current) > 1) e.target.seekTo(posRef.current, true);
+                  e.target.playVideo();
+                } catch {}
+              }
+              setBlocked(true);
+            }
           },
           onError: () => { if (npRef.current?.source === "youtube") setLocalErr("This YouTube video can't be embedded/played here (owner or region restriction). Try another link."); },
         },
@@ -156,7 +166,9 @@ export default function RightSidebar(p: Props) {
     return () => { cancelled = true; };
   }, [np?.id, np?.source, np?.source_ref]);
 
-  // Room sync: server pause/resume + local pause decide whether the active source plays.
+  // Sync the active source to the server clock. Playback always plays
+  // (there is no pause); the only exception is a browser autoplay block,
+  // handled by the "Tap to listen" button below.
   useEffect(() => {
     const item = np; if (!item) { audioRef.current?.pause(); return; }
     if (item.source === "youtube") {
@@ -179,17 +191,17 @@ export default function RightSidebar(p: Props) {
       const drift = Math.abs((audio.currentTime || 0) - pos);
       if (drift > 2.5 && audio.duration) { try { audio.currentTime = Math.min(pos, (audio.duration || pos) - 0.1); } catch {} }
       audio.volume = mutedRef.current ? 0 : volumeRef.current;
-      if (item.started_at && !localPausedRef.current) { audio.play().then(() => setBlocked(false)).catch(() => setBlocked(true)); } else audio.pause();
+      if (item.started_at) { audio.play().then(() => setBlocked(false)).catch(() => setBlocked(true)); } else audio.pause();
     })();
     return () => { cancelled = true; };
-  }, [np?.id, np?.started_at, np?.positionSec, localPaused]);
+  }, [np?.id, np?.started_at, np?.positionSec]);
 
   // YouTube drift correction while playing (server clock is authoritative).
   useEffect(() => {
     if (!np || np.source !== "youtube") return;
     const t = setInterval(() => {
       const item = npRef.current; const player = ytPlayerRef.current;
-      if (!item || item.source !== "youtube" || !player || !item.started_at || localPausedRef.current) return;
+      if (!item || item.source !== "youtube" || !player || !item.started_at) return;
       try {
         if (player.getPlayerState?.() !== 1) return;
         const cur = player.getCurrentTime?.() || 0;
@@ -233,30 +245,25 @@ export default function RightSidebar(p: Props) {
 
   async function act(fn: () => Promise<any>) { try { await fn(); p.refreshMusic(); } catch (e: any) { setLocalErr(e.message); } }
 
-  function setPausedLocally(paused: boolean) {
-    localPausedRef.current = paused;
-    setLocalPaused(paused);
+  // Play-only: used by "Tap to listen" when the browser blocked autoplay.
+  // There is deliberately no pause at any level — local or room-wide.
+  function playLocal() {
     const item = npRef.current; if (!item) return;
     if (item.source === "youtube") {
       const player = ytPlayerRef.current; if (!player) return;
       try {
-        if (paused) player.pauseVideo();
-        else { const cur = player.getCurrentTime?.() || 0; if (Math.abs(cur - posRef.current) > 1) player.seekTo(posRef.current, true); player.playVideo(); }
+        const cur = player.getCurrentTime?.() || 0;
+        if (Math.abs(cur - posRef.current) > 1) player.seekTo(posRef.current, true);
+        applyYtVolume(player);
+        player.playVideo();
+        setBlocked(false);
       } catch {}
     } else {
       const audio = audioRef.current; if (!audio) return;
-      if (paused) audio.pause();
-      else {
-        if (audio.duration && Math.abs((audio.currentTime || 0) - posRef.current) > 1) { try { audio.currentTime = Math.min(posRef.current, audio.duration - 0.1); } catch {} }
-        audio.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
-      }
+      if (audio.duration && Math.abs((audio.currentTime || 0) - posRef.current) > 1) { try { audio.currentTime = Math.min(posRef.current, audio.duration - 0.1); } catch {} }
+      audio.volume = mutedRef.current ? 0 : volumeRef.current;
+      audio.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
     }
-  }
-
-  function toggleLocalPlay() {
-    if (!np) return;
-    const audible = isPlayingRef.current || (!!np.started_at && !localPausedRef.current && !blocked);
-    setPausedLocally(audible);
   }
 
   function changeVolume(v: number) {
@@ -319,8 +326,19 @@ export default function RightSidebar(p: Props) {
       </div>
 
       <audio ref={audioRef} preload="none" style={{ display: "none" }}
-        onPlay={() => { if (npRef.current?.source !== "youtube") { setIsPlaying(true); setBlocked(false); } }}
-        onPause={() => { if (npRef.current?.source !== "youtube") setIsPlaying(false); }}
+        onPlay={() => { if (npRef.current?.source !== "youtube") setBlocked(false); }}
+        onPause={() => {
+          // Play-only, same as the YouTube embed: if the (hidden, control-less)
+          // audio element pauses itself, resume in sync — throttled, and never
+          // when the track ended, switched to YouTube, or stopped entirely.
+          const item = npRef.current; const audio = audioRef.current;
+          if (!item || item.source === "youtube" || !item.started_at || !audio || audio.ended || !audio.getAttribute("src")) return;
+          const nowMs = Date.now();
+          if (nowMs - resumeAtRef.current <= 1500) return;
+          resumeAtRef.current = nowMs;
+          if (audio.duration && Math.abs((audio.currentTime || 0) - posRef.current) > 1) { try { audio.currentTime = Math.min(posRef.current, audio.duration - 0.1); } catch {} }
+          audio.play().catch(() => setBlocked(true));
+        }}
         onLoadedMetadata={() => {
           const item = npRef.current; const audio = audioRef.current;
           if (item && audio && Number.isFinite(audio.duration) && audio.duration > 1 && Math.round(audio.duration) !== item.duration_sec)
@@ -349,29 +367,20 @@ export default function RightSidebar(p: Props) {
                 </div>
                 <div className="np-progress"><i style={{ width: np.duration_sec ? `${Math.min(100, (posSec / np.duration_sec) * 100)}%` : "0%" }} /></div>
                 <div className="np-times"><span>{fmtDur(posSec)}</span><span>{np.duration_sec ? fmtDur(np.duration_sec) : "—"}</span></div>
-                <div className="np-controls">
-                  <button className="mini-btn primary" onClick={toggleLocalPlay}
-                    aria-label={isPlaying ? "Pause music for yourself" : "Play music for yourself"}
-                    title="Play/pause for you only — it doesn't affect anyone else">
-                    {isPlaying ? "⏸ Pause" : "▶ Play"}
-                  </button>
-                  <button className="mini-btn" onClick={toggleMute} aria-label={muted ? "Unmute music" : "Mute music"} title={muted ? "Unmute" : "Mute"}>
+                <div className="np-controls" title="Your volume only — it doesn't affect anyone else">
+                  <button className="mini-btn" onClick={toggleMute} aria-label={muted ? "Unmute music for yourself" : "Mute music for yourself"} title={muted ? "Unmute (you only)" : "Mute (you only)"}>
                     {muted || volume === 0 ? "🔇" : volume < 0.5 ? "🔉" : "🔊"}
                   </button>
-                  <input type="range" min={0} max={100} step={1} value={volPct} aria-label="Music volume"
+                  <input type="range" min={0} max={100} step={1} value={volPct} aria-label="Your music volume (only affects you)"
+                    title="Your volume only — doesn't affect anyone else"
                     onChange={(e) => changeVolume(Number(e.target.value))} />
                   <span className="np-vol-val">{volPct}%</span>
                 </div>
-                {blocked && np.started_at && !localPaused && <button className="mini-btn primary" onClick={() => setPausedLocally(false)}>🔊 Tap to listen</button>}
-                {localPaused && np.started_at && <div className="np-local-note">Paused for you only — everyone else still hears it. Press Play to re-sync.</div>}
-                {!np.started_at && <div className="np-local-note">Paused for everyone by {canRoomControl ? "you" : "the requester/staff"}.</div>}
+                {blocked && np.started_at && <button className="mini-btn primary" onClick={playLocal}>🔊 Tap to listen</button>}
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {pollActive
                     ? <button className="mini-btn" disabled title="A skip vote is running — vote in the poll in the middle of the chat">🗳 Voting… {pollSecsLeft}s</button>
                     : <button className="mini-btn" onClick={() => act(() => api.startSkipVote(p.channelId))} title="Start a 30-second skip-vs-retain vote for everyone in this channel">🗳 Vote to skip</button>}
-                  {canRoomControl && (np.started_at
-                    ? <button className="mini-btn" onClick={() => act(() => api.pauseTrack(p.channelId))} title="Pause for everyone in the channel">⏸ Pause all</button>
-                    : <button className="mini-btn" onClick={() => act(() => api.resumeTrack(p.channelId))} title="Resume for everyone in the channel">▶ Resume all</button>)}
                   {isStaff && <button className="mini-btn danger" onClick={() => act(() => api.clearQueue(p.channelId))}>Clear queue</button>}
                 </div>
               </div>

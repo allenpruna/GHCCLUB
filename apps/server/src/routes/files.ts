@@ -249,23 +249,13 @@ export async function musicRoutes(app: FastifyInstance) {
     return reply.code(403).send({ error: "Skipping requires a vote — use “Vote to skip” in Now Playing" });
   });
 
-  app.post("/api/channels/:id/music/pause", { preHandler: requireAuth }, async (req, reply) => {
-    const { id } = req.params as any; const u = currentUser(req);
-    const playing = await music.getPlaying(id);
-    if (!playing?.started_at) return reply.code(400).send({ error: "Not playing" });
-    if (playing.requested_by !== u.id && !isStaff(u)) return reply.code(403).send({ error: "Only the requester or staff can pause for everyone" });
-    const elapsed = (Date.now() - new Date(playing.started_at).getTime()) / 1000;
-    await q(`UPDATE music_queue SET started_at=NULL, start_offset_sec=start_offset_sec+$2 WHERE id=$1`, [playing.id, elapsed]);
-    music.broadcastMusic(id); return { ok: true };
-  });
-  app.post("/api/channels/:id/music/resume", { preHandler: requireAuth }, async (req, reply) => {
-    const { id } = req.params as any; const u = currentUser(req);
-    const playing = await music.getPlaying(id);
-    if (!playing || playing.started_at) return reply.code(400).send({ error: "Nothing to resume" });
-    if (playing.requested_by !== u.id && !isStaff(u)) return reply.code(403).send({ error: "Only the requester or staff can resume for everyone" });
-    await q(`UPDATE music_queue SET started_at=now() WHERE id=$1`, [playing.id]);
-    music.broadcastMusic(id); return { ok: true };
-  });
+  // Pause is disabled by design: the now-playing track only plays (volume
+  // is a per-client/browser control and never reaches the server). Legacy
+  // room-paused rows are auto-resumed by music.advanceIfEnded.
+  const pauseDisabled = async (_req: any, reply: any) =>
+    reply.code(410).send({ error: "Pausing is disabled — the music only plays. Use the volume slider for your own volume." });
+  app.post("/api/channels/:id/music/pause", { preHandler: requireAuth }, pauseDisabled);
+  app.post("/api/channels/:id/music/resume", { preHandler: requireAuth }, pauseDisabled);
   app.post("/api/channels/:id/music/clear", { preHandler: requireAuth }, async (req, reply) => {
     const { id } = req.params as any; const u = currentUser(req);
     if (!isStaff(u)) return reply.code(403).send({ error: "Staff only" });

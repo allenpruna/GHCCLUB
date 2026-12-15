@@ -37,7 +37,16 @@ export async function startNext(channelId: string): Promise<QueueItem | null> {
 }
 export async function advanceIfEnded(channelId: string) {
   const now = await getPlaying(channelId);
-  if (!now || !now.duration_sec || !now.started_at) return;
+  if (!now) return;
+  // No pause anymore: music only plays. A playing row with started_at=NULL
+  // is a legacy room-pause from before that was removed — resume it in
+  // place (start_offset_sec already holds the position at pause time).
+  if (!now.started_at) {
+    await q(`UPDATE music_queue SET started_at=now() WHERE id=$1`, [now.id]);
+    broadcastMusic(channelId);
+    return;
+  }
+  if (!now.duration_sec) return;
   const elapsed = (Date.now() - new Date(now.started_at).getTime()) / 1000 + (now.start_offset_sec ?? 0);
   if (elapsed >= now.duration_sec) {
     if (activePolls.get(channelId)?.queueId === now.id) cancelPoll(channelId);
