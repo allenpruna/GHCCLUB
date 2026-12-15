@@ -87,7 +87,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
 
       <div className="home-scroll">
         <section className="home-hero">
-          <h2>Welcome back, {me.username}.</h2>
+          <h2>Welcome back, <span style={{ color: "var(--accent)" }}>{me.username}</span>.</h2>
           <p>Choose a classroom to step into. You start in Class D — higher classes unlock as you earn EXP, and once unlocked they're yours for good.</p>
           <div className="home-stats">
             <div className="stat-box"><span className="stat-label">Current class</span><b>{currentClass?.display_name ?? "—"}</b></div>
