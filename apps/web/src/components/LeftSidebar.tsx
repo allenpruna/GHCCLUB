@@ -77,7 +77,7 @@ interface Props {
           aria-label={`Notifications${p.notifUnread ? `, ${p.notifUnread} unread` : ""}`} title="Notifications">
           🔔{(p.notifUnread ?? 0) > 0 && <span className="bell-badge">{(p.notifUnread ?? 0) > 99 ? "99+" : p.notifUnread}</span>}
         </button>
-        <button className="icon-btn settings-btn" style={{ alignSelf: "center", marginRight: 10 }} onClick={p.onSettings} aria-label="Settings" title="Settings">⚙</button>
+        <button className="icon-btn settings-btn" style={{ alignSelf: "center", marginLeft: 8, marginRight: 10 }} onClick={p.onSettings} aria-label="Settings" title="Settings">⚙</button>
         {showNotifs && (
           <>
             <div className="notif-backdrop" onClick={() => setShowNotifs(false)} />
