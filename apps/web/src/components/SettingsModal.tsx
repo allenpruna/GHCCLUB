@@ -153,9 +153,6 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
                 <Toggle on={!!s.compact} onClick={() => patch({ compact: !s.compact })} label="Compact mode" /></div>
               <div className="setting-row"><div className="smeta"><div className="slabel">Reduce motion</div><div className="sdesc">Calmer animations (also follows your OS setting)</div></div>
                 <Toggle on={!!s.reduceMotion} onClick={() => patch({ reduceMotion: !s.reduceMotion })} label="Reduce motion" /></div>
-              <div className="setting-row"><div className="smeta"><div className="slabel">Accent</div><div className="sdesc">The presence green, or sky blue</div></div>
-                <div style={{ display: "flex", gap: 6 }}>{["#36C98F", "#54A9FF"].map((c) => (
-                  <button key={c} aria-label={`Accent ${c}`} onClick={() => patch({ accent: c })} style={{ width: 26, height: 26, borderRadius: 8, background: c, border: (s.accent ?? "#36C98F") === c ? "2px solid #fff" : "2px solid transparent" }} />))}</div></div>
             </>
           )}
           {tab === "notifications" && (

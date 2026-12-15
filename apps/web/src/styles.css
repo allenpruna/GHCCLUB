@@ -332,8 +332,13 @@ button{cursor:pointer}
   .drawer-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:65}
   .mobile-only{display:grid}
   .toasts{right:12px}
-  .compact .bubble-row{padding-top:4px}
-.compact .bubble{padding:6px 11px}
 }
+/* compact messages (Settings -> Appearance) */
 .compact .bubble-row{padding-top:3px}
-.compact .msg-text{font-size:15px}
+.compact .bubble-row.grouped{padding-top:1px}
+.compact .bubble{padding:6px 11px}
+.compact .msg-head{margin-bottom:1px}
+.compact .msg-text{font-size:15px;line-height:1.35}
+.compact .messages{padding-top:10px}
+/* reduce motion (Settings -> Appearance; the OS-level setting is handled by the media query near the top) */
+.reduce-motion *{animation:none!important;transition:none!important}

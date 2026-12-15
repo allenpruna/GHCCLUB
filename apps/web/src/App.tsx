@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, resolveWsUrl, type Channel, type Message, type MusicState, type Settings, type User, type VoicePeer, type Member } from "./lib/api";
 import { VoiceManager } from "./lib/voice";
 import AuthModal from "./components/AuthModal";
@@ -269,7 +269,6 @@ export default function App() {
   }
   async function saveSettings(s: Settings) {
     setSettings(s);
-    if (s.accent) document.documentElement.style.setProperty("--accent", s.accent === "#54A9FF" ? "#54A9FF" : "#36C98F");
     try { await api.saveSettings(s); } catch {}
     if (voiceRef.current && s.speakerDeviceId) void voiceRef.current.setSpeaker(s.speakerDeviceId);
     if (voiceRef.current && s.micDeviceId && inVoice) void voiceRef.current.switchMic(s.micDeviceId).catch(() => {});
@@ -285,9 +284,8 @@ export default function App() {
     void refreshUsers();
   }
 
-  const applyAccent = useMemo(() => settings.accent, [settings.accent]);
-  useEffect(() => { if (applyAccent) document.documentElement.style.setProperty("--accent", applyAccent); }, [applyAccent]);
   useEffect(() => { document.documentElement.classList.toggle("compact", !!settings.compact); }, [settings.compact]);
+  useEffect(() => { document.documentElement.classList.toggle("reduce-motion", !!settings.reduceMotion); }, [settings.reduceMotion]);
 
   if (!booted) return <div style={{ display: "grid", placeItems: "center", height: "100vh", color: "var(--muted)" }}>Entering the chatroom…</div>;
   if (!me) return <AuthModal onAuth={(u) => { setMe(u); setWelcome(true); setTimeout(() => setWelcome(false), 6000); }} />;
