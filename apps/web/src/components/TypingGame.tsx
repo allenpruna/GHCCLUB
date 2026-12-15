@@ -19,6 +19,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   const [time, setTime] = useState(0);
   const [running, setRunning] = useState(false);
   const [feedback, setFeedback] = useState<"ok" | "bad" | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const awardedRef = useRef(false);
   useEffect(() => {
     if (mode === "duel") {
