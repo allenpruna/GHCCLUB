@@ -428,7 +428,7 @@ export default function App() {
       </aside>
 
       <main className="col-center">
-        <div className="mobile-header">
+        <div className="mobile-header mobile-only">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <button className="icon-btn mobile-only" aria-label="Open channels" onClick={() => setLeftOpen(true)}>☰</button>
             {activeChannel && <span className="mobile-only" style={{ fontSize: 16, fontWeight: 600, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: 1, textAlign: "center" }}>{activeChannel.display_name}</span>}
