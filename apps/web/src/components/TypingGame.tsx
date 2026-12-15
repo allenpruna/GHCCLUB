@@ -17,6 +17,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   const [score, setScore] = useState(0);
   const [time, setTime] = useState(0);
   const [running, setRunning] = useState(false);
+  const [feedback, setFeedback] = useState<"ok" | "bad" | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const awardedRef = useRef(false);
   useEffect(() => {
@@ -55,7 +56,11 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
     if (input.trim().toLowerCase() === word) {
       setScore((s) => s + 1);
       setWord(w[Math.floor(Math.random() * w.length)]);
+      setFeedback("ok");
+    } else {
+      setFeedback("bad");
     }
+    setTimeout(() => setFeedback(null), 400);
     setInput("");
   }
 
@@ -93,8 +98,8 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
           )}
           {mode === "solo" && (
             <>
-              <div style={{ fontSize: 14, color: "var(--muted)", marginBottom: 8 }}>Time: {time}s · Score: {score}</div>
-              <div style={{ fontSize: 32, fontWeight: 700, marginBottom: 16 }}>{word}</div>
+              <div style={{ fontSize: 24, color: "var(--muted)", marginBottom: 8 }}>Time: {time}s · Score: {score}</div>
+              <div style={{ fontSize: 32, fontWeight: 700, marginBottom: 16, color: feedback === "ok" ? "#4ade80" : feedback === "bad" ? "#f87171" : "#fff" }}>{word}</div>
               <form onSubmit={submit}>
                 <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
                   placeholder="type the word" style={{ width: "100%", padding: 10, fontSize: 16, borderRadius: 8, color: "#fff", background: "#1a120b" }} disabled={!running} />
