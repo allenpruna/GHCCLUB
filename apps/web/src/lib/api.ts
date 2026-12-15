@@ -24,7 +24,7 @@ export const api = {
     return data;
   },
   me: () => req<{ user: User }>("/api/auth/me"),
-  register: (b: { username: string; password: string; confirm: string; passcode: string }) =>
+  register: (b: { username: string; password: string; confirm: string; passcode?: string; referral?: string }) =>
     req<{ user: User }>("/api/auth/register", { method: "POST", body: JSON.stringify(b) }),
   login: (b: { username: string; password: string }) => req<{ user: User }>("/api/auth/login", { method: "POST", body: JSON.stringify(b) }),
   logout: () => req("/api/auth/logout", { method: "POST" }),
@@ -60,6 +60,7 @@ export const api = {
   vapidPublicKey: () => req<{ publicKey: string }>("/api/push/vapid-public-key"),
   pushSubscribe: (sub: any) => req("/api/push/subscribe", { method: "POST", body: JSON.stringify(sub) }),
   adminUsers: () => req<{ users: any[] }>("/api/admin/users"),
+  createReferral: () => req<{ token: string; expiresAt: string }>("/api/admin/referral", { method: "POST", body: "{}" }),
   setRole: (id: string, role: string) => req("/api/admin/users/"+id+"/role", { method: "PUT", body: JSON.stringify({ role }) }),
   music: (id: string) => req<MusicState>(`/api/channels/${id}/music`),
   musicSearch: (id: string, q: string) => req<{ results: any[] }>(`/api/channels/${id}/music/search?q=${encodeURIComponent(q)}`),

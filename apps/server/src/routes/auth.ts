@@ -17,24 +17,41 @@ const passwordSchema = z.string().min(8).max(128)
 export async function authRoutes(app: FastifyInstance) {
   app.post("/api/auth/register", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (req, reply) => {
     const body = z.object({ username: usernameSchema, password: passwordSchema, confirm: z.string().min(1),
-      passcode: z.string().min(1).max(32) }).safeParse(req.body);
+      passcode: z.string().max(32).optional(), referral: z.string().max(128).optional() }).safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? "Invalid input" });
-    const { username, password, confirm, passcode } = body.data;
+    const { username, password, confirm, passcode, referral } = body.data;
     if (password !== confirm) return reply.code(400).send({ error: "Passwords do not match", field: "confirm" });
-    // Passcode validated ONLY server-side against env var (see lib/auth.checkClubPasscode).
-    if (!checkClubPasscode(passcode)) return reply.code(403).send({ error: "Incorrect club passcode", field: "passcode" });
+    let referralId: string | null = null;
+    if (referral) {
+      const h = crypto.createHash("sha256").update(referral).digest("hex");
+      const rows = (await q(`SELECT id FROM referral_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now()`, [h])).rows;
+      if (!rows.length) return reply.code(403).send({ error: "This referral link is invalid, expired, or already used", field: "referral" });
+      referralId = rows[0].id;
+    } else if (!passcode || !checkClubPasscode(passcode)) {
+      return reply.code(403).send({ error: "Incorrect club passcode", field: "passcode" });
+    }
     const lower = username.toLowerCase();
     const exists = await q(`SELECT 1 FROM users WHERE username_lower=$1`, [lower]);
     if (exists.rows.length) return reply.code(409).send({ error: "That username is taken", field: "username" });
     const hash = await hashPassword(password);
     const role = config.adminUsername && lower === config.adminUsername ? "admin" : "member";
-    const user = await withTx(async (c) => {
-      const r = await c.query(`INSERT INTO users(username,username_lower,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id,username,role,exp,level,joined_at`,
-        [username, lower, hash, role]);
-      await c.query(`INSERT INTO channel_memberships(user_id,channel_id) VALUES($1,'class_d') ON CONFLICT DO NOTHING`, [r.rows[0].id]);
-      await c.query(`INSERT INTO user_settings(user_id,settings) VALUES($1,'{}') ON CONFLICT DO NOTHING`, [r.rows[0].id]);
-      return r.rows[0];
-    });
+    let user: any;
+    try {
+      user = await withTx(async (c) => {
+        const r = await c.query(`INSERT INTO users(username,username_lower,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id,username,role,exp,level,joined_at`,
+          [username, lower, hash, role]);
+        await c.query(`INSERT INTO channel_memberships(user_id,channel_id) VALUES($1,'class_d') ON CONFLICT DO NOTHING`, [r.rows[0].id]);
+        await c.query(`INSERT INTO user_settings(user_id,settings) VALUES($1,'{}') ON CONFLICT DO NOTHING`, [r.rows[0].id]);
+        if (referralId) {
+          const upd = await c.query(`UPDATE referral_tokens SET used_by=$2, used_at=now() WHERE id=$1 AND used_at IS NULL`, [referralId, r.rows[0].id]);
+          if (upd.rowCount !== 1) throw new Error("__referral_used__");
+        }
+        return r.rows[0];
+      });
+    } catch (e: any) {
+      if (e?.message === "__referral_used__") return reply.code(403).send({ error: "This referral link is invalid, expired, or already used", field: "referral" });
+      throw e;
+    }
     await createSession(req, reply, user.id);
     return reply.code(201).send({ user: publicUser(user) });
   });
@@ -129,6 +146,14 @@ export async function authRoutes(app: FastifyInstance) {
     const channels = await getChannelsForUser(u.id);
     const currentClass = [...channels].reverse().find((c: any) => c.unlocked)?.display_name ?? "Class D";
     return { user: publicUser(usr), currentClass, stats: { messages: Number(stats.messages), voiceMinutes: Math.round(Number(stats.voice_seconds) / 60), expEvents: Number(stats.exp_events) } };
+  });
+  app.post("/api/admin/referral", { preHandler: requireAuth, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const u = currentUser(req);
+    if (u.role !== "creator") return reply.code(403).send({ error: "Forbidden" });
+    const token = crypto.randomBytes(32).toString("base64url");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const r = await q(`INSERT INTO referral_tokens(token_hash,created_by) VALUES($1,$2) RETURNING expires_at`, [tokenHash, u.id]);
+    return { token, expiresAt: r.rows[0].expires_at };
   });
   app.get("/api/admin/users", { preHandler: requireAuth }, async (req, reply) => {
     const u = currentUser(req);

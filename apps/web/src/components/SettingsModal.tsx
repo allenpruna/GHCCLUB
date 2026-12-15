@@ -20,6 +20,10 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   const [outputTesting, setOutputTesting] = useState(false);
   const [profile, setProfile] = useState<any>(null);
   const [adminUsers, setAdminUsers] = useState<any[]>([]);
+  const [refLink, setRefLink] = useState("");
+  const [refBusy, setRefBusy] = useState(false);
+  const [refErr, setRefErr] = useState("");
+  const [refCopied, setRefCopied] = useState(false);
   const [avatarOverride, setAvatarOverride] = useState<string | null | undefined>(undefined);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarErr, setAvatarErr] = useState("");
@@ -120,6 +124,18 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   }
   function patch(p: Partial<Settings>) { const n = { ...s, ...p }; setS(n); onSave(n); setSaved(true); setTimeout(() => setSaved(false), 1200); }
 
+  async function genReferral() {
+    setRefBusy(true); setRefErr(""); setRefCopied(false);
+    try {
+      const r = await api.createReferral();
+      setRefLink(`${window.location.origin}/?ref=${r.token}`);
+    } catch (e: any) { setRefErr(e.message ?? "Could not generate a referral link"); }
+    finally { setRefBusy(false); }
+  }
+  async function copyRefLink() {
+    try { await navigator.clipboard.writeText(refLink); setRefCopied(true); } catch { setRefCopied(false); }
+  }
+
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Settings">
@@ -178,6 +194,19 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
             <>
               <div className="setting-row"><div className="smeta"><div className="slabel">Username</div><div className="sdesc">{me.username} · role: {me.role}</div></div></div>
               <div className="setting-row"><div className="smeta"><div className="slabel">Password</div><div className="sdesc">Change via a member with admin access — self-service reset isn't offered for this private club.</div></div></div>
+              {me?.role === "creator" && (
+                <>
+                  <div className="setting-row"><div className="smeta"><div className="slabel">Referral</div><div className="sdesc">Anyone with this one-time link can sign up without the club passcode — just a username and password. Each link works once and expires after 7 days.</div></div>
+                    <button className="mini-btn primary" disabled={refBusy} onClick={() => void genReferral()}>{refBusy ? "Generating…" : "Generate referral link"}</button></div>
+                  {refLink && (
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 2 }}>
+                      <input readOnly value={refLink} onFocus={(e) => e.currentTarget.select()} style={{ flex: 1, minWidth: 0, background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", padding: "8px 10px", fontSize: 13 }} aria-label="Referral link" />
+                      <button className="mini-btn" onClick={() => void copyRefLink()}>{refCopied ? "Copied ✓" : "Copy"}</button>
+                    </div>
+                  )}
+                  {refErr && <div className="field-error">{refErr}</div>}
+                </>
+              )}
               <div style={{ marginTop: 16 }}><button className="mini-btn danger" onClick={onLogout}>Log out</button></div>
             </>
           )}

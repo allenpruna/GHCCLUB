@@ -11,6 +11,7 @@ export default function AuthModal({ onAuth }: { onAuth: (u: any) => void }) {
   const [passErr, setPassErr] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [referral] = useState(() => new URLSearchParams(window.location.search).get("ref") ?? "");
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const passcode = pass.join("");
 
@@ -46,8 +47,11 @@ export default function AuthModal({ onAuth }: { onAuth: (u: any) => void }) {
         if (!userValid) throw new Error("Username must be 3–10 letters/numbers");
         if (!pwOk) throw new Error("Password needs 8+ characters, a letter and a number");
         if (password !== confirm) throw new Error("Passwords do not match");
-        if (passcode.length !== 7) { setPassErr(true); throw new Error("Enter the full 7-character club passcode"); }
-        const r = await api.register({ username, password, confirm, passcode });
+        if (!referral && passcode.length !== 7) { setPassErr(true); throw new Error("Enter the full 7-character club passcode"); }
+        const r = referral
+          ? await api.register({ username, password, confirm, referral })
+          : await api.register({ username, password, confirm, passcode });
+        if (referral) window.history.replaceState(null, "", window.location.pathname);
         onAuth(r.user);
       } else {
         const r = await api.login({ username, password });
@@ -110,6 +114,13 @@ export default function AuthModal({ onAuth }: { onAuth: (u: any) => void }) {
                 {confirm && confirm !== password ? <div className="field-error">Passwords do not match</div>
                   : confirm && password && <div className="field-ok">Passwords match ✓</div>}
               </div>
+              {referral ? (
+                <div className="field">
+                  <div style={{ fontSize: 14, color: "var(--accent)", border: "1px solid var(--border)", borderRadius: 10, padding: "10px 12px", textAlign: "center" }}>
+                    ✓ You were invited — no club passcode needed. Just pick a username and password.
+                  </div>
+                </div>
+              ) : (
               <div className="field">
                 <label>Club passcode</label>
                 <div className="passcode-row" role="group" aria-label="Club passcode, 7 characters">
@@ -123,6 +134,7 @@ export default function AuthModal({ onAuth }: { onAuth: (u: any) => void }) {
                 {passErr && <div className="field-error" style={{ textAlign: "center" }}>Incorrect passcode. Check with a club member.</div>}
                 <div style={{ fontSize: 12.5, color: "var(--muted)", textAlign: "center", marginTop: 6 }}>7 characters — find it from someone already inside.</div>
               </div>
+              )}
             </>
           )}
 
