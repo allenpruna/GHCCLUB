@@ -59,6 +59,13 @@ button{cursor:pointer}
 .icon-btn.on-warn{background:#3a2f18;color:var(--warn);border-color:#5a4a22}
 .icon-btn.off{opacity:.55}
 
+.voice-btn{background:#173e2e;border:1px solid #26503f;border-radius:8px;width:34px;height:34px;display:grid;place-items:center;font-size:16px;color:var(--accent);transition:all .15s}
+.voice-btn:hover{border-color:#3aa85a}
+.voice-btn.muted{background:#3a1f24;color:var(--danger);border-color:#5b2b33}
+.voice-btn.deafened{background:#3a1f24;color:var(--danger);border-color:#5b2b33}
+.voice-btn.leave{background:transparent;color:var(--danger);border:2px solid var(--danger)}
+.voice-btn.leave:hover{background:rgba(255,107,107,.15)}
+
 .profile-bar{display:flex;align-items:center;gap:10px;padding:11px 12px;border-top:1px solid var(--border);background:#141920;cursor:pointer;width:100%;text-align:left;border-left:0;border-right:0;border-bottom:0}
 .profile-bar:hover{background:#192029}
 .avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff;flex:none;position:relative;overflow:visible}

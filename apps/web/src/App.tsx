@@ -445,9 +445,9 @@ export default function App() {
               ))}
             </div>
             <div style={{ display: "flex", gap: 12, justifyContent: "center", width: "100%" }}>
-              <button className={`icon-btn${muted ? " on-danger" : ""}`} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} style={{ flex: 1, maxWidth: 100 }}>{muted ? "🔇" : "🎤"}</button>
-              <button className={`icon-btn${deafened ? " on-warn" : ""}`} onClick={toggleDeafen} aria-label={deafened ? "Undeafen" : "Deafen"} style={{ flex: 1, maxWidth: 100 }}>{deafened ? "🔈" : "🔊"}</button>
-              <button className="icon-btn on-danger" onClick={leaveVoice} aria-label="Leave call" style={{ flex: 1, maxWidth: 100 }}>✕</button>
+              <button className={`voice-btn${muted ? " muted" : ""}`} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} style={{ flex: 1, maxWidth: 100 }}>{muted ? "🔇" : "🎤"}</button>
+              <button className={`voice-btn${deafened ? " deafened" : ""}`} onClick={toggleDeafen} aria-label={deafened ? "Undeafen" : "Deafen"} style={{ flex: 1, maxWidth: 100 }}>{deafened ? "🔇" : "🔊"}</button>
+              <button className="voice-btn leave" onClick={leaveVoice} aria-label="Leave call" style={{ flex: 1, maxWidth: 100 }}>📞</button>
             </div>
           </div>
         )}
