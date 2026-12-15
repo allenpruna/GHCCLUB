@@ -1,0 +1,21 @@
+/* Christmas decorations (remove this file + its import in main.tsx to disable) */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 28px;
+  background: repeating-linear-gradient(90deg, #e11d48 0 14px, #16a34a 14px 28px, #facc15 28px 42px, #3b82f6 42px 56px);
+  opacity: .85;
+  z-index: 9999;
+  pointer-events: none;
+}
+body::after {
+  content: "✨ 🎄 ✨ 🎅 ✨ 🎁 ✨";
+  position: fixed;
+  top: 4px; left: 50%;
+  transform: translateX(-50%);
+  font-size: 14px;
+  z-index: 10000;
+  pointer-events: none;
+  opacity: .9;
+}
