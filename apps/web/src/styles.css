@@ -22,6 +22,7 @@ button{cursor:pointer}
 .brand{padding:14px 16px 10px;border-bottom:1px solid var(--border)}
 .brand h1{margin:0;font-size:20.5px;letter-spacing:.14em}
 .brand .glitch-logo{margin:0;font-size:22px;letter-spacing:.14em;line-height:1.3;min-height:1.3em;white-space:nowrap}
+.logo-short{display:none}
 .col-left>.brand{min-height:72px}
 .col-left>.brand .glitch-logo{font-size:18px;letter-spacing:.08em}
 .brand .glitch-logo .accent{color:var(--accent)}
@@ -353,7 +354,7 @@ button{cursor:pointer}
 .channel-card.locked .card-cta{color:var(--warn);font-weight:600}
 .home-foot{color:var(--muted);font-size:14px;text-align:center;margin-top:24px}
 @media (max-width:900px){.home-main{grid-template-columns:1fr}.home-placeholder{min-height:220px}}
-@media (max-width:640px){.home-scroll{padding:20px 16px 34px}.home-hero h2{font-size:24px}.channel-card{flex-wrap:wrap;gap:10px}.card-main{flex:1 1 100%;padding-left:26px}.card-name{font-size:19px}.card-top{flex-wrap:wrap}.card-desc{overflow-wrap:break-word}.card-side{flex:1 1 100%;flex-direction:row;align-items:center;justify-content:space-between;text-align:left}.home-top{flex-wrap:wrap;padding:10px 12px;gap:8px}.home-top .brand{min-width:0}.home-top .brand .glitch-logo{font-size:16px}.home-top .brand p{font-size:10.5px;margin-top:1px}.profile-chip{margin-left:auto;padding:4px 10px 4px 4px;min-width:0}.profile-chip .avatar{width:26px!important;height:26px!important}.profile-chip>span:last-child>span{display:block;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.home-top .bell-btn{margin-left:auto}.conn-pill{white-space:nowrap}.overlay{padding:12px}.modal,.modal.wide{width:calc(100vw - 24px)}.modal-body{padding:14px 14px 18px}.setting-row .smeta{min-width:0;overflow-wrap:break-word}.setting-row:has(.device-select){flex-wrap:wrap}.setting-row:has(.device-select) .device-select{flex:1 1 100%;max-width:none}}
+@media (max-width:640px){.home-scroll{padding:20px 16px 34px}.home-hero h2{font-size:24px}.channel-card{flex-wrap:wrap;gap:10px}.card-main{flex:1 1 100%;padding-left:26px}.card-name{font-size:19px}.card-top{flex-wrap:wrap}.card-desc{overflow-wrap:break-word}.card-side{flex:1 1 100%;flex-direction:row;align-items:center;justify-content:space-between;text-align:left}.home-top{flex-wrap:wrap;padding:10px 12px;gap:8px}.home-top .brand{min-width:0}.home-top .brand .glitch-logo{font-size:20px}.home-top .brand p{display:none}.logo-full{display:none}.logo-short{display:block}.profile-chip{margin-left:auto;padding:4px 10px 4px 4px;min-width:0}.profile-chip .avatar{width:26px!important;height:26px!important}.profile-chip>span:last-child>span{display:block;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.conn-pill{white-space:nowrap}.overlay{padding:12px}.modal,.modal.wide{width:calc(100vw - 24px)}.modal-body{padding:14px 14px 18px}.setting-row .smeta{min-width:0;overflow-wrap:break-word}.setting-row:has(.device-select){flex-wrap:wrap}.setting-row:has(.device-select) .device-select{flex:1 1 100%;max-width:none}}
 
 /* ---------- responsive ---------- */
 @media (max-width:1100px){:root{--right-w:300px}}
