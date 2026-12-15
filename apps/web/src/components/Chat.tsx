@@ -343,29 +343,8 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
               ))}
             </div>
           )}
-          <textarea ref={taRef} rows={1} value={draft} placeholder={`Message ${channel.display_name}…  (paste an image with Ctrl+V)`}
-            aria-label={`Message ${channel.display_name}`}
-            onChange={(e) => { setDraft(e.target.value); const t = e.target; t.style.height = "auto"; t.style.height = Math.min(130, t.scrollHeight) + "px"; syncMention(t); syncDuel(t); }}
-            onClick={(e) => { syncMention(e.currentTarget); syncDuel(e.currentTarget); }}
-            onKeyUp={(e) => { if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)) { syncMention(e.currentTarget); syncDuel(e.currentTarget); } }}
-            onPaste={(e) => { const imgs = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/")); if (imgs.length) { e.preventDefault(); addFiles(imgs); } }}
-            onKeyDown={(e) => {
-              if (mention && mentionOptions.length) {
-                if (e.key === "ArrowDown") { e.preventDefault(); setMentionIdx((i) => (i + 1) % mentionOptions.length); return; }
-                if (e.key === "ArrowUp") { e.preventDefault(); setMentionIdx((i) => (i - 1 + mentionOptions.length) % mentionOptions.length); return; }
-                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); selectMention(mentionOptions[mentionIdx].username); return; }
-                if (e.key === "Escape") { setMention(null); return; }
-              }
-              if (duel && duelOptions.length) {
-                if (e.key === "ArrowDown") { e.preventDefault(); setDuelIdx((i) => (i + 1) % duelOptions.length); return; }
-                if (e.key === "ArrowUp") { e.preventDefault(); setDuelIdx((i) => (i - 1 + duelOptions.length) % duelOptions.length); return; }
-                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); selectDuel(duelOptions[duelIdx]); return; }
-                if (e.key === "Escape") { setDuel(null); return; }
-              }
-              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); }
-            }} />
-          <div className="composer-row">
-            <div className="attach-dropdown" style={{ position: "relative" }}>
+          <div className="composer-row" style={{ alignItems: "flex-end", gap: 8 }}>
+            <div className="attach-dropdown" style={{ position: "relative", flexShrink: 0 }}>
               <button className="icon-btn" aria-label="Attach" onClick={() => setAttachOpen(!attachOpen)}>＋</button>
               {attachOpen && (
                 <div style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: "6px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: "10px", boxShadow: "0 8px 24px rgba(0,0,0,.4)", padding: "6px", display: "flex", flexDirection: "column", gap: "4px", zIndex: 20, minWidth: "160px" }}>
@@ -381,7 +360,29 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
                 </div>
               )}
             </div>
-            <span className="composer-hint desktop-only">Enter to send · Shift+Enter new line · drag & drop files</span>
+            <textarea ref={taRef} rows={1} value={draft} placeholder={`Message ${channel.display_name}…  (paste an image with Ctrl+V)`}
+              aria-label={`Message ${channel.display_name}`}
+              onChange={(e) => { setDraft(e.target.value); const t = e.target; t.style.height = "auto"; t.style.height = Math.min(130, t.scrollHeight) + "px"; syncMention(t); syncDuel(t); }}
+              onClick={(e) => { syncMention(e.currentTarget); syncDuel(e.currentTarget); }}
+              onKeyUp={(e) => { if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)) { syncMention(e.currentTarget); syncDuel(e.currentTarget); } }}
+              onPaste={(e) => { const imgs = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/")); if (imgs.length) { e.preventDefault(); addFiles(imgs); } }}
+              onKeyDown={(e) => {
+                if (mention && mentionOptions.length) {
+                  if (e.key === "ArrowDown") { e.preventDefault(); setMentionIdx((i) => (i + 1) % mentionOptions.length); return; }
+                  if (e.key === "ArrowUp") { e.preventDefault(); setMentionIdx((i) => (i - 1 + mentionOptions.length) % mentionOptions.length); return; }
+                  if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); selectMention(mentionOptions[mentionIdx].username); return; }
+                  if (e.key === "Escape") { setMention(null); return; }
+                }
+                if (duel && duelOptions.length) {
+                  if (e.key === "ArrowDown") { e.preventDefault(); setDuelIdx((i) => (i + 1) % duelOptions.length); return; }
+                  if (e.key === "ArrowUp") { e.preventDefault(); setDuelIdx((i) => (i - 1 + duelOptions.length) % duelOptions.length); return; }
+                  if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); selectDuel(duelOptions[duelIdx]); return; }
+                  if (e.key === "Escape") { setDuel(null); return; }
+                }
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); }
+              }}
+              style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, resize: "none", outline: "none", fontSize: 16, lineHeight: 1.4, maxHeight: 130, padding: "4px 6px" }} />
+            <span className="composer-hint desktop-only" style={{ flexShrink: 0, whiteSpace: "nowrap" }}>Enter to send · Shift+Enter new line · drag & drop files</span>
             <button className="icon-btn send-btn" disabled={!draft.trim() && !staged.length} onClick={() => void handleSend()} aria-label="Send">➤</button>
           </div>
         </div>
