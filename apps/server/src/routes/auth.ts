@@ -129,6 +129,21 @@ export async function authRoutes(app: FastifyInstance) {
     const channels = await getChannelsForUser(u.id);
     const currentClass = [...channels].reverse().find((c: any) => c.unlocked)?.display_name ?? "Class D";
     return { user: publicUser(usr), currentClass, stats: { messages: Number(stats.messages), voiceMinutes: Math.round(Number(stats.voice_seconds) / 60), expEvents: Number(stats.exp_events) } };
+  app.get("/api/admin/users", { preHandler: requireAuth }, async (req, reply) => {
+    const u = currentUser(req);
+    if (u.role !== "creator") return reply.code(403).send({ error: "Forbidden" });
+    const { rows } = await q(`SELECT id,username,role,exp,level,joined_at FROM users ORDER BY joined_at ASC`);
+    return { users: rows };
+  });
+  app.put("/api/admin/users/:id/role", { preHandler: requireAuth }, async (req, reply) => {
+    const u = currentUser(req);
+    if (u.role !== "creator") return reply.code(403).send({ error: "Forbidden" });
+    const id = (req.params as any).id;
+    const body = z.object({ role: z.enum(["member","moderator","admin","hunter"]) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: "Invalid role" });
+    await q(`UPDATE users SET role=$2, updated_at=now() WHERE id=$1`, [id, body.data.role]);
+    return { ok: true };
+  });
   });
 }
 

@@ -3,14 +3,14 @@ import { api, type Settings } from "../lib/api";
 import Avatar from "./Avatar";
 import { listAudioDevices } from "../lib/voice";
 
-interface Props { me: any; settings: Settings; onSave: (s: Settings) => void; onClose: () => void; onLogout: () => void; voiceLevel?: number; initialTab?: "audio" | "appearance" | "notifications" | "account" | "profile"; onAvatarChange?: (url: string | null) => void }
+interface Props { me: any; settings: Settings; onSave: (s: Settings) => void; onClose: () => void; onLogout: () => void; voiceLevel?: number; initialTab?: "audio" | "appearance" | "notifications" | "account" | "profile" | "permissions"; onAvatarChange?: (url: string | null) => void }
 
 function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
   return <button type="button" className={`toggle${on ? " on" : ""}`} onClick={onClick} aria-label={label} aria-pressed={on} />;
 }
 
 export default function SettingsModal({ me, settings, onSave, onClose, onLogout, initialTab, onAvatarChange }: Props) {
-  const [tab, setTab] = useState<"audio" | "appearance" | "notifications" | "account" | "profile">(initialTab ?? "audio");
+  const [tab, setTab] = useState<"audio" | "appearance" | "notifications" | "account" | "profile" | "permissions">(initialTab ?? "audio");
   const [s, setS] = useState<Settings>(settings);
   const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
@@ -19,6 +19,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   const [testing, setTesting] = useState(false);
   const [outputTesting, setOutputTesting] = useState(false);
   const [profile, setProfile] = useState<any>(null);
+  const [adminUsers, setAdminUsers] = useState<any[]>([]);
   const [avatarOverride, setAvatarOverride] = useState<string | null | undefined>(undefined);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarErr, setAvatarErr] = useState("");
@@ -54,6 +55,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   useEffect(() => {
     listAudioDevices().then((d) => { setInputs(d.inputs); setOutputs(d.outputs); setCanOutput(d.canSelectOutput); }).catch(() => {});
     api.profile().then(setProfile).catch(() => {});
+    if (me?.role === "creator") api.adminUsers().then((r:any)=>setAdminUsers(r.users||[])).catch(()=>{});
     navigator.mediaDevices?.addEventListener?.("devicechange", () => listAudioDevices().then((d) => { setInputs(d.inputs); setOutputs(d.outputs); }).catch(() => {}));
     return () => { stopTest(); stopOutputTest(); };
   }, []); // eslint-disable-line
@@ -121,6 +123,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
           {(["audio", "appearance", "notifications", "account", "profile"] as const).map((t) => (
             <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>
           ))}
+          {me?.role === "creator" && <button className={tab === "permissions" ? "active" : ""} onClick={() => setTab("permissions")}>Permissions</button>}
         </div>
         <div className="modal-body">
           {tab === "audio" && (

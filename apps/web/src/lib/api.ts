@@ -51,6 +51,8 @@ export const api = {
     const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error ?? "Upload failed"); return d as { avatarUrl: string };
   },
   deleteAvatar: () => req("/api/me/avatar", { method: "DELETE" }),
+  adminUsers: () => req<{ users: any[] }>("/api/admin/users"),
+  setRole: (id: string, role: string) => req("/api/admin/users/"+id+"/role", { method: "PUT", body: JSON.stringify({ role }) }),
   music: (id: string) => req<MusicState>(`/api/channels/${id}/music`),
   musicSearch: (id: string, q: string) => req<{ results: any[] }>(`/api/channels/${id}/music/search?q=${encodeURIComponent(q)}`),
   queueTrack: (id: string, b: any) => req(`/api/channels/${id}/music`, { method: "POST", body: JSON.stringify(b) }),
