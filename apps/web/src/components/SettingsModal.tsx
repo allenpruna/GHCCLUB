@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Settings } from "../lib/api";
 import Avatar from "./Avatar";
-import { listAudioDevices } from "../lib/voice";
+import { listAudioDevices, MIC_PROCESSING } from "../lib/voice";
 
 interface Props { me: any; settings: Settings; onSave: (s: Settings) => void; onClose: () => void; onLogout: () => void; voiceLevel?: number; initialTab?: "audio" | "appearance" | "notifications" | "account" | "profile" | "permissions"; onAvatarChange?: (url: string | null) => void }
 
@@ -71,9 +71,9 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
     try {
       let stream: MediaStream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: s.micDeviceId ? { deviceId: { exact: s.micDeviceId } } : true });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: s.micDeviceId ? { deviceId: { exact: s.micDeviceId }, ...MIC_PROCESSING } : { ...MIC_PROCESSING } });
       } catch (e: any) {
-        if (s.micDeviceId && (e?.name === "OverconstrainedError" || e?.name === "NotFoundError")) stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (s.micDeviceId && (e?.name === "OverconstrainedError" || e?.name === "NotFoundError")) stream = await navigator.mediaDevices.getUserMedia({ audio: { ...MIC_PROCESSING } });
         else throw e;
       }
       streamRef.current = stream; setTesting(true);

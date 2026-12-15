@@ -8,7 +8,7 @@ type Send = (msg: any) => void;
 
 interface Peer { pc: RTCPeerConnection; audio: HTMLAudioElement; userId: string; statsTimer?: number }
 
-const MIC_PROCESSING = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+export const MIC_PROCESSING = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
 export class VoiceManager {
   localStream: MediaStream | null = null;
