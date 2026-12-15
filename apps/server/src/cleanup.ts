@@ -29,7 +29,16 @@ async function main() {
   console.log(`Target: ${targetLabel()}`);
   console.log(apply ? "Mode: APPLY (deletes will run)" : "Mode: dry-run (no deletes; pass --apply to execute)");
 
-  const client = await pool.connect();
+  let client;
+  try {
+    client = await pool.connect();
+  } catch (e: any) {
+    console.error(`Could not connect to ${targetLabel()}: ${e?.code ?? e?.message ?? e}`);
+    console.error("Check that DATABASE_URL in .env points at a reachable Postgres (use the EXTERNAL connection string for hosted DBs).");
+    process.exitCode = 1;
+    await pool.end().catch(() => {});
+    return;
+  }
   try {
     await client.query("BEGIN");
 
