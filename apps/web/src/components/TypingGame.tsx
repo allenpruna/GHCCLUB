@@ -104,14 +104,14 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
                 <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
                   placeholder="type the word" style={{ width: "100%", padding: 10, fontSize: 16, borderRadius: 8, color: "#fff", background: "#1a120b" }} disabled={!running} />
               </form>
+            </>
+          )}
           {mode === "result" && (
             <>
               <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>FINISHED!</div>
               <div style={{ fontSize: 16, marginBottom: 4 }}>Score: {score}</div>
               <div style={{ fontSize: 16, marginBottom: 12 }}>EXP Gained: +{expFor(difficulty, score)}</div>
               <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button>
-            </>
-          )}
             </>
           )}
         </div>
