@@ -148,7 +148,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
           <aside className="home-side" aria-label="Typing duel">
             <div className="home-placeholder">
               <div className="home-ph-icon" aria-hidden>⌨️</div>
-              <h3>Typing Duel</h3>
+              <h3>Wordsmith</h3>
               <p>Challenge others in a fast typing race.</p>
               <button className="mini-btn" onClick={() => setShowGame(true)}>Play</button>
             </div>
