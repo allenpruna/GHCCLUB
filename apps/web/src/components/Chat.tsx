@@ -109,6 +109,8 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
   })() : [];
   function syncMention(ta: HTMLTextAreaElement) {
     const pos = ta.selectionStart ?? ta.value.length;
+    // The #duel prompt owns @-handling while in use — suppress the mention popup.
+    if (/^\s*#duel\b/.test(ta.value.slice(0, pos))) { setMention(null); return; }
     const m = ta.value.slice(0, pos).match(/(^|\s)@([A-Za-z0-9]*)$/);
     if (m) { setMention({ start: pos - m[2].length - 1, query: m[2] }); setMentionIdx(0); }
     else setMention(null);
@@ -129,18 +131,19 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
     const pos = ta.selectionStart ?? ta.value.length;
     const val = ta.value.slice(0, pos);
     // Check most specific first: difficulty > wager > user
-    // Stage 3: #duel @username 10exp eas
-    const match3 = val.match(/^#duel\s+@[A-Za-z0-9]{3,10}\s+\d+exp\s+([a-z]*)$/i);
+    // Stage 3: #duel @username 10exp eas (the "exp" suffix is optional)
+    const match3 = val.match(/^#duel\s+@[A-Za-z0-9]{3,10}\s+\d+(?:exp)?\s+([a-z]*)$/i);
     if (match3) {
       setDuel({ start: pos - match3[1].length, query: match3[1], stage: "difficulty" });
       setDuelIdx(0);
       return;
     }
-    // Stage 2: #duel @username 10 or #duel @username 10exp
-    const match2 = val.match(/^#duel\s+@[A-Za-z0-9]{3,10}\s+(\d+exp?)?$/i);
+    // Stage 2: #duel @username [10|10exp] — token may carry a trailing space,
+    // so capture it (with the space) to compute the replacement start correctly.
+    const match2 = val.match(/^#duel\s+@[A-Za-z0-9]{3,10}\s+(\S*\s*)?$/i);
     if (match2) {
-      const query = match2[1] ?? "";
-      setDuel({ start: pos - query.length, query, stage: "wager" });
+      const token = match2[1] ?? "";
+      setDuel({ start: pos - token.length, query: token.trim(), stage: "wager" });
       setDuelIdx(0);
       return;
     }
@@ -251,6 +254,12 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
     setUploadPct(files.length ? 0 : null);
     try {
       const r = await api.sendMessage(channel.id, content, clientMsgId, files, setUploadPct);
+      // A #duel command is consumed server-side and returns no message:
+      // drop the optimistic bubble instead of replacing it with undefined.
+      if ((r as any)?.command || !r?.message) {
+        setMessages((p) => p.filter((m) => m.clientMsgId !== clientMsgId && m.id !== `local-${clientMsgId}`));
+        return r;
+      }
       setMessages((p) => p.map((m) => (m.clientMsgId === clientMsgId ? { ...r.message } : m.id === `local-${clientMsgId}` ? r.message : m)));
       // Dedup: server WS echo may already have inserted it.
       setMessages((p) => { const seen = new Set<string>(); return p.filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true))); });

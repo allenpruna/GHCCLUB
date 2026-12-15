@@ -32,7 +32,7 @@ export const api = {
   channels: () => req<{ channels: Channel[]; exp: number }>("/api/channels"),
   messages: (id: string, before?: string | null) =>
     req<{ messages: Message[]; hasMore: boolean; nextCursor: string | null }>(`/api/channels/${id}/messages?limit=20${before ? `&before=${encodeURIComponent(before)}` : ""}`),
-  sendMessage: async (id: string, content: string, clientMsgId: string, files: File[], onProgress?: (p: number) => void): Promise<{ message: Message; exp?: any }> => {
+  sendMessage: async (id: string, content: string, clientMsgId: string, files: File[], onProgress?: (p: number) => void): Promise<{ message: Message; exp?: any; command?: boolean; duel?: { id: string; wager: number; difficulty: string; opponent: string; expiresAt: number } }> => {
     if (!files.length) return req(`/api/channels/${id}/messages`, { method: "POST", body: JSON.stringify({ content, clientMsgId }) });
     return new Promise((resolve, reject) => {
       const fd = new FormData(); fd.append("content", content); fd.append("clientMsgId", clientMsgId);

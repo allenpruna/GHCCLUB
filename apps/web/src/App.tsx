@@ -224,7 +224,8 @@ export default function App() {
             setDuelInvite((p) => (p?.duelId === msg.duelId ? null : p));
           // If Wordsmith isn't open, surface the outcome as a toast instead.
           if (!showGameRef.current) {
-            if (msg.type === "duel_declined") pushToast(`${msg.byUsername} declined your duel invite`, "notification");
+            if (msg.type === "duel_invited") pushToast(`⚔️ Duel invite sent to ${msg.toUsername} (${msg.wager} EXP, ${msg.difficulty})`, "notification");
+            else if (msg.type === "duel_declined") pushToast(`${msg.byUsername} declined your duel invite`, "notification");
             else if (msg.type === "duel_expired") pushToast("Your duel invite expired — no EXP wagered", "notification");
             else if (msg.type === "duel_cancelled") pushToast(`${msg.byUsername} cancelled the duel invite`, "notification");
             else if (msg.type === "duel_finish") pushToast(msg.winnerUserId === meRef.current?.id ? `🏆 You won the duel (+${msg.wager} EXP)` : `${msg.winnerUsername} won the duel (-${msg.wager} EXP)`, "notification");

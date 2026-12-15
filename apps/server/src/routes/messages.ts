@@ -96,7 +96,7 @@ export async function messageRoutes(app: FastifyInstance) {
     content = content.slice(0, 4000);
 
     // Parse #duel @username <wager>exp <difficulty> command
-    const duelMatch = content.trim().match(/^#duel\s+@([A-Za-z0-9]{3,10})\s+(\d+)exp\s+(easy|hard|calamity)$/i);
+    const duelMatch = content.trim().match(/^#duel\s+@([A-Za-z0-9]{3,10})\s+(\d+)(?:exp)?\s+(easy|hard|calamity)$/i);
     if (duelMatch) {
       const [, targetUsername, wagerStr, difficulty] = duelMatch;
       const wager = parseInt(wagerStr, 10);
