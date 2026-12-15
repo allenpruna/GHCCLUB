@@ -308,7 +308,7 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
     <div className="overlay" onClick={handleClose} style={{ zIndex: 70 }}>
       <style>{`.wordsmith-btn{background:linear-gradient(180deg,#6b4a2f,#3e2a1a);border:1px solid #8b6f47;color:#fff;padding:12px;font-size:16px;border-radius:8px;cursor:pointer;transition:transform .1s,filter .15s}.wordsmith-btn:hover{filter:brightness(1.2);transform:translateY(-1px)}.wordsmith-btn:active{transform:translateY(1px)}.wordsmith-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}`}</style>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420, background: "#2b1f14", border: "2px solid #8b6f47", color: "#fff", fontFamily: "Georgia, serif" }}>
-        <div className="modal-head" style={{ justifyContent: "space-between" }}><h3 style={{ flex: 1, margin: 0 }}>⚔️ Wordsmith ⚔️</h3><button className="mini-btn" onClick={handleClose} style={{ marginLeft: "auto" }}>✕</button></div>
+        <div className="modal-head" style={{ justifyContent: "center", position: "relative" }}><h3 style={{ margin: 0, textAlign: "center" }}>⚔️ Wordsmith ⚔️</h3><button className="mini-btn" onClick={onClose} style={{ position: "absolute", right: 8, top: 8 }}>✕</button></div>
         <div className="modal-body" style={{ textAlign: "center" }}>
           {notice && <p role="status" style={{ color: "#fbbf24", fontSize: 14, margin: "0 0 12px" }}>{notice}</p>}
 
