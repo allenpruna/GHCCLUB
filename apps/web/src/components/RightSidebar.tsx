@@ -308,8 +308,8 @@ export default function RightSidebar(p: Props) {
 
         <section className="right-half voice-room" role="button" tabIndex={0}
           aria-label={p.inVoice ? "Leave voice chat" : "Join voice chat"}
-          onClick={p.inVoice ? undefined : p.onToggleVoice}
-          onKeyDown={(e) => { if (e.key === "Enter" && !p.inVoice) p.onToggleVoice(); }}>
+          onClick={p.onToggleVoice}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); p.onToggleVoice(); } }}>
           <div className="section-label">Voice — {p.voicePeers.length} connected · {p.inVoice ? "click to leave" : "click to join"}</div>
           <div className="half-scroll">
             {p.voicePeers.length === 0 && (
