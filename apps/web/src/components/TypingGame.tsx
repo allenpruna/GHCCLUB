@@ -112,7 +112,6 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
               </div>
             </>
           )}
-            <>
               <p style={{ color: "#d4b896", marginBottom: 12, fontSize: 18, fontWeight: 700 }}>CHOOSE OPPONENT</p>
               <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 220, overflow: "auto" }}>
                 {users.filter((u) => !u.isMe).map((u) => (
