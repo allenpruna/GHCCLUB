@@ -14,14 +14,14 @@ interface Props {
   onFocusHandled?: () => void;
 }
 
-const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetry, onImageLoad, flash }: {
-  m: Message; me: any; grouped?: boolean; onLightbox: (src: string, name: string) => void; onRetry: (m: Message) => void; onImageLoad?: () => void; flash?: boolean;
+const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLightbox, onRetry, onImageLoad, flash }: {
+  m: Message; me: any; grouped?: boolean; continues?: boolean; onLightbox: (src: string, name: string) => void; onRetry: (m: Message) => void; onImageLoad?: () => void; flash?: boolean;
 }) {
   const mine = m.userId === me.id;
   const contentParts = m.content ? m.content.split(/(@[A-Za-z0-9]{3,10})/g) : [];
   return (
     <div id={`msg-${m.id}`} className={`bubble-row${mine ? " mine" : " theirs"}${grouped ? " grouped" : ""}${flash ? " flash" : ""}${m.pending ? " pending-msg" : ""}${m.failed ? " failed-msg" : ""}`}>
-      {grouped ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={!mine} />}
+      {continues ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={!mine} />}
       <div className="bubble-col">
         {!grouped && (
           <div className="msg-head">
@@ -203,7 +203,10 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
           const prev = messages[i - 1];
           const grouped = !!prev && prev.userId === m.userId && !m.pending && !prev.pending && !m.failed && !prev.failed
             && Math.abs(+new Date(m.createdAt) - +new Date(prev.createdAt)) < 120_000;
-          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} flash={m.id === flashId} />;
+          const next = messages[i + 1];
+          const continues = !!next && next.userId === m.userId && !m.pending && !next.pending && !m.failed && !next.failed
+            && Math.abs(+new Date(next.createdAt) - +new Date(m.createdAt)) < 120_000;
+          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} continues={continues} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} flash={m.id === flashId} />;
         })}
       </div>
       {unread > 0 && <button className="new-pill" onClick={() => { scrollBottom(); setUnread(0); }}>{unread} new message{unread > 1 ? "s" : ""} ↓</button>}
