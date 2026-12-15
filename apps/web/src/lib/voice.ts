@@ -8,7 +8,7 @@ type Send = (msg: any) => void;
 
 interface Peer { pc: RTCPeerConnection; audio: HTMLAudioElement; userId: string }
 
-const MIC_PROCESSING = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
+const MIC_PROCESSING = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
 export class VoiceManager {
   localStream: MediaStream | null = null;
@@ -37,6 +37,7 @@ export class VoiceManager {
           this.localStream = await navigator.mediaDevices.getUserMedia({ audio: base, video: false });
         } else throw e;
       }
+      this.localStream.getAudioTracks().forEach((t) => { t.contentHint = "speech"; });
     }
     this.send({ type: "voice_join", channelId });
     return this.localStream;
@@ -67,6 +68,7 @@ export class VoiceManager {
       else throw e;
     }
     const track = ns.getAudioTracks()[0];
+    if (track) track.contentHint = "speech";
     const sender = [...this.peers.values()].flatMap((p) => p.pc.getSenders().filter((s) => s.track?.kind === "audio"));
     for (const s of sender) await s.replaceTrack(track);
     this.localStream.getTracks().forEach((t) => t.stop());
