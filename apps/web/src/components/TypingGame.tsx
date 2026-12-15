@@ -10,6 +10,7 @@ function timeFor(d: string) { return d === "easy" ? 10 : d === "hard" ? 20 : 30;
 function expFor(d: string, score: number) { return d === "easy" ? score * 2 : d === "hard" ? score * 5 : score * 10; }
 
 export default function TypingGame({ onClose }: { onClose: () => void }) {
+  const [mode, setMode] = useState<"menu" | "solo" | "duel" | "difficulty" | "result">("menu");
   const [users, setUsers] = useState<any[]>([]);
   const [difficulty, setDifficulty] = useState("");
   const [word, setWord] = useState("");
@@ -18,7 +19,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   const [time, setTime] = useState(0);
   const [running, setRunning] = useState(false);
   const [feedback, setFeedback] = useState<"ok" | "bad" | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const awardedRef = useRef(false);
   useEffect(() => {
     if (mode === "duel") {
       api.users().then((r: any) => setUsers(r.users || [])).catch(() => {});
