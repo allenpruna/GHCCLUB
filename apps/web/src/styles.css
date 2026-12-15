@@ -133,8 +133,10 @@ button{cursor:pointer}
 .staged-chip button{background:transparent;border:0;color:var(--muted)}
   .composer-row{display:flex;align-items:center;gap:8px}
   .composer-hint{font-size:12px;color:var(--muted);flex:1;padding-left:6px}
-  .send-btn{background:var(--accent);color:#06281b;border:0;border-radius:8px;width:34px;height:34px;display:grid;place-items:center;font-size:16px;padding:0}
+  .send-btn{background:var(--accent);color:#06281b;border:0;border-radius:8px;padding:8px 16px;font-weight:700}
   .send-btn:disabled{opacity:.4;cursor:not-allowed}
+  .send-btn-icon{background:var(--accent);color:#06281b;border:0;border-radius:8px;width:34px;height:34px;display:grid;place-items:center;font-size:16px;padding:0}
+  .send-btn-icon:disabled{opacity:.4;cursor:not-allowed}
   .attach-dropdown{position:relative}
   .upload-progress{height:4px;background:#232a35;border-radius:99px;margin:0 6px 6px;overflow:hidden}
 .upload-progress>i{display:block;height:100%;background:var(--accent2)}
