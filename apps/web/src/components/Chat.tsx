@@ -291,7 +291,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
     <div className={`composer${dragging ? " dragging" : ""}`} style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, padding: 0, position: "relative" }}
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
       onDrop={(e) => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }}>
-      <div className="chat-header">
+      <div className="chat-header desktop-only">
         <div>
           <h2># {channel.display_name}</h2>
           <div className="desc">{channel.description}</div>
