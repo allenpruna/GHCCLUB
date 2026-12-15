@@ -47,7 +47,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
           aria-label={`Notifications${notifUnread ? `, ${notifUnread} unread` : ""}`} title="Notifications">
           🔔{notifUnread > 0 && <span className="bell-badge">{notifUnread > 99 ? "99+" : notifUnread}</span>}
         </button>
-        <button className="icon-btn" onClick={onSettings} aria-label="Settings" title="Settings">⚙</button>
+        <button className="icon-btn settings-btn" onClick={onSettings} aria-label="Settings" title="Settings">⚙</button>
         <button className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out">⏻</button>
         {showNotifs && (
           <>
@@ -95,14 +95,15 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
                 aria-label={locked ? `${c.display_name}, locked, needs ${c.required_exp} EXP` : `Enter ${c.display_name}`}>
                 <span className="card-watermark" aria-hidden>{letter}</span>
                 <span className="card-main">
-                  <span className="card-top">
+                    <span className="card-top">
                     <span className="card-name">{c.display_name}</span>
-                    {locked ? <span className="lock-badge big">🔒 {c.required_exp.toLocaleString()} EXP</span> : <span className="open-badge">● OPEN</span>}
+                    {locked && <span className="lock-badge big">🔒 {c.required_exp.toLocaleString()} EXP</span>}
                   </span>
                   <span className="card-desc">{c.description}</span>
                   {locked && <span className="expbar"><i style={{ width: `${Math.min(100, Math.round((me.exp / Math.max(1, c.required_exp)) * 100))}%` }} /></span>}
                 </span>
                 <span className="card-side">
+                  {!locked && <span className="open-badge">● OPEN</span>}
                   <span className="card-people">
                     <AvatarStack users={inside} />
                     <span className="card-count">{inside.length} inside</span>
