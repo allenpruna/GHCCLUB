@@ -131,16 +131,20 @@ button{cursor:pointer}
 .new-pill{position:absolute;left:50%;transform:translateX(-50%);bottom:96px;background:var(--accent);color:#06281b;font-weight:700;font-size:14px;border:0;border-radius:99px;padding:6px 14px;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:5}
 .typing{font-size:13px;color:var(--muted);padding:0 20px 4px;min-height:16px}
 
-.composer{padding:8px 16px 14px}
-.composer-box{position:relative;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:8px}
-.composer-box:focus-within{border-color:#39465a}
-  .composer textarea{width:100%;background:transparent;border:0;resize:none;outline:none;font-size:16px;line-height:1.4;max-height:130px;padding:4px 6px}
-  .composer textarea::-webkit-scrollbar{display:none}
-  .composer textarea{scrollbar-width:none;-ms-overflow-style:none}
+  .composer{padding:8px 16px 14px}
+  .composer-box{position:relative;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:8px}
+  .composer-box:focus-within{border-color:#39465a}
+    .composer textarea{width:100%;background:transparent;border:0;resize:none;outline:none;font-size:16px;line-height:1.4;max-height:130px;padding:4px 6px}
+    .composer textarea::-webkit-scrollbar{display:none}
+    .composer textarea{scrollbar-width:none;-ms-overflow-style:none}
   @media (max-width: 640px){
-    .composer{display:flex;justify-content:center;padding:8px 12px 12px}
+    .composer{display:flex;justify-content:center;padding:8px}
     .composer-box{max-width:100%}
     .composer-row{align-items:center;gap:6px}
+    /* Hide scrollbar on body/messages but allow scrolling */
+    body{overflow-x:hidden}
+    .messages{scrollbar-width:none;-ms-overflow-style:none}
+    .messages::-webkit-scrollbar{display:none}
   }
   .staged{display:flex;gap:8px;flex-wrap:wrap;padding:2px 6px 6px}
 .staged-chip{display:flex;align-items:center;gap:7px;background:#232a35;border:1px solid var(--border);border-radius:8px;padding:5px 6px 5px 10px;font-size:14px}
