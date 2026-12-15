@@ -176,7 +176,21 @@ export async function messageRoutes(app: FastifyInstance) {
     return { media: rows.map((a: any) => ({ id: a.id, kind: a.kind, filename: a.filename, mimeType: a.mime_type, sizeBytes: Number(a.size_bytes),
       url: `/api/files/${a.storage_key}`, thumbUrl: a.thumb_key ? `/api/files/thumb/${a.thumb_key}` : null, username: a.username, createdAt: a.created_at, messageId: a.message_id })) };
   });
-  app.post("/api/exp/typing", { preHandler: requireAuth }, async (req, reply) => {
+  app.post("/api/exp/duel/transfer", { preHandler: requireAuth }, async (req, reply) => {
+    const u = currentUser(req);
+    const { toUserId, amount } = req.body as any;
+    const amt = Math.max(1, Math.min(500, Number(amount) || 0));
+    if (toUserId === u.id) return reply.code(400).send({ error: "Cannot duel self" });
+    const ok = await withTx(async (c) => {
+      const from = await c.query<{ exp: number }>(`SELECT exp FROM users WHERE id=$1 FOR UPDATE`, [u.id]);
+      if ((from.rows[0]?.exp ?? 0) < amt) return false;
+      await c.query(`UPDATE users SET exp=exp-$2 WHERE id=$1`, [u.id, amt]);
+      await c.query(`UPDATE users SET exp=exp+$2 WHERE id=$1`, [toUserId, amt]);
+      return true;
+    });
+    if (!ok) return reply.code(400).send({ error: "Insufficient EXP" });
+    return { ok: true };
+  });
     const u = currentUser(req);
     const { amount, dedupeKey } = req.body as any;
     const amt = Math.max(0, Math.min(500, Number(amount) || 0));
