@@ -22,6 +22,7 @@ export function serializeMessage(m: any, attachments: any[] = []) {
     avatarUrl: m.avatar_key ? `/api/avatars/${m.avatar_key}` : null,
     level: m.level, content: m.content, createdAt: m.created_at, editedAt: m.edited_at ?? null,
     clientMsgId: m.client_msg_id ?? null,
+    kind: m.kind ?? "user", meta: m.meta ?? {},
     attachments: attachments.map((a) => ({
       id: a.id, kind: a.kind, filename: a.filename, mimeType: a.mime_type, sizeBytes: Number(a.size_bytes),
       url: `/api/files/${a.storage_key}`, thumbUrl: a.thumb_key ? `/api/files/thumb/${a.thumb_key}` : null,

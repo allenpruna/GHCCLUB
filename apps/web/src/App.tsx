@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, resolveWsUrl, type Channel, type Message, type MusicState, type Notif, type Settings, type User, type VoicePeer, type Member } from "./lib/api";
+import { api, resolveWsUrl, type Channel, type Message, type MusicState, type Notif, type Settings, type Tournament, type User, type VoicePeer, type Member } from "./lib/api";
 import { VoiceManager } from "./lib/voice";
 import AuthModal from "./components/AuthModal";
 import Chat from "./components/Chat";
@@ -59,6 +59,9 @@ export default function App() {
   const [duelInvite, setDuelInvite] = useState<DuelInvite | null>(null);
   const [duelSignal, setDuelSignal] = useState<DuelSignal | null>(null);
   const [acceptedDuelId, setAcceptedDuelId] = useState<string | null>(null);
+  const [tournaments, setTournaments] = useState<Record<string, Tournament>>({});
+  const [tournamentSignal, setTournamentSignal] = useState<DuelSignal | null>(null);
+  const [acceptedTournamentId, setAcceptedTournamentId] = useState<string | null>(null);
   const [spectateList, setSpectateList] = useState<DuelSpectate[]>([]);
   const [dismissedSpectate, setDismissedSpectate] = useState<string[]>([]);
 
@@ -210,6 +213,42 @@ export default function App() {
             const finishedId = msg.duelId as string;
             setTimeout(() => setSpectateList((p) => p.filter((d) => d.duelId !== finishedId)), 8000);
           }
+          break;
+        }
+        case "tournament_update": {
+          const t = msg.tournament as Tournament;
+          if (t?.id) setTournaments((p) => ({ ...p, [t.id]: t }));
+          break;
+        }
+        case "tournament_start": {
+          setTournamentSignal({ nonce: Date.now() + Math.random(), ...msg });
+          // Entrants get the race auto-opened so nobody misses the start.
+          setAcceptedTournamentId(msg.tournamentId);
+          setShowGame(true);
+          break;
+        }
+        case "tournament_progress": {
+          setTournamentSignal({ nonce: Date.now() + Math.random(), ...msg });
+          break;
+        }
+        case "tournament_finish": {
+          setTournamentSignal({ nonce: Date.now() + Math.random(), ...msg });
+          if (!showGameRef.current) {
+            if (msg.status === "forfeited") pushToast("You forfeited the tournament", "notification");
+            else if (msg.winnerId === meRef.current?.id) pushToast(`🏆 You won the tournament (+${msg.pot} EXP)`, "notification");
+            else if (msg.winnerId) pushToast(`${msg.winnerUsername} won the tournament`, "notification");
+            else pushToast("Tournament timed out — entry fees refunded", "notification");
+          }
+          break;
+        }
+        case "tournament_cancelled": {
+          setTournamentSignal({ nonce: Date.now() + Math.random(), ...msg });
+          if (!showGameRef.current) pushToast("Tournament cancelled — entry fee refunded", "notification");
+          break;
+        }
+        case "tournament_error": {
+          setTournamentSignal({ nonce: Date.now() + Math.random(), ...msg });
+          if (!showGameRef.current && msg.error) pushToast(msg.error, "error");
           break;
         }
         case "duel_invite": {
@@ -435,7 +474,7 @@ export default function App() {
 
   const openWordsmith = (acceptedId: string | null) => {
     setAcceptedDuelId(acceptedId);
-    if (!acceptedId) setDuelSignal(null); // drop stale signals so a fresh mount can't replay them
+    if (!acceptedId) { setDuelSignal(null); setTournamentSignal(null); setAcceptedTournamentId(null); } // drop stale signals so a fresh mount can't replay them
     setShowGame(true);
   };
   const acceptDuelInvite = () => {
@@ -464,6 +503,7 @@ export default function App() {
   const wordsmith = showGame ? (
     <TypingGame key="wordsmith" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
       duelSignal={duelSignal} acceptedDuelId={acceptedDuelId}
+      tournamentSignal={tournamentSignal} acceptedTournamentId={acceptedTournamentId} channelId={activeId}
       onExpChange={(exp, level) => setMe((u) => (u ? { ...u, exp, level } : u))}
       onClose={() => setShowGame(false)} />
   ) : null;
@@ -548,6 +588,10 @@ export default function App() {
             hasMore={hasMore} setHasMore={setHasMore} unread={unread} setUnread={setUnread}
             typingUser={typingUser} onLightbox={(src, name) => setLightbox({ src, name })} compact={!!settings.compact}
             poll={music.poll ?? null} onVote={(choice) => void castPollVote(choice)} onPollExpire={() => void refreshMusic(activeIdRef.current)} connState={connState}
+            tournaments={tournaments}
+            onTournamentJoin={(id) => sendWS({ type: "tournament_join", tournamentId: id })}
+            onTournamentStart={(id) => sendWS({ type: "tournament_start_now", tournamentId: id })}
+            onTournamentCancel={(id) => sendWS({ type: "tournament_cancel", tournamentId: id })}
             users={allUsers} focusMessageId={focusMsgId} onFocusHandled={() => setFocusMsgId(null)} />
         ) : <div style={{ padding: 30, color: "var(--muted)" }}>Loading channels…</div>}
       </main>

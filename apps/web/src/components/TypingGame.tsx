@@ -27,13 +27,16 @@ interface Props {
   wsOpen: boolean;
   duelSignal: DuelSignal | null;
   acceptedDuelId: string | null;
+  tournamentSignal?: DuelSignal | null;
+  acceptedTournamentId?: string | null;
+  channelId?: string;
   onExpChange?: (exp: number, level: number) => void;
   onClose: () => void;
 }
 
-type Mode = "menu" | "difficulty" | "solo" | "result" | "duelList" | "wager" | "waiting" | "race" | "duelResult";
+type Mode = "menu" | "difficulty" | "solo" | "result" | "duelList" | "wager" | "waiting" | "race" | "duelResult" | "tournSetup" | "tournLobby";
 
-export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDuelId, onExpChange, onClose }: Props) {
+export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDuelId, tournamentSignal, acceptedTournamentId, channelId, onExpChange, onClose }: Props) {
   const [mode, setMode] = useState<Mode>("menu");
   const [difficulty, setDifficulty] = useState("");
   const [word, setWord] = useState("");
@@ -62,8 +65,19 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
   const [raceStartedAt, setRaceStartedAt] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [awaitingResult, setAwaitingResult] = useState(false);
-  const [duelResult, setDuelResult] = useState<{ outcome: "win" | "lose" | "draw"; winnerUsername?: string; wager: number; reason?: string; myTimeMs?: number | null } | null>(null);
+  const [duelResult, setDuelResult] = useState<{ outcome: "win" | "lose" | "draw"; winnerUsername?: string; wager: number; lossAmount?: number; reason?: string; myTimeMs?: number | null } | null>(null);
   const [startedFor, setStartedFor] = useState<string | null>(null); // duelId whose race start we've consumed
+
+  // Tournament (reuses race/duelResult modes with isTourney=true)
+  const [isTourney, setIsTourney] = useState(false);
+  const [tourneyId, setTourneyId] = useState<string | null>(null);
+  const [tourneyFee, setTourneyFee] = useState(10);
+  const [tourneyStandings, setTourneyStandings] = useState<Record<string, { username: string; completed: number }>>({});
+  const [tourneyLobby, setTourneyLobby] = useState<any>(null);
+  const [tourneyCreating, setTourneyCreating] = useState(false);
+  const [lobbyNow, setLobbyNow] = useState(Date.now());
+  const tourneyIdRef = useRef<string | null>(null);
+  const tourneyHandledNonceRef = useRef<number>(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const raceInputRef = useRef<HTMLInputElement>(null);
@@ -76,6 +90,7 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
   const modeRef = useRef<Mode>("menu");
   modeRef.current = mode;
   duelIdRef.current = duelId;
+  tourneyIdRef.current = tourneyId;
   const onExpChangeRef = useRef(onExpChange); onExpChangeRef.current = onExpChange;
   // True only between clicking ACCEPT on an invite and the race actually starting.
   const awaitingAcceptedStart = !!acceptedDuelId && startedFor !== acceptedDuelId && !duelId;
@@ -91,6 +106,9 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
 
   const resetPending = () => {
     setDuelId(null); duelIdRef.current = null; setExpiresAt(null); setAwaitingResult(false); finishedSentRef.current = false;
+  };
+  const resetTourney = () => {
+    setTourneyId(null); tourneyIdRef.current = null; setIsTourney(false); setTourneyStandings({}); setTourneyLobby(null);
   };
 
   function startSolo(d: string) {
@@ -246,6 +264,91 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duelSignal, acceptedDuelId, me.id]);
 
+  // Server tournament events (forwarded from App's socket). Nonce-guarded
+  // like duels; start/finish only handled for this mount's tournament
+  // (created here, joined via acceptedTournamentId from the chat card).
+  useEffect(() => {
+    if (!tournamentSignal || tournamentSignal.nonce === tourneyHandledNonceRef.current) return;
+    tourneyHandledNonceRef.current = tournamentSignal.nonce;
+    const s = tournamentSignal;
+    const tid = (s.tournamentId as string | undefined) ?? null;
+    const mine = !!tid && (tid === tourneyIdRef.current || tid === acceptedTournamentId);
+    switch (s.type) {
+      case "tournament_start": {
+        if (!mine) break;
+        setIsTourney(true);
+        setTourneyId(tid); tourneyIdRef.current = tid;
+        setTourneyFee(typeof s.entryFee === "number" ? s.entryFee : 0);
+        setWager(typeof s.entryFee === "number" ? s.entryFee : 0);
+        setRaceWords(Array.isArray(s.words) ? s.words : []);
+        setRaceIndex(0); setRaceInput(""); setRaceFeedback(null);
+        const standings: Record<string, { username: string; completed: number }> = {};
+        for (const e of s.entrants ?? []) standings[e.userId] = { username: e.username, completed: 0 };
+        setTourneyStandings(standings);
+        setRaceStartedAt(typeof s.startedAt === "number" ? s.startedAt : Date.now());
+        setElapsedMs(0); setAwaitingResult(false); finishedSentRef.current = false;
+        setNotice(null); setMode("race");
+        setTimeout(() => raceInputRef.current?.focus(), 0);
+        break;
+      }
+      case "tournament_progress": {
+        if (tid === tourneyIdRef.current && s.userId && typeof s.completed === "number") {
+          setTourneyStandings((p) => ({ ...p, [s.userId]: { username: s.username ?? p[s.userId]?.username ?? "Player", completed: s.completed } }));
+        }
+        break;
+      }
+      case "tournament_finish": {
+        if (!mine) break;
+        if (s.status === "forfeited") {
+          resetTourney();
+          setNotice("You forfeited the tournament — your entry fee is lost.");
+          setMode("menu");
+          break;
+        }
+        setDuelResult({
+          outcome: s.winnerId === me.id ? "win" : s.winnerId ? "lose" : "draw",
+          winnerUsername: s.winnerUsername ?? undefined,
+          wager: typeof s.pot === "number" ? s.pot : tourneyFee,
+          lossAmount: typeof s.entryFee === "number" ? s.entryFee : tourneyFee,
+          reason: s.reason,
+          myTimeMs: s.winnerId === me.id && raceStartedAt ? Math.max(0, Date.now() - raceStartedAt) : null,
+        });
+        setAwaitingResult(false);
+        setMode("duelResult");
+        break;
+      }
+      case "tournament_cancelled": {
+        if (!mine && modeRef.current !== "tournLobby") break;
+        resetTourney();
+        setNotice("That tournament was cancelled — entry fees were refunded.");
+        setMode("menu");
+        break;
+      }
+      case "tournament_error": {
+        if (!s.error) break;
+        const relevant = !tid || mine || modeRef.current === "tournLobby" || modeRef.current === "tournSetup";
+        if (!relevant) break;
+        setNotice(s.error);
+        if (modeRef.current === "tournLobby" && /not found|already started|already closed|ended/i.test(s.error)) {
+          resetTourney(); setMode("menu");
+        }
+        break;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tournamentSignal, acceptedTournamentId, me.id]);
+
+  // Lobby polling while waiting for entrants / the join window to close.
+  useEffect(() => {
+    if (mode !== "tournLobby" || !tourneyId) return;
+    let alive = true;
+    const fetchLobby = () => api.getTournament(tourneyId).then((r: any) => { if (alive) setTourneyLobby(r.tournament); }).catch(() => {});
+    fetchLobby();
+    const t = setInterval(() => { setLobbyNow(Date.now()); fetchLobby(); }, 2000);
+    const tick = setInterval(() => setLobbyNow(Date.now()), 250);
+    return () => { alive = false; clearInterval(t); clearInterval(tick); };
+  }, [mode, tourneyId]);
+
   function submitSolo(e: React.FormEvent) {
     e.preventDefault();
     const w = wordsFor(difficulty);
@@ -271,11 +374,21 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
       const done = raceIndex + 1;
       setRaceIndex(done);
       setRaceFeedback("ok");
-      sendWS({ type: "duel_progress", duelId: duelIdRef.current, completed: done });
-      if (done >= raceWords.length && !finishedSentRef.current) {
-        finishedSentRef.current = true;
-        setAwaitingResult(true);
-        sendWS({ type: "duel_finish", duelId: duelIdRef.current });
+      if (isTourney) {
+        if (tourneyIdRef.current) sendWS({ type: "tournament_progress", tournamentId: tourneyIdRef.current, completed: done });
+        setTourneyStandings((p) => ({ ...p, [me.id]: { username: me.username, completed: done } }));
+        if (done >= raceWords.length && !finishedSentRef.current) {
+          finishedSentRef.current = true;
+          setAwaitingResult(true);
+          sendWS({ type: "tournament_finish", tournamentId: tourneyIdRef.current });
+        }
+      } else {
+        sendWS({ type: "duel_progress", duelId: duelIdRef.current, completed: done });
+        if (done >= raceWords.length && !finishedSentRef.current) {
+          finishedSentRef.current = true;
+          setAwaitingResult(true);
+          sendWS({ type: "duel_finish", duelId: duelIdRef.current });
+        }
       }
     } else {
       setRaceFeedback("bad");
@@ -302,15 +415,41 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
   }
 
   function forfeitRace() {
+    if (isTourney) {
+      if (!tourneyIdRef.current || awaitingResult) return;
+      finishedSentRef.current = true;
+      setAwaitingResult(true);
+      sendWS({ type: "tournament_forfeit", tournamentId: tourneyIdRef.current });
+      return;
+    }
     if (!duelIdRef.current || awaitingResult) return;
     finishedSentRef.current = true;
     setAwaitingResult(true);
     sendWS({ type: "duel_forfeit", duelId: duelIdRef.current });
   }
 
+  async function createTournament() {
+    if (tourneyCreating || !wsOpen) return;
+    const fee = Math.floor(Number(tourneyFee));
+    if (!Number.isInteger(fee) || fee < 1 || fee > 500) { setNotice("Entry fee must be a whole number between 1 and 500 EXP."); return; }
+    if (fee > me.exp) { setNotice(`You only have ${me.exp} EXP — you can't pay a ${fee} EXP entry fee.`); return; }
+    setTourneyCreating(true); setNotice(null);
+    try {
+      const r = await api.createTournament(channelId ?? "class_d", fee, duelDifficulty);
+      setIsTourney(true);
+      setTourneyId(r.tournament.id); tourneyIdRef.current = r.tournament.id;
+      setTourneyFee(fee); setWager(fee);
+      setTourneyLobby(r.tournament);
+      setMode("tournLobby");
+    } catch (e: any) {
+      setNotice(e?.message ?? "Could not create the tournament.");
+    } finally { setTourneyCreating(false); }
+  }
+
   function handleClose() {
     const m = modeRef.current;
     if (m === "waiting" && duelIdRef.current) sendWS({ type: "duel_cancel", duelId: duelIdRef.current });
+    else if (m === "race" && isTourney && tourneyIdRef.current && !finishedSentRef.current) sendWS({ type: "tournament_forfeit", tournamentId: tourneyIdRef.current });
     else if (m === "race" && duelIdRef.current && !finishedSentRef.current) sendWS({ type: "duel_forfeit", duelId: duelIdRef.current });
     else if (m === "menu" && awaitingAcceptedStart && acceptedDuelId) sendWS({ type: "duel_decline", duelId: acceptedDuelId });
     onClose();
@@ -333,18 +472,67 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
           {notice && <p role="status" style={{ color: "#fbbf24", fontSize: 14, margin: "0 0 12px" }}>{notice}</p>}
 
           {mode === "menu" && (
-            awaitingAcceptedStart ? (
-              <p style={{ color: "#d4b896", fontSize: 16 }}>Starting your duel…</p>
+            awaitingAcceptedStart || (acceptedTournamentId && tourneyId !== acceptedTournamentId) ? (
+              <p style={{ color: "#d4b896", fontSize: 16 }}>{awaitingAcceptedStart ? "Starting your duel…" : "Starting your tournament…"}</p>
             ) : (
               <>
                 <p style={{ color: "#d4b896", marginBottom: 16, fontSize: 20, fontWeight: 700 }}>CHOOSE A MODE</p>
                 <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
                   <button className={btn} style={{ width: "100%" }} onClick={() => { setNotice(null); setMode("difficulty"); }}>SOLO (FARM EXP)</button>
                   <button className={btn} style={{ width: "100%" }} onClick={() => { setNotice(null); setMode("duelList"); }}>DUEL (REQUEST)</button>
+                  <button className={btn} style={{ width: "100%" }} onClick={() => { setNotice(null); setMode("tournSetup"); }}>🏆 TOURNAMENT</button>
                 </div>
                 {!wsOpen && <p style={{ color: "#f87171", fontSize: 13, marginTop: 10 }}>Reconnecting… duels need a live connection.</p>}
               </>
             )
+          )}
+
+          {mode === "tournSetup" && (
+            <>
+              <p style={{ color: "#d4b896", marginBottom: 12, fontSize: 18, fontWeight: 700 }}>🏆 HOST A TOURNAMENT</p>
+              <p style={{ color: "#d4b896", fontSize: 14, margin: "0 0 10px" }}>Posts a joinable card in the current channel. Everyone pays the entry fee — winner takes the whole pot. You have <b style={{ color: "#fff" }}>{me.exp} EXP</b>.</p>
+              <label style={{ color: "#d4b896", fontSize: 14, display: "block", textAlign: "left", marginBottom: 4 }} htmlFor="tourney-fee">Entry fee (EXP)</label>
+              <input id="tourney-fee" type="number" min={1} max={Math.min(500, me.exp)} step={1} value={tourneyFee}
+                onChange={(e) => setTourneyFee(e.target.value === "" ? 0 : Number(e.target.value))}
+                style={{ width: "100%", padding: 10, marginBottom: 12, color: "#fff", background: "#1a120b", border: "1px solid #8b6f47", borderRadius: 8, fontSize: 16 }} />
+              <p style={{ color: "#d4b896", fontSize: 14, textAlign: "left", margin: "0 0 6px" }}>Difficulty — everyone races the same words</p>
+              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                {DIFFS.map((d) => (
+                  <button key={d.id} className={btn} onClick={() => setDuelDifficulty(d.id)}
+                    style={{ flex: 1, fontSize: 14, padding: "10px 6px", outline: duelDifficulty === d.id ? "2px solid #fbbf24" : "none" }}>
+                    {d.label}<br /><span style={{ fontSize: 11, color: "#d4b896" }}>{d.hint}</span>
+                  </button>
+                ))}
+              </div>
+              <p style={{ color: "#d4b896", fontSize: 13, margin: "0 0 12px" }}>Players have 60s to join. Race starts automatically — or hit START NOW once at least 2 players are in.</p>
+              {!wsOpen && <p role="alert" style={{ color: "#f87171", fontSize: 14, margin: "0 0 10px" }}>Not connected — can't host right now.</p>}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className={btn} style={{ flex: 1 }} onClick={() => setMode("menu")}>BACK</button>
+                <button className={btn} style={{ flex: 1 }} disabled={tourneyCreating || !wsOpen} onClick={() => void createTournament()}>{tourneyCreating ? "POSTING…" : "HOST TOURNAMENT"}</button>
+              </div>
+            </>
+          )}
+
+          {mode === "tournLobby" && tourneyId && (
+            <>
+              <p style={{ color: "#d4b896", marginBottom: 12, fontSize: 18, fontWeight: 700 }}>🏆 TOURNAMENT LOBBY</p>
+              <p style={{ color: "#d4b896", fontSize: 15, margin: "0 0 6px" }}>{tourneyFee} EXP entry · {DIFFS.find((d) => d.id === duelDifficulty)?.label} · pot <b style={{ color: "#fff" }}>{tourneyLobby ? tourneyLobby.pot : tourneyFee} EXP</b></p>
+              <p style={{ color: "#d4b896", fontSize: 15, margin: "0 0 10px" }}>
+                {tourneyLobby?.joinEndsAt ? <>Registration closes in <b style={{ color: "#fff" }}>{Math.max(0, Math.ceil((tourneyLobby.joinEndsAt - lobbyNow) / 1000))}s</b></> : "Waiting for players…"}
+              </p>
+              <div style={{ textAlign: "left", marginBottom: 12 }}>
+                {(tourneyLobby?.entrants ?? []).map((e: any) => (
+                  <div key={e.userId} style={{ color: "#fff", fontSize: 15, margin: "3px 0" }}>👤 {e.username}{e.userId === me.id ? " (you)" : ""}</div>
+                ))}
+                {(tourneyLobby?.entrants ?? []).length === 0 && <p style={{ color: "#d4b896", textAlign: "center" }}>Just you so far…</p>}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button className={btn} style={{ flex: 1 }} disabled={(tourneyLobby?.entrants ?? []).length < 2} onClick={() => sendWS({ type: "tournament_start_now", tournamentId: tourneyId })}>START NOW</button>
+                <button className={btn} style={{ flex: 1 }} disabled={(tourneyLobby?.entrants ?? []).length > 1} onClick={() => sendWS({ type: "tournament_cancel", tournamentId: tourneyId })}>CANCEL</button>
+                <button className={btn} style={{ flex: 1 }} onClick={() => { setMode("menu"); }}>BACK</button>
+              </div>
+              <p style={{ color: "#d4b896", fontSize: 12, marginTop: 10 }}>Going back keeps your entry — the race opens automatically when it starts.</p>
+            </>
           )}
 
           {mode === "difficulty" && (
@@ -441,15 +629,29 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
                   <span>You</span><span>{raceIndex}/{raceTotal}</span>
                 </div>
                 {progressBar(raceIndex, "#4ade80")}
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d4b896", margin: "8px 0 3px" }}>
-                  <span>{opponentName}</span><span>{opponentCompleted}/{raceTotal}</span>
-                </div>
-                {progressBar(opponentCompleted, "#f87171")}
+                {isTourney ? (
+                  Object.entries(tourneyStandings)
+                    .filter(([uid]) => uid !== me.id)
+                    .sort((a, b) => b[1].completed - a[1].completed)
+                    .map(([uid, st]) => (
+                      <div key={uid}>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d4b896", margin: "8px 0 3px" }}>
+                          <span>{st.username}</span><span>{st.completed}/{raceTotal}</span>
+                        </div>
+                        {progressBar(st.completed, "#f87171")}
+                      </div>
+                    ))
+                ) : (<>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d4b896", margin: "8px 0 3px" }}>
+                    <span>{opponentName}</span><span>{opponentCompleted}/{raceTotal}</span>
+                  </div>
+                  {progressBar(opponentCompleted, "#f87171")}
+                </>)}
               </div>
               <div style={{ fontSize: 32, fontWeight: 700, marginBottom: 6, color: "#fff" }}>{raceWords[raceIndex] ?? "—"}</div>
               <div style={{ fontSize: 13, color: "#d4b896", marginBottom: 12 }}>{raceWords.slice(raceIndex + 1, raceIndex + 6).join(" · ")}</div>
               {awaitingResult
-                ? <p style={{ color: "#fbbf24", fontSize: 15 }}>All words done — settling the duel with the server…</p>
+                ? <p style={{ color: "#fbbf24", fontSize: 15 }}>All words done — settling with the server…</p>
                 : (
                   <form onSubmit={submitRace}>
                     <input ref={raceInputRef} value={raceInput} onChange={(e) => setRaceInput(e.target.value)}
@@ -469,20 +671,20 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
                 {duelResult.outcome === "win" ? "🏆 VICTORY!" : duelResult.outcome === "lose" ? "DEFEAT" : "DRAW"}
               </div>
               {duelResult.outcome === "draw" ? (
-                <p style={{ color: "#d4b896", fontSize: 16, margin: "0 0 16px" }}>The duel timed out — both wagers were refunded. <b style={{ color: "#fff" }}>±0 EXP</b></p>
+                <p style={{ color: "#d4b896", fontSize: 16, margin: "0 0 16px" }}>{isTourney ? "The tournament timed out — entry fees were refunded." : "The duel timed out — both wagers were refunded."} <b style={{ color: "#fff" }}>±0 EXP</b></p>
               ) : (
                 <>
-                  <p style={{ color: "#d4b896", fontSize: 16, margin: "0 0 6px" }}>{duelResult.winnerUsername} wins the duel{duelResult.reason === "forfeit" ? " by forfeit" : ""}.</p>
+                  <p style={{ color: "#d4b896", fontSize: 16, margin: "0 0 6px" }}>{duelResult.winnerUsername} wins the {isTourney ? "tournament" : "duel"}{duelResult.reason === "forfeit" || duelResult.reason === "last-standing" ? " by forfeit" : ""}.</p>
                   {duelResult.outcome === "win" && <p style={{ color: "#4ade80", fontSize: 18, fontWeight: 700, margin: "0 0 6px" }}>+{duelResult.wager} EXP</p>}
-                  {duelResult.outcome === "lose" && <p style={{ color: "#f87171", fontSize: 18, fontWeight: 700, margin: "0 0 6px" }}>-{duelResult.wager} EXP</p>}
+                  {duelResult.outcome === "lose" && <p style={{ color: "#f87171", fontSize: 18, fontWeight: 700, margin: "0 0 6px" }}>-{duelResult.lossAmount ?? duelResult.wager} EXP</p>}
                   {typeof duelResult.myTimeMs === "number" && duelResult.myTimeMs >= 0 && duelResult.outcome === "win" && (
                     <p style={{ color: "#d4b896", fontSize: 14, margin: "0 0 16px" }}>You finished in {fmtElapsed(duelResult.myTimeMs)}</p>
                   )}
                 </>
               )}
               <div style={{ display: "flex", gap: 8 }}>
-                <button className={btn} style={{ flex: 1 }} onClick={() => { resetPending(); setNotice(null); setMode("duelList"); }}>DUEL AGAIN</button>
-                <button className={btn} style={{ flex: 1 }} onClick={() => { resetPending(); setMode("menu"); }}>BACK</button>
+                {!isTourney && <button className={btn} style={{ flex: 1 }} onClick={() => { resetPending(); setNotice(null); setMode("duelList"); }}>DUEL AGAIN</button>}
+                <button className={btn} style={{ flex: 1 }} onClick={() => { resetPending(); resetTourney(); setMode("menu"); }}>BACK</button>
               </div>
             </>
           )}

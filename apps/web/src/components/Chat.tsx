@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, fmtSize, fmtTime, type Channel, type Message, type MusicPoll } from "../lib/api";
+import { api, fmtSize, fmtTime, type Channel, type Message, type MusicPoll, type Tournament } from "../lib/api";
 import Avatar from "./Avatar";
 import SkipPollPopup from "./SkipPollPopup";
 
@@ -21,12 +21,17 @@ interface Props {
   poll: MusicPoll | null; onVote: (choice: "skip" | "retain") => void; onPollExpire: () => void;
   connState?: "ok" | "bad" | "connecting";
   users?: { id: string; username: string; online?: boolean }[];
+  tournaments?: Record<string, Tournament>;
+  onTournamentJoin?: (tournamentId: string) => void;
+  onTournamentStart?: (tournamentId: string) => void;
+  onTournamentCancel?: (tournamentId: string) => void;
   focusMessageId?: string | null;
   onFocusHandled?: () => void;
 }
 
-const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLightbox, onRetry, onImageLoad, flash, presence }: {
+const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLightbox, onRetry, onImageLoad, flash, presence, tournament, onTournamentJoin, onTournamentStart, onTournamentCancel }: {
   m: Message; me: any; grouped?: boolean; continues?: boolean; onLightbox: (src: string, name: string) => void; onRetry: (m: Message) => void; onImageLoad?: () => void; flash?: boolean; presence?: "active" | "online" | "offline";
+  tournament?: Tournament; onTournamentJoin?: (id: string) => void; onTournamentStart?: (id: string) => void; onTournamentCancel?: (id: string) => void;
 }) {
   const mine = m.userId === me.id;
   const contentParts = m.content ? m.content.split(/(@[A-Za-z0-9]{3,10})/g) : [];
@@ -42,6 +47,10 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLight
           </div>
         )}
         <div className="bubble">
+          {m.kind === "tournament" && m.meta?.tournamentId ? (
+            <TournamentCard tournamentId={m.meta.tournamentId} live={tournament} me={me}
+              onJoin={onTournamentJoin} onStartNow={onTournamentStart} onCancel={onTournamentCancel} />
+          ) : (<>
           {m.content && <div className="msg-text">{contentParts.map((p, i) => p.startsWith("@")
             ? <span key={i} className={`mention${p.slice(1).toLowerCase() === me.username.toLowerCase() ? " me" : ""}`}>{p}</span>
             : <span key={i}>{p}</span>)}</div>}
@@ -56,13 +65,83 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLight
           ))}
           {m.pending && <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>Sending…</div>}
           {m.failed && <div style={{ fontSize: 13, color: "var(--danger)", marginTop: 4 }}>{m.failed}<button className="retry-btn" onClick={() => onRetry(m)}>Retry</button></div>}
+          </>)}
         </div>
       </div>
     </div>
   );
 });
 
-export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting", users = [], focusMessageId, onFocusHandled }: Props) {
+function TournamentCard({ tournamentId, live, me, onJoin, onStartNow, onCancel }: {
+  tournamentId: string; live?: Tournament; me: any;
+  onJoin?: (id: string) => void; onStartNow?: (id: string) => void; onCancel?: (id: string) => void;
+}) {
+  const [fetched, setFetched] = useState<Tournament | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    let alive = true;
+    api.getTournament(tournamentId).then((r) => { if (alive) setFetched(r.tournament); }).catch(() => {});
+    return () => { alive = false; };
+  }, [tournamentId]);
+  const t = live ?? fetched;
+  useEffect(() => {
+    if (t?.status !== "open") return;
+    const iv = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(iv);
+  }, [t?.status]);
+  if (!t) return <div className="tourney-card"><div className="tourney-title">🏆 Wordsmith Tournament</div><div className="tourney-meta">Loading…</div></div>;
+  const isInitiator = t.initiatorId === me.id;
+  const joined = t.entrants.some((e) => e.userId === me.id);
+  const secsLeft = t.joinEndsAt ? Math.max(0, Math.ceil((t.joinEndsAt - now) / 1000)) : 0;
+  const diffLabel = t.difficulty === "easy" ? "Easy" : t.difficulty === "hard" ? "Hard" : "Calamity";
+  const statusLine = t.status === "open" ? `Join within ${secsLeft}s`
+    : t.status === "running" ? "Race in progress…"
+    : t.status === "finished" ? `🏆 ${t.winnerUsername ?? "—"} won the pot`
+    : t.status === "draw" ? "Timed out — entry fees refunded"
+    : "Cancelled — entry fee refunded";
+  const btn = "tourney-btn";
+  return (
+    <div className="tourney-card" role="status" aria-label="Wordsmith tournament">
+      <div className="tourney-title">🏆 Wordsmith Tournament</div>
+      <div className="tourney-meta">
+        {t.entryFee} EXP entry · {diffLabel} · pot <b style={{ color: "#ffe9bb" }}>{t.pot} EXP</b> · {t.entrants.length}/8 joined
+      </div>
+      {t.entrants.length > 0 && (
+        <div className="tourney-entrants">
+          {t.entrants.map((e) => (
+            <div key={e.userId} className="tourney-row">
+              <Avatar username={e.username} avatarUrl={e.avatarUrl} size={20} />
+              <span className="tourney-name">{e.username}{e.userId === me.id ? " (you)" : ""}</span>
+              {t.status === "running" || t.status === "finished" || t.status === "draw" ? (
+                <>
+                  <span className="tourney-bar"><span className="tourney-fill" style={{ width: t.totalWords > 0 ? `${Math.min(100, (e.progress / t.totalWords) * 100)}%` : "0%" }} /></span>
+                  <span className="tourney-count">{e.dnf ? "DNF" : `${e.progress}/${t.totalWords}`}</span>
+                </>
+              ) : <span className="tourney-count">paid ✓</span>}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="tourney-status">{statusLine}</div>
+      {t.status === "open" && (
+        <div className="tourney-actions">
+          {isInitiator ? (<>
+            <button type="button" className={btn} disabled={t.entrants.length < 2} onClick={() => onStartNow?.(t.id)}>START NOW</button>
+            <button type="button" className={btn} disabled={t.entrants.length > 1} onClick={() => onCancel?.(t.id)}>CANCEL</button>
+          </>) : joined ? (
+            <span className="tourney-joined">✓ You're in — good luck!</span>
+          ) : (
+            <button type="button" className={btn} disabled={me.exp < t.entryFee} onClick={() => onJoin?.(t.id)}>
+              JOIN · {t.entryFee} EXP{me.exp < t.entryFee ? ` (you have ${me.exp})` : ""}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting", users = [], focusMessageId, onFocusHandled, tournaments = {}, onTournamentJoin, onTournamentStart, onTournamentCancel }: Props) {
   const isMobile = useIsMobile();
   const [draft, setDraft] = useState("");
   const [staged, setStaged] = useState<File[]>([]);
@@ -324,7 +403,9 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
           const next = messages[i + 1];
           const continues = !!next && next.userId === m.userId && !m.pending && !next.pending && !m.failed && !next.failed
             && Math.abs(+new Date(next.createdAt) - +new Date(m.createdAt)) < 120_000;
-          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} continues={continues} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} flash={m.id === flashId} presence={m.userId === me.id || users.some((u) => u.id === m.userId && u.online) ? "online" : "offline"} />;
+          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} continues={continues} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} flash={m.id === flashId} presence={m.userId === me.id || users.some((u) => u.id === m.userId && u.online) ? "online" : "offline"}
+            tournament={m.kind === "tournament" && m.meta?.tournamentId ? tournaments[m.meta.tournamentId] : undefined}
+            onTournamentJoin={onTournamentJoin} onTournamentStart={onTournamentStart} onTournamentCancel={onTournamentCancel} />;
         })}
        </div>
       </div>

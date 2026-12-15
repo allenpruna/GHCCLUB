@@ -55,6 +55,12 @@ export interface Duel {
 const duels = new Map<string, Duel>();
 const activeByUser = new Map<string, string>(); // userId -> duelId (pending or running)
 
+/** Tournaments (lib/tournament.ts) register here so a user busy in a
+ *  tournament can't also be pulled into a 1v1 duel (and vice versa below). */
+let externalActiveCheck: ((userId: string) => boolean) | null = null;
+export function setExternalActiveCheck(fn: ((userId: string) => boolean) | null) { externalActiveCheck = fn; }
+export function isExternallyActive(userId: string): boolean { return externalActiveCheck?.(userId) ?? false; }
+
 export function isValidWager(wager: unknown): wager is number {
   return typeof wager === "number" && Number.isInteger(wager) && wager >= MIN_WAGER && wager <= MAX_WAGER;
 }
@@ -192,6 +198,8 @@ export async function createInvite(from: Conn, toUserId: string, wager: unknown,
   if (!toUserId || toUserId === from.userId) { error(from, "You can't duel yourself."); return null; }
   if (activeByUser.has(from.userId)) { error(from, "You're already in a duel. Finish it first."); return null; }
   if (activeByUser.has(toUserId)) { error(from, "That player is already in a duel."); return null; }
+  if (isExternallyActive(from.userId)) { error(from, "You're already in a tournament. Finish it first."); return null; }
+  if (isExternallyActive(toUserId)) { error(from, "That player is already in a tournament."); return null; }
   if (!hub.byUser.get(toUserId)?.size) { error(from, "That player is offline and can't receive your invite."); return null; }
 
   const [me, them] = await Promise.all([userExp(from.userId), userExp(toUserId)]);
@@ -241,6 +249,8 @@ export async function createInviteByUserId(
   if (!opponentId || opponentId === challengerId) return { error: "You can't duel yourself." };
   if (activeByUser.has(challengerId)) return { error: "You're already in a duel. Finish it first." };
   if (activeByUser.has(opponentId)) return { error: "That player is already in a duel." };
+  if (isExternallyActive(challengerId)) return { error: "You're already in a tournament. Finish it first." };
+  if (isExternallyActive(opponentId)) return { error: "That player is already in a tournament." };
   if (!hub.byUser.get(opponentId)?.size) return { error: "That player is offline and can't receive your invite." };
 
   const [me, them] = await Promise.all([userExp(challengerId), userExp(opponentId)]);
@@ -298,6 +308,8 @@ export async function acceptDuel(conn: Conn, duelId: unknown, otherUserId?: unkn
   const d = findPendingFor(conn, duelId, otherUserId);
   if (!d) { error(conn, "That duel invite is no longer valid (it may have expired)."); return false; }
   if (Date.now() >= d.expiresAt) { void expirePending(d.id); error(conn, "That duel invite has expired."); return false; }
+  if (isExternallyActive(conn.userId)) { error(conn, "You're in a tournament right now — finish it before dueling."); return false; }
+  if (isExternallyActive(d.challengerId)) { error(conn, "Your opponent is in a tournament right now."); return false; }
 
   d.status = "running"; // claim before the async escrow so a double-accept can't re-enter
   let results: Record<string, { exp: number; level: number }>;

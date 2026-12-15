@@ -11,6 +11,7 @@ import { pool } from "./lib/db.js";
 import { migrate } from "./migrate.js";
 import { authRoutes } from "./routes/auth.js";
 import { messageRoutes } from "./routes/messages.js";
+import { tournamentRoutes } from "./routes/tournaments.js";
 import { notificationRoutes } from "./routes/notifications.js";
 import { fileRoutes, musicRoutes } from "./routes/files.js";
 import { wsRoutes } from "./routes/ws.js";
@@ -37,6 +38,7 @@ app.setErrorHandler((err: any, req, reply) => {
 
 await app.register(authRoutes);
 await app.register(messageRoutes);
+await app.register(tournamentRoutes);
 await app.register(notificationRoutes);
 await app.register(fileRoutes);
 await app.register(musicRoutes);

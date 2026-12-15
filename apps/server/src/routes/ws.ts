@@ -5,8 +5,10 @@ import { userHasChannel } from "../lib/exp.js";
 import { q } from "../lib/db.js";
 import * as music from "../lib/music.js";
 import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect, spectatableDuelsFor } from "../lib/duel.js";
+import { joinTournament, startTournamentNow, cancelTournament, reportTournamentProgress, reportTournamentFinish, forfeitTournament, handleTournamentDisconnect, resumeTournaments } from "../lib/tournament.js";
 
 export async function wsRoutes(app: FastifyInstance) {
+  void resumeTournaments().catch(() => {});
   app.get("/ws", { websocket: true }, async (socket, req) => {
     // Capture anything a fast client sends right after open, before auth completes.
     const early: Buffer[] = [];
@@ -54,6 +56,12 @@ export async function wsRoutes(app: FastifyInstance) {
           case "duel_progress": reportProgress(conn, msg.duelId, msg.completed ?? msg.progress); break;
           case "duel_finish": await reportFinish(conn, msg.duelId); break;
           case "duel_forfeit": await forfeitDuel(conn, msg.duelId); break;
+          case "tournament_join": await joinTournament(conn, msg.tournamentId); break;
+          case "tournament_start_now": await startTournamentNow(conn, msg.tournamentId); break;
+          case "tournament_cancel": await cancelTournament(conn, msg.tournamentId); break;
+          case "tournament_progress": await reportTournamentProgress(conn, msg.tournamentId, msg.completed ?? msg.progress); break;
+          case "tournament_finish": await reportTournamentFinish(conn, msg.tournamentId); break;
+          case "tournament_forfeit": await forfeitTournament(conn, msg.tournamentId); break;
           case "voice_join": {
             const ch = String(msg.channelId ?? "");
             if (!(await userHasChannel(conn.userId, ch))) { hub.send(conn, { type: "error", error: "Channel locked" }); break; }
@@ -73,7 +81,7 @@ export async function wsRoutes(app: FastifyInstance) {
     handler = handle;
     ready = true;
     for (const raw of early.splice(0)) chain = chain.then(() => handle(raw)).catch(() => {});
-    socket.on("close", () => { clearInterval(ping); hub.remove(conn); void handleDisconnect(conn.userId); });
-    socket.on("error", () => { clearInterval(ping); hub.remove(conn); void handleDisconnect(conn.userId); });
+    socket.on("close", () => { clearInterval(ping); hub.remove(conn); void handleDisconnect(conn.userId); void handleTournamentDisconnect(conn.userId); });
+    socket.on("error", () => { clearInterval(ping); hub.remove(conn); void handleDisconnect(conn.userId); void handleTournamentDisconnect(conn.userId); });
   });
 }
