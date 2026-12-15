@@ -436,7 +436,7 @@ export default function App() {
           </div>
         </div>
         {inVoice && (
-          <div className="mobile-only" style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}>
+          <div className="mobile-call-controls" style={{ padding: "8px 10px", flexDirection: "column", gap: 8, alignItems: "center" }}>
             <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
               {voicePeers.map((p) => (
                 <div key={p.userId} style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--panel)", border: "2px solid var(--bg)", display: "grid", placeItems: "center", fontSize: 14, fontWeight: 700, color: "var(--accent)", overflow: "hidden" }}>
