@@ -55,7 +55,6 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   useEffect(() => {
     listAudioDevices().then((d) => { setInputs(d.inputs); setOutputs(d.outputs); setCanOutput(d.canSelectOutput); }).catch(() => {});
     api.profile().then(setProfile).catch(() => {});
-    if (me?.role === "creator") api.adminUsers().then((r:any)=>setAdminUsers(r.users||[])).catch(()=>{});
     navigator.mediaDevices?.addEventListener?.("devicechange", () => listAudioDevices().then((d) => { setInputs(d.inputs); setOutputs(d.outputs); }).catch(() => {}));
     return () => { stopTest(); stopOutputTest(); };
   }, []); // eslint-disable-line
@@ -123,7 +122,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
           {(["audio", "appearance", "notifications", "account", "profile"] as const).map((t) => (
             <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>
           ))}
-          {me?.role === "creator" && <button className={tab === "permissions" ? "active" : ""} onClick={() => setTab("permissions")}>Permissions</button>}
+          {me?.role === "creator" && <button className={tab === "permissions" ? "active" : ""} onClick={() => { setTab("permissions"); api.adminUsers().then((r:any)=>setAdminUsers(r.users||[])).catch(()=>{}); }}>Permissions</button>}
         </div>
         <div className="modal-body">
           {tab === "audio" && (
