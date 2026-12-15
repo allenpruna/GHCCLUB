@@ -304,7 +304,7 @@ export default function App() {
   }
   function leaveVoice() { voiceRef.current?.stop(); setInVoice(false); setMuted(false); setDeafened(false); setVoicePeers([]); sendWS({ type: "voice_leave" }); }
   function toggleMute() { const n = !muted; setMuted(n); voiceRef.current?.setMuted(n); }
-  function toggleDeafen() { const n = !deafened; setDeafened(n); voiceRef.current?.setDeafened(n); if (n) setMuted(true); }
+  function toggleDeafen() { const n = !deafened; setDeafened(n); voiceRef.current?.setDeafened(n); }
 
   async function handleLogout() {
     leaveVoice();
