@@ -92,7 +92,6 @@ export default function App() {
     wsRef.current = ws;
     ws.onopen = () => {
       setConnState("ok");
-      const pill = document.getElementById("conn-pill"); if (pill) { pill.textContent = "● connected"; pill.className = "conn-pill ok"; }
       // Only join a channel while actually inside its chatbox — Home means no membership.
       if (viewRef.current === "chat") ws.send(JSON.stringify({ type: "join_channel", channelId: activeIdRef.current }));
     };
@@ -137,7 +136,6 @@ export default function App() {
     ws.onclose = () => {
       if (attempt !== wsAttemptRef.current) return;
       setConnState("bad");
-      const pill = document.getElementById("conn-pill"); if (pill) { pill.textContent = "● reconnecting…"; pill.className = "conn-pill bad"; }
       reconnectRef.current = setTimeout(connectWS, 3000);
     };
     ws.onerror = () => { try { ws.close(); } catch {} };
@@ -345,7 +343,7 @@ export default function App() {
           <Chat channel={activeChannel} me={me} messages={messages} setMessages={setMessages}
             hasMore={hasMore} setHasMore={setHasMore} unread={unread} setUnread={setUnread}
             typingUser={typingUser} onLightbox={(src, name) => setLightbox({ src, name })} compact={!!settings.compact}
-            poll={music.poll ?? null} onVote={(choice) => void castPollVote(choice)} onPollExpire={() => void refreshMusic(activeIdRef.current)} />
+            poll={music.poll ?? null} onVote={(choice) => void castPollVote(choice)} onPollExpire={() => void refreshMusic(activeIdRef.current)} connState={connState} />
         ) : <div style={{ padding: 30, color: "var(--muted)" }}>Loading channels…</div>}
       </main>
 

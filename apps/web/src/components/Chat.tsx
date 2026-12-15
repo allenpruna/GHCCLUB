@@ -8,6 +8,7 @@ interface Props {
   hasMore: boolean; setHasMore: (b: boolean) => void; unread: number; setUnread: (n: number | ((p: number) => number)) => void;
   typingUser: string | null; onLightbox: (src: string, name: string) => void; compact?: boolean;
   poll: MusicPoll | null; onVote: (choice: "skip" | "retain") => void; onPollExpire: () => void;
+  connState?: "ok" | "bad" | "connecting";
 }
 
 const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetry }: {
@@ -44,7 +45,7 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetr
   );
 });
 
-export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire }: Props) {
+export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting" }: Props) {
   const [draft, setDraft] = useState("");
   const [staged, setStaged] = useState<File[]>([]);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
@@ -141,7 +142,9 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
           <div className="desc">{channel.description}</div>
         </div>
         <span className="spacer" />
-        <span className="conn-pill" id="conn-pill">● connecting</span>
+        <span className={`conn-pill${connState === "ok" ? " ok" : connState === "bad" ? " bad" : ""}`}>
+          ● {connState === "ok" ? "connected" : connState === "bad" ? "reconnecting…" : "connecting"}
+        </span>
       </div>
 
       <div className="messages" ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-label={`Messages in ${channel.display_name}`}>
