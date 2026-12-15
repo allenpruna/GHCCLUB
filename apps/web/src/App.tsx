@@ -428,10 +428,12 @@ export default function App() {
       </aside>
 
       <main className="col-center">
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px 0" }}>
-          <button className="icon-btn mobile-only" aria-label="Open channels" onClick={() => setLeftOpen(true)}>☰</button>
-          {activeChannel && <span className="mobile-only" style={{ fontSize: 16, fontWeight: 600, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: 1, textAlign: "center" }}>{activeChannel.display_name}</span>}
-          <button className="icon-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>👥</button>
+        <div className="mobile-header">
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button className="icon-btn mobile-only" aria-label="Open channels" onClick={() => setLeftOpen(true)}>☰</button>
+            {activeChannel && <span className="mobile-only" style={{ fontSize: 16, fontWeight: 600, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: 1, textAlign: "center" }}>{activeChannel.display_name}</span>}
+            <button className="icon-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>👥</button>
+          </div>
         </div>
         {inVoice && (
           <div className="mobile-only" style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}>
