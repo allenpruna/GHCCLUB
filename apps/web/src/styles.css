@@ -81,6 +81,7 @@ button{cursor:pointer}
 .messages{flex:1;overflow-y:auto;padding:14px 18px 8px;min-height:0;position:relative}
 .bubble-row{display:flex;gap:11px;padding:8px 2px 0;animation:msgin .18s ease-out;max-width:100%}
 .bubble-row.grouped{padding-top:3px}
+.bubble-row.last{align-items:center}
 .bubble-row.mine{flex-direction:row-reverse}
 .bubble-spacer{width:34px;flex:none}
 .bubble-col{display:flex;flex-direction:column;align-items:flex-start;max-width:min(72%,620px);min-width:0}

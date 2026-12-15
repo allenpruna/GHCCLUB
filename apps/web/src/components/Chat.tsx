@@ -20,7 +20,7 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLight
   const mine = m.userId === me.id;
   const contentParts = m.content ? m.content.split(/(@[A-Za-z0-9]{3,10})/g) : [];
   return (
-    <div id={`msg-${m.id}`} className={`bubble-row${mine ? " mine" : " theirs"}${grouped ? " grouped" : ""}${flash ? " flash" : ""}${m.pending ? " pending-msg" : ""}${m.failed ? " failed-msg" : ""}`}>
+    <div id={`msg-${m.id}`} className={`bubble-row${mine ? " mine" : " theirs"}${grouped ? " grouped" : ""}${grouped && !continues ? " last" : ""}${flash ? " flash" : ""}${m.pending ? " pending-msg" : ""}${m.failed ? " failed-msg" : ""}`}>
       {continues ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={!mine} />}
       <div className="bubble-col">
         {!grouped && (
@@ -65,10 +65,16 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
   const fileRef = useRef<HTMLInputElement>(null);
   const loadingRef = useRef(false);
 
-  const scrollBottom = useCallback(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, []);
   const pinnedRef = useRef(true);
+  const pinOnNextRef = useRef(true);
+  const progRef = useRef(false);
   const restoreRef = useRef<{ h: number; t: number } | null>(null);
-  const switchAtRef = useRef(0);
+  const progScroll = useCallback((top: number) => {
+    const el = listRef.current; if (!el) return;
+    progRef.current = true; el.scrollTop = top;
+    setTimeout(() => { progRef.current = false; }, 80);
+  }, []);
+  const scrollBottom = useCallback(() => { const el = listRef.current; if (el) progScroll(el.scrollHeight); }, [progScroll]);
   const handleImgLoad = useCallback(() => { if (pinnedRef.current) scrollBottom(); }, [scrollBottom]);
   const mentionOptions = mention ? users.filter((u) => u.id !== me.id && u.username.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 6) : [];
   function syncMention(ta: HTMLTextAreaElement) {
@@ -90,12 +96,17 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
     });
   }
   // Entering a channel: pin to the bottom; the messages effect scrolls once the new channel's messages render.
-  useEffect(() => { pinnedRef.current = true; restoreRef.current = null; switchAtRef.current = Date.now(); setUnread(0); }, [channel.id]); // eslint-disable-line
+  useEffect(() => { pinnedRef.current = true; pinOnNextRef.current = true; restoreRef.current = null; setUnread(0); }, [channel.id]); // eslint-disable-line
   useEffect(() => {
     const el = listRef.current; if (!el) return;
     const restore = restoreRef.current;
-    if (restore) { restoreRef.current = null; el.scrollTop = restore.t + (el.scrollHeight - restore.h); return; }
-    if (pinnedRef.current) { el.scrollTop = el.scrollHeight; setUnread(0); }
+    if (restore) { restoreRef.current = null; progScroll(restore.t + (el.scrollHeight - restore.h)); return; }
+    if (pinnedRef.current || pinOnNextRef.current) {
+      progScroll(el.scrollHeight);
+      if (pinnedRef.current) setUnread(0);
+      requestAnimationFrame(() => { if (pinnedRef.current || pinOnNextRef.current) { const e2 = listRef.current; if (e2) progScroll(e2.scrollHeight); } });
+    }
+    if (pinOnNextRef.current && messages.length) pinOnNextRef.current = false;
   }, [messages, channel.id]); // eslint-disable-line
 
   async function loadOlder() {
@@ -115,8 +126,10 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
   function onScroll() {
     const el = listRef.current; if (!el) return;
     const distBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    if (distBottom < 140) { pinnedRef.current = true; setUnread(0); }
-    else if (!restoreRef.current && Date.now() - switchAtRef.current > 400) pinnedRef.current = false;
+    if (!progRef.current) {
+      if (distBottom < 140) { pinnedRef.current = true; setUnread(0); }
+      else if (!restoreRef.current && !pinOnNextRef.current) pinnedRef.current = false;
+    }
     if (el.scrollTop < 90) void loadOlder();
   }
   // Jump to a mentioned message (clicked from Notifications): scroll it into view and flash it.
@@ -125,8 +138,10 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
     const el = document.getElementById(`msg-${focusMessageId}`);
     if (!el) return;
     pinnedRef.current = false;
+    progRef.current = true;
     setFlashId(focusMessageId);
     el.scrollIntoView({ block: "center" });
+    setTimeout(() => { progRef.current = false; }, 80);
     const t = setTimeout(() => { setFlashId(null); onFocusHandled?.(); }, 2200);
     return () => clearTimeout(t);
   }, [focusMessageId, messages]); // eslint-disable-line
