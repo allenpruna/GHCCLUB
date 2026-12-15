@@ -433,6 +433,24 @@ export default function App() {
           {activeChannel && <span className="mobile-only" style={{ fontSize: 16, fontWeight: 600, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: 1, textAlign: "center" }}>{activeChannel.display_name}</span>}
           <button className="icon-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>👥</button>
         </div>
+        {inVoice && (
+          <div className="mobile-only" style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}>
+            <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
+              {voicePeers.map((p) => (
+                <div key={p.userId} style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--panel)", border: "2px solid var(--bg)", display: "grid", placeItems: "center", fontSize: 14, fontWeight: 700, color: "var(--accent)", overflow: "hidden" }}>
+                  {p.avatarUrl ? <img src={p.avatarUrl} alt={p.username} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /> : p.username[0].toUpperCase()}
+                  {p.muted && <span style={{ position: "absolute", bottom: -2, right: -2, background: "var(--danger)", color: "#fff", borderRadius: "50%", width: 14, height: 14, fontSize: 10, display: "grid", placeItems: "center" }}>🔇</span>}
+                  {p.deafened && <span style={{ position: "absolute", bottom: -2, left: -2, background: "var(--warn)", color: "#000", borderRadius: "50%", width: 14, height: 14, fontSize: 10, display: "grid", placeItems: "center" }}>🔇</span>}
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 12, justifyContent: "center", width: "100%" }}>
+              <button className={`icon-btn${muted ? " on-danger" : ""}`} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} style={{ flex: 1, maxWidth: 100 }}>{muted ? "🔇" : "🎤"}</button>
+              <button className={`icon-btn${deafened ? " on-warn" : ""}`} onClick={toggleDeafen} aria-label={deafened ? "Undeafen" : "Deafen"} style={{ flex: 1, maxWidth: 100 }}>{deafened ? "🔈" : "🔊"}</button>
+              <button className="icon-btn on-danger" onClick={leaveVoice} aria-label="Leave call" style={{ flex: 1, maxWidth: 100 }}>✕</button>
+            </div>
+          </div>
+        )}
         {lockedView ? (
           <LockedNotice channel={lockedView} me={me} onExplore={() => { setLockedView(null); setActiveId("class_d"); }} />
         ) : activeChannel ? (
