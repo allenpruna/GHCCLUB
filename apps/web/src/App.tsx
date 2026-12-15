@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, resolveWsUrl, type Channel, type Message, type MusicState, type Settings, type User, type VoicePeer, type Member } from "./lib/api";
+import { api, resolveWsUrl, type Channel, type Message, type MusicState, type Notif, type Settings, type User, type VoicePeer, type Member } from "./lib/api";
 import { VoiceManager } from "./lib/voice";
 import AuthModal from "./components/AuthModal";
 import Chat from "./components/Chat";
@@ -9,7 +9,7 @@ import SettingsModal from "./components/SettingsModal";
 import HomePage from "./components/HomePage";
 
 interface Toast { id: number; text: string; icon: string; key?: string }
-const toastIcon: Record<string, string> = { join: "👋", leave: "🚪", voice_join: "🎙", voice_leave: "🔇", music_add: "🎵", music_skip: "⏭", music_vote: "🗳️", level_up: "⭐" };
+const toastIcon: Record<string, string> = { join: "👋", leave: "🚪", voice_join: "🎙", voice_leave: "🔇", music_add: "🎵", music_skip: "⏭", music_vote: "🗳️", level_up: "⭐", notification: "🔔" };
 
 export default function App() {
   const [me, setMe] = useState<User | null>(null);
@@ -29,6 +29,9 @@ export default function App() {
   const [music, setMusic] = useState<MusicState>({ nowPlaying: null, queue: [], poll: null });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [unread, setUnread] = useState(0);
+  const [notifications, setNotifications] = useState<Notif[]>([]);
+  const [notifUnread, setNotifUnread] = useState(0);
+  const [focusMsgId, setFocusMsgId] = useState<string | null>(null);
   const [typingUser, setTypingUser] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings>({});
   const [showSettings, setShowSettings] = useState(false);
@@ -72,6 +75,9 @@ export default function App() {
   const refreshUsers = useCallback(async () => { try { const r = await api.users(); setAllUsers(r.users); } catch {} }, []);
   const refreshMusic = useCallback(async (id?: string) => {
     try { const r = await api.music(id ?? activeIdRef.current); setMusic(r); } catch {}
+  }, []);
+  const fetchNotifications = useCallback(async () => {
+    try { const r = await api.notifications(); setNotifications(r.notifications); setNotifUnread(r.unread); } catch {}
   }, []);
 
   const connectWS = useCallback(() => {
@@ -121,6 +127,16 @@ export default function App() {
         case "signal": void voiceRef.current?.handleSignal(msg.fromUserId, msg); break;
         case "notify": pushToast(msg.text, msg.kind, `${msg.kind}:${msg.userId}`); if (msg.kind.startsWith("voice")) refreshUsers(); break;
         case "music": if (msg.channelId === activeIdRef.current) setMusic({ nowPlaying: msg.nowPlaying, queue: msg.queue, poll: msg.poll ?? null }); break;
+        case "notification": {
+          const n = msg.notification as Notif;
+          if (n) {
+            setNotifications((p) => [n, ...p.filter((x) => x.id !== n.id)].slice(0, 50));
+            setNotifUnread((c) => c + 1);
+            if (n.channelId !== activeIdRef.current || viewRef.current !== "chat") pushToast(`${n.actorUsername} mentioned you`, "notification");
+            if (document.hidden && settingsRef.current.soundNotifications !== false) blip();
+          }
+          break;
+        }
         case "typing": if (msg.channelId === activeIdRef.current) { setTypingUser(msg.username); setTimeout(() => setTypingUser(null), 2500); } break;
         case "exp": {
           const u = meRef.current;
@@ -156,6 +172,7 @@ export default function App() {
   useEffect(() => {
     if (!me) return;
     void refreshChannels();
+    void fetchNotifications();
     api.settings().then((r) => setSettings(r.settings)).catch(() => {});
     if (!voiceContainerRef.current) { const d = document.createElement("div"); d.style.display = "none"; document.body.appendChild(d); voiceContainerRef.current = d; }
     connectWS();
@@ -274,6 +291,23 @@ export default function App() {
     if (voiceRef.current && s.micDeviceId && inVoice) void voiceRef.current.switchMic(s.micDeviceId).catch(() => {});
   }
 
+  const markNotifRead = useCallback(async (id?: string) => {
+    try {
+      const r = await api.readNotifications(id);
+      setNotifUnread(r.unread);
+      setNotifications((p) => p.map((n) => (id && n.id !== id) || n.readAt ? n : { ...n, readAt: new Date().toISOString() }));
+    } catch {}
+  }, []);
+  const openNotification = useCallback((n: Notif) => {
+    void markNotifRead(n.id);
+    setLockedView(null);
+    setActiveId(n.channelId);
+    setView("chat");
+    setLeftOpen(false);
+    setFocusMsgId(n.messageId);
+    if (n.messageId) { const mid = n.messageId; setTimeout(() => setFocusMsgId((cur) => (cur === mid ? null : cur)), 5000); }
+  }, [markNotifRead]);
+
   const castPollVote = useCallback(async (choice: "skip" | "retain") => {
     try { await api.voteSkip(activeIdRef.current, choice); void refreshMusic(activeIdRef.current); }
     catch (e: any) { pushToast(e.message ?? "Vote failed", "error"); void refreshMusic(activeIdRef.current); }
@@ -302,7 +336,8 @@ export default function App() {
         ) : (
           <HomePage me={me} channels={channels} channelUsers={channelUsers}
             onEnter={(c) => selectChannel(c)} onLocked={(c) => setLockedView(c)}
-            onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onLogout={() => void handleLogout()} />
+            onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onLogout={() => void handleLogout()}
+            notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
         )}
         <div className="toasts" aria-live="polite">
           {toasts.map((t) => <div key={t.id} className="toast"><span className="ticon">{t.icon}</span><span>{t.text}</span></div>)}
@@ -325,7 +360,8 @@ export default function App() {
         <LeftSidebar channels={channels} channelUsers={channelUsers} activeId={activeId} me={me} onSelect={(c) => void selectChannel(c)}
           inVoice={inVoice} muted={muted} deafened={deafened}
           onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
-          onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onHome={goHome} isHome={false} />
+          onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onHome={goHome} isHome={false}
+          notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
       </aside>
 
       <main className="col-center">
@@ -341,7 +377,8 @@ export default function App() {
           <Chat channel={activeChannel} me={me} messages={messages} setMessages={setMessages}
             hasMore={hasMore} setHasMore={setHasMore} unread={unread} setUnread={setUnread}
             typingUser={typingUser} onLightbox={(src, name) => setLightbox({ src, name })} compact={!!settings.compact}
-            poll={music.poll ?? null} onVote={(choice) => void castPollVote(choice)} onPollExpire={() => void refreshMusic(activeIdRef.current)} connState={connState} />
+            poll={music.poll ?? null} onVote={(choice) => void castPollVote(choice)} onPollExpire={() => void refreshMusic(activeIdRef.current)} connState={connState}
+            users={allUsers} focusMessageId={focusMsgId} onFocusHandled={() => setFocusMsgId(null)} />
         ) : <div style={{ padding: 30, color: "var(--muted)" }}>Loading channels…</div>}
       </main>
 

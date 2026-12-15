@@ -133,6 +133,24 @@ export async function messageRoutes(app: FastifyInstance) {
     const payload = serializeMessage(message, att.get(message.id) ?? []);
     hub.broadcastChannel(channelId, { type: "message", channelId, message: payload });
 
+    // Mentions: notify tagged users (stored so they survive offline, pushed live if connected).
+    if (hasText) {
+      try {
+        const names = [...new Set([...content.matchAll(/(^|[^A-Za-z0-9])@([A-Za-z0-9]{3,10})(?![A-Za-z0-9])/g)].map((m) => m[2].toLowerCase()))]
+          .filter((n) => n !== u.username.toLowerCase());
+        if (names.length) {
+          const targets = (await q(`SELECT id FROM users WHERE username_lower = ANY($1)`, [names])).rows;
+          const preview = content.slice(0, 180);
+          const chName = (await q(`SELECT display_name FROM channels WHERE id=$1`, [channelId])).rows[0]?.display_name ?? channelId;
+          for (const t of targets) {
+            const nr = (await q(`INSERT INTO notifications(user_id,actor_id,type,channel_id,message_id,preview) VALUES($1,$2,'mention',$3,$4,$5) RETURNING *`,
+              [t.id, u.id, channelId, message.id, preview])).rows[0];
+            hub.broadcastUser(t.id, { type: "notification", notification: { id: nr.id, userId: t.id, actorId: u.id, actorUsername: u.username, type: "mention", channelId, channelName: chName, messageId: message.id, preview, createdAt: nr.created_at, readAt: null } });
+          }
+        }
+      } catch (e) { console.error("[mentions]", e); }
+    }
+
     // EXP (server-side, deduped by message id).
     let expResult: any = null;
     if (hasText) expResult = await awardExp(u.id, rewards.textMessage, "message", `msg:${message.id}:text`, { channelId, messageId: message.id });

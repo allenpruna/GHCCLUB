@@ -9,14 +9,18 @@ interface Props {
   typingUser: string | null; onLightbox: (src: string, name: string) => void; compact?: boolean;
   poll: MusicPoll | null; onVote: (choice: "skip" | "retain") => void; onPollExpire: () => void;
   connState?: "ok" | "bad" | "connecting";
+  users?: { id: string; username: string }[];
+  focusMessageId?: string | null;
+  onFocusHandled?: () => void;
 }
 
-const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetry, onImageLoad }: {
-  m: Message; me: any; grouped?: boolean; onLightbox: (src: string, name: string) => void; onRetry: (m: Message) => void; onImageLoad?: () => void;
+const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetry, onImageLoad, flash }: {
+  m: Message; me: any; grouped?: boolean; onLightbox: (src: string, name: string) => void; onRetry: (m: Message) => void; onImageLoad?: () => void; flash?: boolean;
 }) {
   const mine = m.userId === me.id;
+  const contentParts = m.content ? m.content.split(/(@[A-Za-z0-9]{3,10})/g) : [];
   return (
-    <div className={`bubble-row${mine ? " mine" : " theirs"}${grouped ? " grouped" : ""}${m.pending ? " pending-msg" : ""}${m.failed ? " failed-msg" : ""}`}>
+    <div id={`msg-${m.id}`} className={`bubble-row${mine ? " mine" : " theirs"}${grouped ? " grouped" : ""}${flash ? " flash" : ""}${m.pending ? " pending-msg" : ""}${m.failed ? " failed-msg" : ""}`}>
       {grouped ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={!mine} />}
       <div className="bubble-col">
         {!grouped && (
@@ -27,7 +31,9 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetr
           </div>
         )}
         <div className="bubble">
-          {m.content && <div className="msg-text">{m.content}</div>}
+          {m.content && <div className="msg-text">{contentParts.map((p, i) => p.startsWith("@")
+            ? <span key={i} className={`mention${p.slice(1).toLowerCase() === me.username.toLowerCase() ? " me" : ""}`}>{p}</span>
+            : <span key={i}>{p}</span>)}</div>}
           {m.attachments?.map((a) => a.kind === "image" ? (
             <img key={a.id} className="attach-img" src={a.thumbUrl ?? a.url} alt={a.filename} loading="lazy"
               onLoad={onImageLoad} onClick={() => onLightbox(a.url, a.filename)} />
@@ -45,12 +51,15 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, onLightbox, onRetr
   );
 });
 
-export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting" }: Props) {
+export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting", users = [], focusMessageId, onFocusHandled }: Props) {
   const [draft, setDraft] = useState("");
   const [staged, setStaged] = useState<File[]>([]);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+  const [mentionIdx, setMentionIdx] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -61,6 +70,25 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
   const restoreRef = useRef<{ h: number; t: number } | null>(null);
   const switchAtRef = useRef(0);
   const handleImgLoad = useCallback(() => { if (pinnedRef.current) scrollBottom(); }, [scrollBottom]);
+  const mentionOptions = mention ? users.filter((u) => u.id !== me.id && u.username.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 6) : [];
+  function syncMention(ta: HTMLTextAreaElement) {
+    const pos = ta.selectionStart ?? ta.value.length;
+    const m = ta.value.slice(0, pos).match(/(^|\s)@([A-Za-z0-9]*)$/);
+    if (m) { setMention({ start: pos - m[2].length - 1, query: m[2] }); setMentionIdx(0); }
+    else setMention(null);
+  }
+  function selectMention(username: string) {
+    const ta = taRef.current; if (!ta || !mention) return;
+    const end = ta.selectionStart ?? draft.length;
+    const insert = `@${username} `;
+    const next = draft.slice(0, mention.start) + insert + draft.slice(end);
+    setDraft(next); setMention(null);
+    requestAnimationFrame(() => {
+      ta.focus(); const caret = mention.start + insert.length;
+      try { ta.setSelectionRange(caret, caret); } catch {}
+      ta.style.height = "auto"; ta.style.height = Math.min(130, ta.scrollHeight) + "px";
+    });
+  }
   // Entering a channel: pin to the bottom; the messages effect scrolls once the new channel's messages render.
   useEffect(() => { pinnedRef.current = true; restoreRef.current = null; switchAtRef.current = Date.now(); setUnread(0); }, [channel.id]); // eslint-disable-line
   useEffect(() => {
@@ -91,6 +119,17 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
     else if (!restoreRef.current && Date.now() - switchAtRef.current > 400) pinnedRef.current = false;
     if (el.scrollTop < 90) void loadOlder();
   }
+  // Jump to a mentioned message (clicked from Notifications): scroll it into view and flash it.
+  useEffect(() => {
+    if (!focusMessageId) return;
+    const el = document.getElementById(`msg-${focusMessageId}`);
+    if (!el) return;
+    pinnedRef.current = false;
+    setFlashId(focusMessageId);
+    el.scrollIntoView({ block: "center" });
+    const t = setTimeout(() => { setFlashId(null); onFocusHandled?.(); }, 2200);
+    return () => clearTimeout(t);
+  }, [focusMessageId, messages]); // eslint-disable-line
 
   const send = useCallback(async (content: string, files: File[], retryClientId?: string, retryMsg?: Message) => {
     const clientMsgId = retryClientId ?? crypto.randomUUID();
@@ -164,7 +203,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
           const prev = messages[i - 1];
           const grouped = !!prev && prev.userId === m.userId && !m.pending && !prev.pending && !m.failed && !prev.failed
             && Math.abs(+new Date(m.createdAt) - +new Date(prev.createdAt)) < 120_000;
-          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} />;
+          return <MessageRow key={m.id} m={m} me={me} grouped={grouped} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} flash={m.id === flashId} />;
         })}
       </div>
       {unread > 0 && <button className="new-pill" onClick={() => { scrollBottom(); setUnread(0); }}>{unread} new message{unread > 1 ? "s" : ""} ↓</button>}
@@ -182,11 +221,31 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
               ))}
             </div>
           )}
+          {mention && mentionOptions.length > 0 && (
+            <div className="mention-pop" role="listbox" aria-label="Mention a user">
+              {mentionOptions.map((u, i) => (
+                <button type="button" key={u.id} role="option" aria-selected={i === mentionIdx} className={i === mentionIdx ? "active" : ""}
+                  onMouseDown={(e) => { e.preventDefault(); selectMention(u.username); }}>
+                  <Avatar username={u.username} size={22} />@{u.username}
+                </button>
+              ))}
+            </div>
+          )}
           <textarea ref={taRef} rows={1} value={draft} placeholder={`Message ${channel.display_name}…  (paste an image with Ctrl+V)`}
             aria-label={`Message ${channel.display_name}`}
-            onChange={(e) => { setDraft(e.target.value); const t = e.target; t.style.height = "auto"; t.style.height = Math.min(130, t.scrollHeight) + "px"; }}
+            onChange={(e) => { setDraft(e.target.value); const t = e.target; t.style.height = "auto"; t.style.height = Math.min(130, t.scrollHeight) + "px"; syncMention(t); }}
+            onClick={(e) => syncMention(e.currentTarget)}
+            onKeyUp={(e) => { if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)) syncMention(e.currentTarget); }}
             onPaste={(e) => { const imgs = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/")); if (imgs.length) { e.preventDefault(); addFiles(imgs); } }}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); } }} />
+            onKeyDown={(e) => {
+              if (mention && mentionOptions.length) {
+                if (e.key === "ArrowDown") { e.preventDefault(); setMentionIdx((i) => (i + 1) % mentionOptions.length); return; }
+                if (e.key === "ArrowUp") { e.preventDefault(); setMentionIdx((i) => (i - 1 + mentionOptions.length) % mentionOptions.length); return; }
+                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); selectMention(mentionOptions[mentionIdx].username); return; }
+                if (e.key === "Escape") { setMention(null); return; }
+              }
+              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); }
+            }} />
           <div className="composer-row">
             <button className="icon-btn" aria-label="Attach a file" onClick={() => fileRef.current?.click()}>＋</button>
             <input ref={fileRef} type="file" multiple hidden accept="image/*,.pdf,.zip,.mp3,.ogg,.wav,.mp4,.webm,.txt"

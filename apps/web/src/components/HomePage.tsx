@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { type Channel } from "../lib/api";
+import { type Channel, type Notif } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
+import NotificationsPanel from "./NotificationsPanel";
 
 interface Props {
   me: any; channels: Channel[]; channelUsers: Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>;
   onEnter: (c: Channel) => void; onLocked: (c: Channel) => void;
   onProfile: () => void; onSettings: () => void; onLogout: () => void;
+  notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
 }
 
 export function AvatarStack({ users, max = 5 }: { users: { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]; max?: number }) {
@@ -23,8 +25,9 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
   );
 }
 
-export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout }: Props) {
+export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
+  const [showNotifs, setShowNotifs] = useState(false);
   const sorted = [...channels].sort((a, b) => a.required_exp - b.required_exp);
   const currentClass = [...sorted].reverse().find((c) => c.unlocked);
   const nextClass = sorted.find((c) => !c.unlocked);
@@ -40,8 +43,19 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
           <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
             <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
         </button>
+        <button className="icon-btn bell-btn" onClick={() => setShowNotifs((v) => !v)}
+          aria-label={`Notifications${notifUnread ? `, ${notifUnread} unread` : ""}`} title="Notifications">
+          🔔{notifUnread > 0 && <span className="bell-badge">{notifUnread > 99 ? "99+" : notifUnread}</span>}
+        </button>
         <button className="icon-btn" onClick={onSettings} aria-label="Settings" title="Settings">⚙</button>
         <button className="icon-btn" onClick={onLogout} aria-label="Log out" title="Log out">⏻</button>
+        {showNotifs && (
+          <>
+            <div className="notif-backdrop" onClick={() => setShowNotifs(false)} />
+            <NotificationsPanel className="home" notifications={notifications}
+              onOpen={(n) => { setShowNotifs(false); onOpenNotification?.(n); }} onMarkAll={() => onMarkAllNotifications?.()} />
+          </>
+        )}
       </header>
 
       <div className="home-scroll">

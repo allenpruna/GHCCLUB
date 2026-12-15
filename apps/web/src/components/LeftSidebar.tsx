@@ -1,14 +1,17 @@
-import { type Channel } from "../lib/api";
+import { useState } from "react";
+import { type Channel, type Notif } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
+import NotificationsPanel from "./NotificationsPanel";
 
 interface Props {
   channels: Channel[]; channelUsers?: Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>; activeId: string; me: any; onSelect: (c: Channel) => void;
   inVoice: boolean; muted: boolean; deafened: boolean;
   onToggleMute: () => void; onToggleDeafen: () => void; onLeaveVoice: () => void;
   onProfile: () => void; onSettings: () => void; onHome?: () => void; isHome?: boolean;
-}
-export default function LeftSidebar(p: Props) {
+  notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
+}export default function LeftSidebar(p: Props) {
+  const [showNotifs, setShowNotifs] = useState(false);
   const sorted = [...p.channels].sort((a: any, b: any) => (b.required_exp - a.required_exp));
   return (
     <>
@@ -64,13 +67,24 @@ export default function LeftSidebar(p: Props) {
           </div>
         </div>
       )}
-      <div style={{ display: "flex", borderTop: "1px solid var(--border)" }}>
+      <div style={{ display: "flex", borderTop: "1px solid var(--border)", position: "relative" }}>
         <button className="profile-bar" style={{ flex: 1, borderTop: 0 }} onClick={p.onProfile} aria-label="View profile">
           <Avatar username={p.me.username} avatarUrl={p.me.avatarUrl} presence />
           <span className="pmeta"><span className="pname" style={{ display: "block" }}>{p.me.username}</span>
             <span className="psub">Lv {p.me.level} · {p.me.exp} EXP</span></span>
         </button>
+        <button className="icon-btn bell-btn" style={{ alignSelf: "center" }} onClick={() => setShowNotifs((v) => !v)}
+          aria-label={`Notifications${p.notifUnread ? `, ${p.notifUnread} unread` : ""}`} title="Notifications">
+          🔔{(p.notifUnread ?? 0) > 0 && <span className="bell-badge">{(p.notifUnread ?? 0) > 99 ? "99+" : p.notifUnread}</span>}
+        </button>
         <button className="icon-btn" style={{ alignSelf: "center", marginRight: 10 }} onClick={p.onSettings} aria-label="Settings" title="Settings">⚙</button>
+        {showNotifs && (
+          <>
+            <div className="notif-backdrop" onClick={() => setShowNotifs(false)} />
+            <NotificationsPanel className="side" notifications={p.notifications ?? []}
+              onOpen={(n) => { setShowNotifs(false); p.onOpenNotification?.(n); }} onMarkAll={() => p.onMarkAllNotifications?.()} />
+          </>
+        )}
       </div>
     </>
   );

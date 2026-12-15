@@ -8,6 +8,7 @@ export interface QueueItem { id: string; title: string; artist: string; duration
 export interface MusicPoll { queueId: string; title: string; requestedBy: string; initiatedBy: string; initiatorName: string; startedAt: string; endsAt: string; durationSec: number; skipVotes: number; retainVotes: number; votes: Record<string, string> }
 export interface MusicState { nowPlaying: (QueueItem & { positionSec: number; serverNow: string }) | null; queue: QueueItem[]; poll?: MusicPoll | null }
 export interface Settings { micDeviceId?: string; speakerDeviceId?: string; micMutedByDefault?: boolean; outputVolume?: number; inputVolume?: number; accent?: string; compact?: boolean; reduceMotion?: boolean; soundNotifications?: boolean; desktopNotifications?: boolean; messageNotifications?: boolean }
+export interface Notif { id: string; userId: string; actorId: string; actorUsername: string; type: string; channelId: string; channelName: string | null; messageId: string | null; preview: string; createdAt: string; readAt: string | null }
 
 async function req<T = any>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { credentials: "include", headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) }, ...init });
@@ -39,6 +40,8 @@ export const api = {
     });
   },
   users: () => req<{ users: any[] }>("/api/users"),
+  notifications: () => req<{ notifications: Notif[]; unread: number }>("/api/notifications"),
+  readNotifications: (id?: string) => req<{ ok: boolean; unread: number }>("/api/notifications/read", { method: "POST", body: JSON.stringify(id ? { id } : {}) }),
   settings: () => req<{ settings: Settings }>("/api/me/settings"),
   saveSettings: (settings: Settings) => req("/api/me/settings", { method: "PUT", body: JSON.stringify({ settings }) }),
   profile: () => req("/api/me/profile"),
