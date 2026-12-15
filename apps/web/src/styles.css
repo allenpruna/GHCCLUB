@@ -103,7 +103,9 @@ button{cursor:pointer}
 .msg-row:hover .msg-actions{opacity:1}
 .msg-actions button{background:transparent;border:0;color:var(--muted);font-size:12.5px;padding:3px 6px;border-radius:5px}
 .msg-actions button:hover{background:#232a35;color:var(--text)}
-.attach-img{width:auto;max-width:min(360px,100%);border-radius:10px;border:1px solid var(--border);margin-top:6px;display:block;cursor:zoom-in}
+.attach-img{width:100%;height:auto;max-width:360px;border-radius:10px;border:1px solid var(--border);margin-top:6px;display:block;cursor:zoom-in}
+.attach-img:first-child{margin-top:0}
+.bubble:has(> .attach-img){max-width:min(386px,100%)}
 .attach-card{display:flex;gap:10px;align-items:center;background:rgba(16,18,22,.35);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:6px;max-width:100%;text-decoration:none;color:var(--text)}
 .attach-card:hover{border-color:#3a4556}
 .attach-card .aicon{font-size:23px}
