@@ -11,9 +11,6 @@ function expFor(d: string, score: number) { return d === "easy" ? score * 2 : d 
 
 export default function TypingGame({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<"menu" | "solo" | "duel" | "difficulty" | "result" | "wager">("menu");
-  const [opponent, setOpponent] = useState<any>(null);
-  const [wager, setWager] = useState(10);
-  const [users, setUsers] = useState<any[]>([]);
   const [difficulty, setDifficulty] = useState("");
   const [word, setWord] = useState("");
   const [input, setInput] = useState("");
@@ -21,20 +18,11 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   const [time, setTime] = useState(0);
   const [running, setRunning] = useState(false);
   const [feedback, setFeedback] = useState<"ok" | "bad" | null>(null);
+  const [users, setUsers] = useState<any[]>([]);
+  const [opponent, setOpponent] = useState<any>(null);
+  const [wager, setWager] = useState(10);
   const inputRef = useRef<HTMLInputElement>(null);
   const awardedRef = useRef(false);
-  useEffect(() => {
-    if (mode === "duel") {
-      api.users().then((r: any) => setUsers(r.users || [])).catch(() => {});
-    }
-  }, [mode]);
-  useEffect(() => {
-    if (mode === "result" && !awardedRef.current) {
-      awardedRef.current = true;
-      api.awardTypingExp(expFor(difficulty, score), `typing:${difficulty}:${Date.now()}`).catch(() => {});
-    }
-    if (running) awardedRef.current = false;
-  }, [mode, running, time, difficulty, score]);
 
   function startSolo(d: string) {
     setDifficulty(d);
@@ -49,22 +37,36 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   }
 
   useEffect(() => {
-    if (mode !== "solo" || !running) return;
-    const t = setInterval(() => {
-      setTime((v) => {
-        if (v <= 1) { setRunning(false); setMode("result"); return 0; }
-        return v - 1;
-      });
-    }, 1000);
-    return () => clearInterval(t);
+    if (mode === "duel") {
+      api.users().then((r: any) => setUsers(r.users || [])).catch(() => {});
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode === "solo" && running) {
+      const t = setInterval(() => {
+        setTime((v) => {
+          if (v <= 1) { setRunning(false); setMode("result"); return 0; }
+          return v - 1;
+        });
+      }, 1000);
+      return () => clearInterval(t);
+    }
   }, [mode, running]);
+
+  useEffect(() => {
+    if (mode === "result" && !awardedRef.current) {
+      awardedRef.current = true;
+      api.awardTypingExp(expFor(difficulty, score), `typing:${difficulty}:${Date.now()}`).catch(() => {});
+    }
+    if (running) awardedRef.current = false;
+  }, [mode, running, difficulty, score]);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const w = wordsFor(difficulty);
     if (input.trim().toLowerCase() === word) {
       setScore((s) => s + 1);
-      const w = wordsFor(difficulty);
       let next = w[Math.floor(Math.random() * w.length)];
       while (next === word && w.length > 1) next = w[Math.floor(Math.random() * w.length)];
       setWord(next);
@@ -78,10 +80,10 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420, background: "#2b1f14", border: "2px solid #8b6f47", color: "#ffffff", fontFamily: "Georgia, serif" }}>
-        <style>{`.wordsmith-btn{background:linear-gradient(180deg,#6b4a2f,#3e2a1a);border:1px solid #8b6f47;color:#f5e6c8;padding:12px;font-size:16px;border-radius:8px;cursor:pointer;transition:transform .1s,filter .15s}.wordsmith-btn:hover{filter:brightness(1.2);transform:translateY(-1px)}.wordsmith-btn:active{transform:translateY(1px)}`}</style>
-        <div className="modal-head" style={{ fontFamily: "Georgia, serif", justifyContent: "space-between" }}><h3 style={{ flex: 1, margin: 0, fontFamily: "Georgia, serif" }}>⚔️ Wordsmith ⚔️</h3><button className="mini-btn" onClick={onClose} style={{ marginLeft: "auto" }}>✕</button></div>
-        <div className="modal-body" style={{ textAlign: "center", fontFamily: "Georgia, serif" }}>
+      <style>{`.wordsmith-btn{background:linear-gradient(180deg,#6b4a2f,#3e2a1a);border:1px solid #8b6f47;color:#fff;padding:12px;font-size:16px;border-radius:8px;cursor:pointer;transition:transform .1s,filter .15s}.wordsmith-btn:hover{filter:brightness(1.2);transform:translateY(-1px)}.wordsmith-btn:active{transform:translateY(1px)}`}</style>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420, background: "#2b1f14", border: "2px solid #8b6f47", color: "#fff", fontFamily: "Georgia, serif" }}>
+        <div className="modal-head" style={{ justifyContent: "space-between" }}><h3 style={{ flex: 1, margin: 0 }}>⚔️ Wordsmith ⚔️</h3><button className="mini-btn" onClick={onClose} style={{ marginLeft: "auto" }}>✕</button></div>
+        <div className="modal-body" style={{ textAlign: "center" }}>
           {mode === "menu" && (
             <>
               <p style={{ color: "#d4b896", marginBottom: 16, fontSize: 20, fontWeight: 700 }}>CHOOSE A MODE</p>
@@ -93,11 +95,24 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
           )}
           {mode === "difficulty" && (
             <>
-              <p style={{ color: "var(--muted)", marginBottom: 16 }}>CHOOSE DIFFICULTY</p>
-              <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+              <p style={{ color: "#d4b896", marginBottom: 16, fontSize: 20, fontWeight: 700 }}>CHOOSE DIFFICULTY</p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
                 <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => startSolo("easy")}>EASY (10S)</button>
                 <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => startSolo("hard")}>HARD (20S)</button>
                 <button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => startSolo("calamity")}>CALAMITY (30S)</button>
+              </div>
+              <div style={{ marginTop: 12 }}><button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button></div>
+            </>
+          )}
+          {mode === "duel" && (
+            <>
+              <p style={{ color: "#d4b896", marginBottom: 12, fontSize: 18, fontWeight: 700 }}>CHOOSE OPPONENT</p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 220, overflow: "auto" }}>
+                {users.filter((u) => !u.isMe).map((u) => (
+                  <button key={u.id} className="wordsmith-btn" style={{ width: "100%" }} onClick={() => { setOpponent(u); setMode("wager"); }}>
+                    {u.username}
+                  </button>
+                ))}
               </div>
               <div style={{ marginTop: 12 }}><button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button></div>
             </>
@@ -110,17 +125,6 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
                 <button className="wordsmith-btn" style={{ flex: 1 }} onClick={() => setMode("duel")}>BACK</button>
                 <button className="wordsmith-btn" style={{ flex: 1 }} onClick={() => setMode("menu")}>SEND</button>
               </div>
-            </>
-          )}
-              <p style={{ color: "#d4b896", marginBottom: 12, fontSize: 18, fontWeight: 700 }}>CHOOSE OPPONENT</p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 220, overflow: "auto" }}>
-                {users.filter((u) => !u.isMe).map((u) => (
-                  <button key={u.id} className="wordsmith-btn" style={{ width: "100%" }} onClick={() => { setOpponent(u); setMode("wager"); }}>
-                    {u.username}
-                  </button>
-                ))}
-              </div>
-              <div style={{ marginTop: 12 }}><button className="wordsmith-btn" style={{ width: "100%" }} onClick={() => setMode("menu")}>BACK</button></div>
             </>
           )}
           {mode === "solo" && (
