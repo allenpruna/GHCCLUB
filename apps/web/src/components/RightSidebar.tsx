@@ -269,7 +269,7 @@ export default function RightSidebar(p: Props) {
 
   function changeVolume(v: number) {
     const pct = Math.max(0, Math.min(100, v));
-    const vol = Math.pow(pct / 100, 2);
+    const vol = Math.pow(pct / 100, 3);
     const nextMuted = pct === 0;
     volumeRef.current = vol; setVolume(vol);
     mutedRef.current = nextMuted; setMuted(nextMuted);
@@ -288,7 +288,7 @@ export default function RightSidebar(p: Props) {
   const queued = p.music.queue.filter((q) => q.status === "queued");
   const pollActive = !!np && !!p.music.poll && p.music.poll.queueId === np.id;
   const pollSecsLeft = pollActive ? Math.max(0, Math.ceil((new Date(p.music.poll!.endsAt).getTime() - Date.now()) / 1000)) : 0;
-  const volPct = muted ? 0 : Math.round(Math.sqrt(volume) * 100);
+  const volPct = muted ? 0 : Math.round(Math.cbrt(volume) * 100);
 
   return (
     <div className="right-col">
