@@ -17,6 +17,10 @@ async function req<T = any>(path: string, init?: RequestInit): Promise<T> {
   return data;
 }
 export const api = {
+  awardTypingExp: async (amount: number, dedupeKey: string) => {
+    const res = await fetch("/api/exp/typing", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amount, dedupeKey }) });
+    return res.json();
+  },
   me: () => req<{ user: User }>("/api/auth/me"),
   register: (b: { username: string; password: string; confirm: string; passcode: string }) =>
     req<{ user: User }>("/api/auth/register", { method: "POST", body: JSON.stringify(b) }),

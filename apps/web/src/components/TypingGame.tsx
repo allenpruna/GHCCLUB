@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { api } from "../lib/api";
 
 const EASY = ["speed", "focus", "react", "kilo", "class", "rapid", "arena", "quick"];
 const HARD = ["challenge", "keyboard", "accuracy", "velocity", "precision"];
@@ -17,6 +18,14 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
   const [time, setTime] = useState(0);
   const [running, setRunning] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const awardedRef = useRef(false);
+  useEffect(() => {
+    if (mode === "solo" && !running && time === 0 && !awardedRef.current) {
+      awardedRef.current = true;
+      api.awardTypingExp(expFor(difficulty, score), `typing:${difficulty}:${Date.now()}`).catch(() => {});
+    }
+    if (running) awardedRef.current = false;
+  }, [mode, running, time, difficulty, score]);
 
   function startSolo(d: string) {
     setDifficulty(d);

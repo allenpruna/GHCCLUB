@@ -176,4 +176,13 @@ export async function messageRoutes(app: FastifyInstance) {
     return { media: rows.map((a: any) => ({ id: a.id, kind: a.kind, filename: a.filename, mimeType: a.mime_type, sizeBytes: Number(a.size_bytes),
       url: `/api/files/${a.storage_key}`, thumbUrl: a.thumb_key ? `/api/files/thumb/${a.thumb_key}` : null, username: a.username, createdAt: a.created_at, messageId: a.message_id })) };
   });
+  app.post("/api/exp/typing", { preHandler: requireAuth }, async (req, reply) => {
+    const u = currentUser(req);
+    const { amount, dedupeKey } = req.body as any;
+    const amt = Math.max(0, Math.min(500, Number(amount) || 0));
+    if (!amt) return { awarded: 0 };
+    const key = dedupeKey || `typing:${u.id}:${Date.now()}`;
+    const res = await awardExp(u.id, amt, "typing", key);
+    return res;
+  });
 }
