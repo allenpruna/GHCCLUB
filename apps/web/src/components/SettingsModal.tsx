@@ -69,7 +69,13 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
   async function testMic() {
     if (testing) { stopTest(); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: s.micDeviceId ? { deviceId: { exact: s.micDeviceId } } : true });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: s.micDeviceId ? { deviceId: { exact: s.micDeviceId } } : true });
+      } catch (e: any) {
+        if (s.micDeviceId && (e?.name === "OverconstrainedError" || e?.name === "NotFoundError")) stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        else throw e;
+      }
       streamRef.current = stream; setTesting(true);
       const ctx = new AudioContext(); micCtxRef.current = ctx;
       if (s.speakerDeviceId && "setSinkId" in ctx) { try { await (ctx as any).setSinkId(s.speakerDeviceId); } catch {} }

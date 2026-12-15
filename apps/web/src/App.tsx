@@ -299,7 +299,15 @@ export default function App() {
       if (settingsRef.current.micMutedByDefault) { vm.setMuted(true); setMuted(true); }
       if (settingsRef.current.speakerDeviceId) await vm.setSpeaker(settingsRef.current.speakerDeviceId);
     } catch (e: any) {
-      setVoiceError("Microphone access was blocked. Allow microphone permission in your browser's site settings, then try again.");
+      const name = e?.name ?? "";
+      setVoiceError(
+        name === "NotAllowedError" ? "Microphone access was blocked. Allow microphone permission in your browser's site settings, then try again."
+        : name === "NotFoundError" ? "No microphone was found. Connect a microphone and try again."
+        : name === "OverconstrainedError" ? "Your selected microphone is unavailable. Choose a microphone in Settings, then try again."
+        : name === "NotReadableError" ? "Your microphone is busy or in use by another app. Close other apps using it, then try again."
+        : name === "NotSupportedError" ? "Microphone access isn't available here. Open the site over HTTPS (or on localhost) in a current browser."
+        : `Failed to access the microphone${name ? ` (${name})` : ""}. Please try again.`,
+      );
     }
   }
   function leaveVoice() { voiceRef.current?.stop(); setInVoice(false); setMuted(false); setDeafened(false); setVoicePeers([]); sendWS({ type: "voice_leave" }); }

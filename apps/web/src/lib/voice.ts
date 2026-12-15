@@ -23,10 +23,18 @@ export class VoiceManager {
 
   async start(channelId: string, micDeviceId?: string): Promise<MediaStream> {
     if (!this.localStream) {
-      this.localStream = await navigator.mediaDevices.getUserMedia({
-        audio: micDeviceId ? { deviceId: { exact: micDeviceId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true } : { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false,
-      });
+      if (!navigator.mediaDevices?.getUserMedia) throw new DOMException("Microphone API is not available in this browser context (HTTPS or localhost required).", "NotSupportedError");
+      const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      try {
+        this.localStream = await navigator.mediaDevices.getUserMedia({
+          audio: micDeviceId ? { deviceId: { exact: micDeviceId }, ...base } : base,
+          video: false,
+        });
+      } catch (e: any) {
+        if (micDeviceId && (e?.name === "OverconstrainedError" || e?.name === "NotFoundError")) {
+          this.localStream = await navigator.mediaDevices.getUserMedia({ audio: base, video: false });
+        } else throw e;
+      }
     }
     this.send({ type: "voice_join", channelId });
     return this.localStream;
@@ -49,7 +57,13 @@ export class VoiceManager {
   }
   async switchMic(deviceId: string) {
     if (!this.localStream) return;
-    const ns = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true } });
+    let ns: MediaStream;
+    try {
+      ns = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true } });
+    } catch (e: any) {
+      if (e?.name === "OverconstrainedError" || e?.name === "NotFoundError") ns = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      else throw e;
+    }
     const track = ns.getAudioTracks()[0];
     const sender = [...this.peers.values()].flatMap((p) => p.pc.getSenders().filter((s) => s.track?.kind === "audio"));
     for (const s of sender) await s.replaceTrack(track);
