@@ -359,7 +359,7 @@ export default function RightSidebar(p: Props) {
                       ? <img src={`https://i.ytimg.com/vi/${np.source_ref}/hqdefault.jpg`} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
                       : np.thumb_key ? <img src={`/api/files/thumb/${np.thumb_key}`} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }} /> : "🎵"}
                   </div>
-                  <div style={{ minWidth: 0 }}>
+                  <div className="np-meta" style={{ minWidth: 0 }}>
                     <div className="np-title">{np.title}</div>
                     <div className="np-artist">{np.artist || "Unknown artist"}</div>
                     <div className="np-req">requested by {np.requester ?? "someone"}</div>
@@ -377,11 +377,11 @@ export default function RightSidebar(p: Props) {
                   <span className="np-vol-val">{volPct}%</span>
                 </div>
                 {blocked && np.started_at && <button className="mini-btn primary" onClick={playLocal}>🔊 Tap to listen</button>}
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div className="np-skip-row">
                   {pollActive
-                    ? <button className="mini-btn" disabled title="A skip vote is running — vote in the poll in the middle of the chat">🗳 Voting… {pollSecsLeft}s</button>
-                    : <button className="mini-btn" onClick={() => act(() => api.startSkipVote(p.channelId))} title="Start a 30-second skip-vs-retain vote for everyone in this channel">🗳 Vote to skip</button>}
-                  {isStaff && <button className="mini-btn danger" onClick={() => act(() => api.clearQueue(p.channelId))}>Clear queue</button>}
+                    ? <button className="mini-btn np-skip-btn" disabled title="A skip vote is running — vote in the poll in the middle of the chat">🗳 Voting… {pollSecsLeft}s</button>
+                    : <button className="mini-btn primary np-skip-btn" onClick={() => act(() => api.startSkipVote(p.channelId))} title="Start a 30-second skip-vs-retain vote for everyone in this channel">🗳 Vote to skip</button>}
+                  {isStaff && <button className="mini-btn danger np-clear-btn" onClick={() => act(() => api.clearQueue(p.channelId))}>Clear queue</button>}
                 </div>
               </div>
               <div className="queue-block">
@@ -396,7 +396,6 @@ export default function RightSidebar(p: Props) {
                           <span className="qt">{q.title}{q.artist ? ` — ${q.artist}` : ""} <span style={{ color: "var(--muted)" }}>({q.requester})</span></span>
                           {q.duration_sec > 0 && <span style={{ color: "var(--muted)" }}>{fmtDur(q.duration_sec)}</span>}
                           {q.source === "youtube" && <span title="YouTube" aria-label="YouTube">▶️</span>}
-                          {(isStaff || q.requested_by === p.me.id) && <button aria-label="Remove from queue" onClick={() => act(() => api.removeTrack(p.channelId, q.id))}>✕</button>}
                         </div>
                       ))}
                     </div>

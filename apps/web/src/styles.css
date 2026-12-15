@@ -174,13 +174,14 @@ button{cursor:pointer}
 .media-thumb .cap{font-size:9.5px;color:var(--muted);padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .now-playing{display:flex;flex-direction:column;gap:9px}
 .np-top{display:flex;gap:11px;align-items:center}
+.np-meta{flex:1;text-align:center}
 .np-art{width:52px;height:52px;border-radius:9px;background:linear-gradient(135deg,#1d3a2c,#173047);display:grid;place-items:center;font-size:22px;flex:none}
 .np-title{font-weight:700;font-size:14px;line-height:1.25}
 .np-artist{font-size:12px;color:var(--muted)}
 .np-req{font-size:11px;color:var(--accent2)}
 .np-progress{height:6px;background:#232a35;border-radius:99px;overflow:hidden}
 .np-progress>i{display:block;height:100%;background:var(--accent)}
-.np-times{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)}
+.np-times{display:flex;justify-content:center;gap:12px;font-size:10.5px;color:var(--muted)}
 .np-controls{display:flex;align-items:center;gap:8px}
 .np-controls input[type=range]{flex:1;min-width:0;accent-color:var(--accent)}
 .np-vol-val{font-size:11px;color:var(--muted);width:34px;text-align:right;flex:none}
@@ -189,13 +190,14 @@ button{cursor:pointer}
 .yt-wrap iframe{width:100%;height:100%;display:block;border:0}
 .queue-item{display:flex;gap:8px;align-items:center;font-size:12px;padding:5px 7px;border-radius:7px;background:#171d25}
 .queue-item .qt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.queue-item button{background:transparent;border:0;color:var(--muted);font-size:12px}
-.queue-item button:hover{color:var(--danger)}
 .mini-btn{background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:5px 10px;font-size:12px;color:var(--text)}
 .mini-btn:hover{border-color:#3a4556}
 .mini-btn.primary{background:var(--accent);color:#06281b;border-color:var(--accent);font-weight:700}
 .mini-btn.danger:hover{color:var(--danger)}
 .mini-btn:disabled{opacity:.55;cursor:default}
+.np-skip-row{display:flex;flex-direction:column;gap:6px}
+.np-skip-btn{width:100%;text-align:center;padding:8px 10px}
+.np-clear-btn{align-self:center}
 .skip-poll{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:60;width:min(370px,88%);background:var(--panel);border:1px solid var(--accent);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.55);padding:18px 18px 14px;text-align:center;display:flex;flex-direction:column;gap:8px}
 .skip-poll-title{font-size:17px;font-weight:800}
 .skip-poll-head{display:flex;align-items:center;gap:10px}

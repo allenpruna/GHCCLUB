@@ -57,7 +57,6 @@ export const api = {
     const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error ?? "Could not queue track"); return d;
   },
   musicStreamUrl: (queueId: string) => req<{ url: string }>(`/api/music/stream/${queueId}`),
-  removeTrack: (ch: string, qid: string) => req(`/api/channels/${ch}/music/${qid}/remove`, { method: "POST" }),
   skipTrack: (ch: string) => req(`/api/channels/${ch}/music/skip`, { method: "POST" }),
   clearQueue: (ch: string) => req(`/api/channels/${ch}/music/clear`, { method: "POST" }),
   reportDuration: (ch: string, qid: string, durationSec: number) => req(`/api/channels/${ch}/music/${qid}/duration`, { method: "POST", body: JSON.stringify({ durationSec }) }),

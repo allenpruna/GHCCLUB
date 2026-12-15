@@ -183,21 +183,10 @@ export async function musicRoutes(app: FastifyInstance) {
     return reply.send(fs.createReadStream(p));
   });
 
-  const staffOrOwner = async (req: any, reply: any, item: any) => {
-    const u = currentUser(req);
-    if (item.requested_by !== u.id && !isStaff(u)) { reply.code(403).send({ error: "Only the requester or staff can do that" }); return false; }
-    return true;
-  };
-
-  app.post("/api/channels/:id/music/:qid/remove", { preHandler: requireAuth }, async (req, reply) => {
-    const { id, qid } = req.params as any;
-    const item = (await q(`SELECT * FROM music_queue WHERE id=$1 AND channel_id=$2`, [qid, id])).rows[0];
-    if (!item) return reply.code(404).send({ error: "Not found" });
-    if (!(await staffOrOwner(req, reply, item))) return;
-    if (item.status === "playing") return reply.code(400).send({ error: "Use a skip vote to end the playing track" });
-    await q(`UPDATE music_queue SET status='removed' WHERE id=$1`, [qid]);
-    music.broadcastMusic(id); return { ok: true };
-  });
+  // Removing individual queued tracks is disabled: the playing track ends
+  // via the skip vote, and staff can still clear the whole queue (/clear).
+  app.post("/api/channels/:id/music/:qid/remove", { preHandler: requireAuth }, async (_req: any, reply: any) =>
+    reply.code(410).send({ error: "Removing queued songs is disabled — use “Vote to skip” for the playing track" }));
 
   // A client playing a YouTube embed reports its real duration so progress/auto-advance work for everyone.
   app.post("/api/channels/:id/music/:qid/duration", { preHandler: requireAuth }, async (req, reply) => {
