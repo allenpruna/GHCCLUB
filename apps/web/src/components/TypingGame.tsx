@@ -34,6 +34,7 @@ export default function TypingGame({ onClose }: { onClose: () => void }) {
     setScore(0);
     setTime(timeFor(d));
     setRunning(true);
+    awardedRef.current = false;
     const w = wordsFor(d);
     setWord(w[Math.floor(Math.random() * w.length)]);
     setTimeout(() => inputRef.current?.focus(), 0);
