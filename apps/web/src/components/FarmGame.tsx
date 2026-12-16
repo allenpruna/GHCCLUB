@@ -1194,7 +1194,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 <button className="farm-mini-btn" onClick={() => setPanel(null)} style={{ flex: "none" }}>✕ Close</button>
               </div>
               <div style={{ maxHeight: "420px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
-                {Object.entries(SEEDS).map(([seedId, s]) => {
+                {[...Object.entries(SEEDS)].sort((a, b) => a[1].shopPrice - b[1].shopPrice).map(([seedId, s]) => {
                   const listing = (farm.seedShop?.listings ?? []).find((l: any) => l.seedId === seedId);
                   const alreadyBought = !!listing?.bought;
                   const inStock = !!listing && !alreadyBought;
