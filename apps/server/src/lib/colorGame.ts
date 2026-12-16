@@ -34,6 +34,7 @@ export interface ColorGame {
   votes: Map<string, boolean>; // userId -> true(yes)/false(no)
   voteEndsAt: number | null;
   voters: string[]; // eligible voters: players (bettors) of the concluded round
+  lastPlayerResults: any[]; // shared results of the last settled round (for late joiners)
 }
 
 const games = new Map<string, ColorGame>();
@@ -130,6 +131,7 @@ function startNewBettingRound(game: ColorGame) {
   game.votes.clear();
   game.voteEndsAt = null;
   game.voters = [];
+  game.lastPlayerResults = [];
   const now = Date.now();
   game.bettingEndsAt = now + BETTING_WINDOW_MS;
 
@@ -172,6 +174,7 @@ export async function createGame(conn: Conn, channelId: string): Promise<ColorGa
     votes: new Map(),
     voteEndsAt: null,
     voters: [],
+    lastPlayerResults: [],
   };
   games.set(game.id, game);
 
@@ -334,6 +337,8 @@ async function finishGame(game: ColorGame) {
       totalBet: result.totalBet,
     };
   });
+
+  game.lastPlayerResults = playerResults;
 
   broadcastToChannel(game.channelId, {
     type: "color_game_finish",
@@ -504,5 +509,6 @@ export function getGameStateForChannel(channelId: string) {
     voteEndsAt: game.voteEndsAt,
     players: game.voters,
     playerCount: game.voters.length,
+    playerResults: game.lastPlayerResults,
   };
 }

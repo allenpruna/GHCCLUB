@@ -182,8 +182,16 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
           // Also update acceptedGameId via a callback or by dispatching to parent
           // For now, we'll rely on gameIdRef.current for mine checks
           setTimeLeft(s.timeLeft ?? 0);
-          setPhase(s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : s.status === "results" ? "result" : s.status === "voting" ? "result" : "idle");
-          setShowStartButton(false);
+          const mappedPhase: Phase = s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : s.status === "results" || s.status === "voting" ? "result" : "idle";
+          setPhase(mappedPhase);
+          if (mappedPhase === "idle") {
+            // Unknown/ended status — fall back to the start screen instead of a blank body
+            setShowStartButton(true);
+            setGameId(null); gameIdRef.current = null;
+            setVoteState(null);
+          } else {
+            setShowStartButton(false);
+          }
           setIsCollapsed(false);
           
           // Convert bets from Map-like object to Record
@@ -204,6 +212,24 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
             if (s.status === "spinning") {
               setSpinningIndex(s.diceResults.length - 1);
             }
+          }
+
+          // Late joiners during voting/results: synthesize this round's result
+          // and shared standings from the snapshot so the result view (and the
+          // vote box inside it) renders instead of a blank popup.
+          if (mappedPhase === "result" && Array.isArray(s.diceResults) && s.diceResults.length) {
+            const dice = s.diceResults as ColorId[];
+            const myBets: any[] = Array.isArray(s.bets?.[me.id]) ? s.bets[me.id] : [];
+            let winnings = 0;
+            const byColor = new Map<string, number>();
+            for (const b of myBets) byColor.set(b.color, (byColor.get(b.color) ?? 0) + (b.amount ?? 0));
+            for (const [color, amount] of byColor) {
+              const matches = dice.filter((c) => c === color).length;
+              if (matches > 0) winnings += amount * (matches === 1 ? 2 : matches === 2 ? 3 : 4);
+            }
+            const maxMatches = Math.max(...dice.map((c) => dice.filter((x) => x === c).length), 0);
+            setResult({ matches: maxMatches, winnings, totalBet: myBets.reduce((a: number, b: any) => a + (b.amount ?? 0), 0), diceResults: dice });
+            if (Array.isArray(s.playerResults)) setPlayerResults(s.playerResults);
           }
 
           // Handle voting state for late joiners
@@ -468,7 +494,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
     transition: "max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s",
   };
 
-  if (phase === "idle" && showStartButton && !gameId) {
+  if (phase === "idle") {
     return (
       <div style={containerStyle}>
         <div style={headerStyle} onClick={handleCollapse}>
@@ -686,10 +712,10 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
           </div>
         )}
         
-        {phase === "result" && result && (
+        {phase === "result" && (result || voteState) && (
           <div style={{display: "flex", flexDirection: "column", alignItems: "center", gap: 12, padding: "14px 10px", textAlign: "center"}}>
             <div style={{display: "flex", gap: 8, justifyContent: "center", marginBottom: 6}}>
-              {result.diceResults.map((color, i) => {
+              {(result?.diceResults?.length ? result.diceResults : diceResults).map((color, i) => {
                 const c = COLORS.find(x => x.id === color);
                 return (
                   <div key={i} style={{
@@ -746,7 +772,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
                   })}
                 </div>
               </div>
-            ) : (
+            ) : result ? (
               // Individual result view
               <div style={{display: "flex", flexDirection: "column", alignItems: "center", gap: 12}}>
                 <div style={{
@@ -782,7 +808,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
                   }}>Session: {totalWinnings >= 0 ? "+" : ""}{totalWinnings.toLocaleString()} EXP</div>
                 )}
               </div>
-            )}
+            ) : null}
             
             <div style={{fontSize: 11, color: "#ffaa00", marginTop: 8}}>
               {voteState ? "Waiting for players to vote…" : "Next round starting…"}
