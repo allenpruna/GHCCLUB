@@ -591,6 +591,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   placingEggRef.current = placingEggId;
   const hatchRafRef = useRef(0);
   const hatchStartRef = useRef(0);
+  const wasSpinningRef = useRef(false);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -1162,19 +1163,23 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   useEffect(() => { rebuildRef.current?.(); }, [farm, now]);
 
   useEffect(() => {
-    if (!hatchRoulette?.spinning || hatchRoulette.landed) return;
-    const start = Date.now();
-    hatchStartRef.current = start;
+    const isSpinning = !!hatchRoulette?.spinning && !hatchRoulette.landed;
+    if (isSpinning && !wasSpinningRef.current) {
+      hatchStartRef.current = Date.now();
+    }
+    wasSpinningRef.current = isSpinning;
+    if (!isSpinning) return;
+    const start = hatchStartRef.current;
     const loop = () => {
       if (!hatchRoulette?.spinning || hatchRoulette.landed) return;
       const elapsed = Date.now() - start;
-      if (elapsed >= 3000) {
+      if (elapsed >= 4000) {
         setHatchRoulette((prev) => (prev ? { ...prev, spinning: false, landed: true } : null));
         return;
       }
-      const progress = elapsed / 3000;
       setHatchRoulette((prev) => (prev ? { ...prev, petType: pickWeightedPet() } : null));
-      const delay = Math.max(30, 50 + progress * 250);
+      const progress = elapsed / 4000;
+      const delay = Math.max(30, 50 + progress * 300);
       hatchRafRef.current = setTimeout(loop, delay) as unknown as number;
     };
     hatchRafRef.current = setTimeout(loop, 50) as unknown as number;
