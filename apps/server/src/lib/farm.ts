@@ -400,34 +400,39 @@ async function snapshot(ownerId: string) {
     windowStart, resetsAt: windowStart + SEED_SHOP_WINDOW_MS,
     listings: seedShopListings(windowStart).map((l) => ({ ...l, bought: boughtSet.has(l.seedId) })),
   };
-  // Egg shop
-  const eggWindowStart = eggShopWindowStart();
-  const eggBoughtRows = (await q(
-    `SELECT egg_type, qty FROM farm_egg_shop_buys WHERE user_id = $1 AND window_start = $2`, [ownerId, eggWindowStart])).rows;
-  const eggBoughtSet = new Set(eggBoughtRows.map((r: any) => String(r.egg_type)));
-  const eggShop = {
-    windowStart: eggWindowStart, resetsAt: eggWindowStart + EGG_SHOP_WINDOW_MS,
-    listings: eggShopListings(eggWindowStart).map((l) => ({ ...l, bought: eggBoughtSet.has(l.eggId) })),
-  };
-  // Placed eggs
-  const placedEggs = (await q(
-    `SELECT egg_type, pet_type, pet_size, pet_rarity, base_exp_per_min, placed_at, ready_at, x, z, collected, collected_at
-     FROM farm_placed_eggs WHERE user_id = $1`, [ownerId])).rows;
-  const eggs: Record<string, any> = {};
-  for (const r of placedEggs) {
-    eggs[r.egg_type] = {
-      petType: r.pet_type ?? null,
-      petSize: r.pet_size ?? null,
-      petRarity: r.pet_rarity ?? "normal",
-      baseExpPerMin: Number(r.base_exp_per_min ?? 5),
-      placedAt: toMs(r.placed_at) ?? 0,
-      readyAt: toMs(r.ready_at) ?? 0,
-      x: Number(r.x ?? 0),
-      z: Number(r.z ?? 0),
-      collected: !!r.collected,
-      collectedAt: toMs(r.collected_at) ?? null,
-    };
-  }
+  // Egg shop (tables may not exist until migration 016 is applied)
+  let eggShopList: Array<{ eggId: string; qty: number; pricePerEgg: number; totalPrice: number }> = [];
+  let eggBoughtSet = new Set<string>();
+  try {
+    const eggWindowStart = eggShopWindowStart();
+    const eggBoughtRows = (await q(
+      `SELECT egg_type, qty FROM farm_egg_shop_buys WHERE user_id = $1 AND window_start = $2`, [ownerId, eggWindowStart])).rows;
+    eggBoughtSet = new Set(eggBoughtRows.map((r: any) => String(r.egg_type)));
+    eggShopList = eggShopListings(eggWindowStart).map((l) => ({ ...l, bought: eggBoughtSet.has(l.eggId) }));
+  } catch { /* egg shop tables not yet migrated */ }
+
+  // Placed eggs (tables may not exist until migration 016 is applied)
+  let eggs: Record<string, any> = {};
+  try {
+    const placedEggs = (await q(
+      `SELECT egg_type, pet_type, pet_size, pet_rarity, base_exp_per_min, placed_at, ready_at, x, z, collected, collected_at
+       FROM farm_placed_eggs WHERE user_id = $1`, [ownerId])).rows;
+    for (const r of placedEggs) {
+      eggs[r.egg_type] = {
+        petType: r.pet_type ?? null,
+        petSize: r.pet_size ?? null,
+        petRarity: r.pet_rarity ?? "normal",
+        baseExpPerMin: Number(r.base_exp_per_min ?? 5),
+        placedAt: toMs(r.placed_at) ?? 0,
+        readyAt: toMs(r.ready_at) ?? 0,
+        x: Number(r.x ?? 0),
+        z: Number(r.z ?? 0),
+        collected: !!r.collected,
+        collectedAt: toMs(r.collected_at) ?? null,
+      };
+    }
+  } catch { /* placed eggs table not yet migrated */ }
+
   return {
     ownerId, ownerUsername: st.username,
     unlockedPlots: st.unlocked_plots,
@@ -438,7 +443,11 @@ async function snapshot(ownerId: string) {
     })),
     bag,
     seedShop,
-    eggShop,
+    eggShop: {
+      windowStart: eggShopWindowStart(),
+      resetsAt: eggShopWindowStart() + EGG_SHOP_WINDOW_MS,
+      listings: eggShopList,
+    },
     eggs,
     decorations: normalizeDecorations(st.decorations),
     ownedLandscapes: Array.isArray(st.owned_landscapes) ? st.owned_landscapes : [],
