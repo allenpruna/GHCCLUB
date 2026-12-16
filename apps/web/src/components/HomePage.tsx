@@ -55,10 +55,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
   const lbRows = (list: any[], expOf: (u: any) => number, prefix = "") => list.map((u, i) => (
     <div key={u.id} className={`lb-row rank${i + 1}`}>
       <span className="lb-rank" aria-label={`Rank ${i + 1}`}>{i + 1}</span>
-      <span className="lb-avatar">
-        <Avatar username={u.username} avatarUrl={u.avatarUrl} size={i === 0 ? 44 : 32} presence={u.online ? "online" : "offline"} />
-        {i === 0 && <span className="lb-crown" aria-hidden>👑</span>}
-      </span>
+      <Avatar username={u.username} avatarUrl={u.avatarUrl} size={i === 0 ? 44 : 32} presence={u.online ? "online" : "offline"} />
       <span className="lb-name">{u.username}</span>
       <span className="lb-exp">{prefix}{(expOf(u) ?? 0).toLocaleString()} EXP</span>
     </div>
