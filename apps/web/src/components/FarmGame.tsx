@@ -43,10 +43,10 @@ const SEEDS: Record<string, { name: string; emoji: string; shopPrice: number; sp
 };
 /** Landscape/ground skins mirror (Landscape Architect): id, name, emoji, price. Dirt is free/default. */
 const LANDSCAPES: Record<string, { name: string; emoji: string; price: number; color: number; roughness?: number; metalness?: number }> = {
-  dirt: { name: "Dirt", emoji: "🟤", price: 0, color: 0x97744f, roughness: 0.95 },
+  dirt: { name: "Dirt", emoji: "🟤", price: 0, color: 0x8b6b42, roughness: 0.95 },
   grass: { name: "Grass", emoji: "🟢", price: 500, color: 0x4cb85c, roughness: 0.9 },
   cement: { name: "Cement", emoji: "⬜", price: 500, color: 0x9aa0a3, roughness: 0.85, metalness: 0.15 },
-  barn: { name: "Barn Floor", emoji: "🪵", price: 500, color: 0x8a5f3c, roughness: 0.98 },
+  barn: { name: "Barn Floor", emoji: "🪵", price: 500, color: 0x5d3a1a, roughness: 0.98 },
 };
 const RARITIES = [
   { id: "default", suffix: "", label: "Normal", priceMult: 1, chance: "76.99%" },
