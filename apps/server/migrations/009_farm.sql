@@ -3,8 +3,8 @@
 -- tickers run server-side and restarts don't disturb growing crops.
 CREATE TABLE IF NOT EXISTS farm_state (
   user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  unlocked_plots INTEGER NOT NULL DEFAULT 6,
-  unlocked_animal_slots INTEGER NOT NULL DEFAULT 2,
+  unlocked_plots INTEGER NOT NULL DEFAULT 2,
+  unlocked_animal_slots INTEGER NOT NULL DEFAULT 1,
   decorations JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 

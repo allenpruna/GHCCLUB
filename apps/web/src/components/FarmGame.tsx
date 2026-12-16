@@ -36,7 +36,7 @@ const DECORATIONS: Record<string, { name: string; emoji: string; cost: number }>
 const PLOT_UNLOCK_COSTS = [40, 90, 180, 320, 520, 800, 1200]; // plots 2..8
 const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900]; // pens 2..5
 const START_PLOTS = 2;
-const START_ANIMAL_SLOTS = 2;
+const START_ANIMAL_SLOTS = 1;
 /** Housing slot -> resident animal & home style: coop, pig pen, coop, horse den, pig pen, cow pasture. */
 const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow"];
 const HOME_TYPES = ["coop", "pigpen", "coop", "den", "pigpen", "pasture"];
@@ -401,6 +401,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const [selectedCrop, setSelectedCrop] = useState<string>("carrot");
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingUnlock, setPendingUnlock] = useState<null | { kind: "plot" | "pen"; index: number; cost: number }>(null);
+  const [selectedHomeSlot, setSelectedHomeSlot] = useState<number | null>(null);
+  const rotateHomeRef = useRef<((delta: number) => void) | null>(null);
+  const selectHomeRef = useRef<((slot: number | null) => void) | null>(null);
   const [now, setNow] = useState(Date.now());
   const handledNonceRef = useRef(0);
   const viewingRef = useRef(me.id);
@@ -525,6 +528,42 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     let farmGroup: THREE.Group | null = null;
     let clickTargets: THREE.Object3D[] = [];
     let decoTargets: THREE.Object3D[] = [];
+    let homeTargets: THREE.Object3D[] = [];
+    const homeGroups = new Map<number, THREE.Group>();
+    let selectedSlotLocal: number | null = null;
+
+    // Selection ring shown under the selected home.
+    const selRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.8, 2.05, 40),
+      new THREE.MeshBasicMaterial({ color: 0xf5c542, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
+    );
+    selRing.rotation.x = -Math.PI / 2;
+    selRing.position.y = 0.09;
+    selRing.visible = false;
+    scene.add(selRing);
+
+    const selectHome = (slot: number | null) => {
+      selectedSlotLocal = slot;
+      setSelectedHomeSlot(slot);
+    };
+    selectHomeRef.current = selectHome;
+    const rotateSelected = (delta: number) => {
+      if (selectedSlotLocal === null) return;
+      const hg = homeGroups.get(selectedSlotLocal);
+      if (!hg) return;
+      hg.rotation.y += delta;
+      const twoPi = Math.PI * 2;
+      const rot = Math.round((((hg.rotation.y % twoPi) + twoPi) % twoPi) * 100) / 100;
+      sendWSRef.current({
+        type: "farm_place_home", slotIndex: selectedSlotLocal,
+        x: Math.round(hg.position.x * 100) / 100, z: Math.round(hg.position.z * 100) / 100, rot,
+      });
+    };
+    rotateHomeRef.current = rotateSelected;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "r" || e.key === "R") rotateSelected(e.shiftKey ? -Math.PI / 4 : Math.PI / 4);
+    };
+    window.addEventListener("keydown", onKey);
     const plotAnims = new Map<number, PlotAnim>();
     const animalAnims: AnimalAnim[] = [];
     const bobSprites: THREE.Sprite[] = [];
@@ -536,6 +575,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       farmGroup = new THREE.Group();
       clickTargets = [];
       decoTargets = [];
+      homeTargets = [];
+      homeGroups.clear();
       plotAnims.clear();
       animalAnims.length = 0;
       bobSprites.length = 0;
@@ -543,6 +584,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       pulseMats = [];
       const f = farmRef.current;
       if (f) {
+        if (f.ownerId !== meRef.current) selectHome(null);
         const mine = f.ownerId === meRef.current;
         // Plots
         for (const p of f.plots) {
@@ -595,22 +637,21 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           farmGroup.add(g);
           clickTargets.push(g);
         }
-        // Animal homes (west side): coop / pig pen / horse den / cow pasture per slot.
+        // Built animal homes only (west side): placed/rotated by the owner, draggable.
         for (const a of f.animals) {
-          const { x, z } = HOME_POS(a.slot);
+          if (!a.unlocked) continue; // unbuilt homes aren't shown — buy them from the bar below
+          const hl = f.homeLayout?.[a.slot] ?? {};
+          const def = HOME_POS(a.slot);
+          const hx = Number(hl.x), hz = Number(hl.z), hrot = Number(hl.rot);
+          const x = Number.isFinite(hx) ? hx : def.x;
+          const z = Number.isFinite(hz) ? hz : def.z;
           const homeType = HOME_TYPES[a.slot] ?? "pasture";
           const g = new THREE.Group();
           g.position.set(x, 0, z);
-          g.rotation.y = Math.PI / 2; // face the field (local +z -> world +x)
-          g.userData = { kind: "pen", slot: a.slot };
-          const home = buildHome(homeType);
-          if (!a.unlocked) grayify(home);
-          g.add(home);
-          if (!a.unlocked) {
-            const lock = emojiSprite("🔒", 0.85);
-            lock.position.set(0, 2.2, 0.6);
-            g.add(lock);
-          } else if (a.animalId) {
+          g.rotation.y = Number.isFinite(hrot) ? hrot : Math.PI / 2;
+          g.userData = { kind: "pen", slot: a.slot, dragKind: "home" };
+          g.add(buildHome(homeType));
+          if (a.animalId) {
             const lp = ANIMAL_LOCAL_POS[homeType];
             const mesh = buildAnimalMesh(a.animalId);
             mesh.position.set(lp.x, lp.y, lp.z);
@@ -628,6 +669,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           }
           farmGroup.add(g);
           clickTargets.push(g);
+          homeTargets.push(g);
+          homeGroups.set(a.slot, g);
         }
         // Decorations: placed instances at server-stored positions (draggable in own farm).
         const order = ["tree", "flowers", "fence", "pond", "statue"];
@@ -649,7 +692,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             const deco = buildDecoration(id);
             deco.position.set(instances[k].x, 0.05, instances[k].z);
             deco.rotation.y = decoCounter * 0.7;
-            deco.userData = { kind: "deco", decorationId: id, instanceIndex: k };
+            deco.userData = { kind: "deco", dragKind: "deco", decorationId: id, instanceIndex: k };
             farmGroup.add(deco);
             clickTargets.push(deco);
             decoTargets.push(deco);
@@ -670,7 +713,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     let dragged = false;
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.05);
     const tmpV = new THREE.Vector3();
-    interface DecoDrag { group: THREE.Group; decorationId: string; instanceIndex: number; pointerId: number; offX: number; offZ: number; origX: number; origZ: number }
+    interface DecoDrag { group: THREE.Group; dragKind: string; decorationId: string; instanceIndex: number; slot: number; pointerId: number; offX: number; offZ: number; origX: number; origY: number; origZ: number; moved: boolean }
     let decoDrag: DecoDrag | null = null;
     const setRay = (clientX: number, clientY: number) => {
       const rect = canvas.getBoundingClientRect();
@@ -681,14 +724,14 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       setRay(clientX, clientY);
       return raycaster.ray.intersectPlane(groundPlane, tmpV) ? tmpV : null;
     };
-    const pickDeco = (clientX: number, clientY: number): THREE.Group | null => {
+    const pickDraggable = (clientX: number, clientY: number): THREE.Group | null => {
       const f = farmRef.current;
-      if (!f || f.ownerId !== meRef.current) return null; // only the owner drags decorations
+      if (!f || f.ownerId !== meRef.current) return null; // only the owner drags farm objects
       setRay(clientX, clientY);
-      const hits = raycaster.intersectObjects(decoTargets, true);
+      const hits = raycaster.intersectObjects([...decoTargets, ...homeTargets], true);
       if (!hits.length) return null;
       let node: THREE.Object3D | null = hits[0].object;
-      while (node && node.userData?.kind !== "deco") node = node.parent;
+      while (node && !node.userData?.dragKind) node = node.parent;
       return (node as THREE.Group | null) ?? null;
     };
     const clampGoal = () => {
@@ -700,7 +743,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       if (!f) return;
       setRay(clientX, clientY);
       const hits = raycaster.intersectObjects(clickTargets, true);
-      if (!hits.length) return;
+      if (!hits.length) { selectHome(null); return; }
       let node: THREE.Object3D | null = hits[0].object;
       while (node && !node.userData?.kind) node = node.parent;
       if (!node) return;
@@ -727,14 +770,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         }
       } else if (node.userData.kind === "pen") {
         const a = f.animals.find((aa: any) => aa.slot === node!.userData.slot);
-        if (!a || !mine) return;
-        if (!a.unlocked) {
-          if (a.slot === f.unlockedAnimalSlots) {
-            setPendingUnlock({ kind: "pen", index: a.slot, cost: ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS] });
-          }
+        if (!a || !a.unlocked || !mine) return;
+        if (a.animalId && a.readyAt && a.readyAt <= Date.now()) {
+          send({ type: "farm_collect", slotIndex: a.slot });
           return;
         }
-        if (a.animalId && a.readyAt && a.readyAt <= Date.now()) send({ type: "farm_collect", slotIndex: a.slot });
+        selectHome(a.slot);
       }
     };
     const onDown = (e: PointerEvent) => {
@@ -742,20 +783,22 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) {
         downAt = { x: e.clientX, y: e.clientY }; dragged = false;
-        // Grabbing an own-farm decoration takes priority over orbiting.
-        const deco = pickDeco(e.clientX, e.clientY);
-        const hitP = deco ? pickGround(e.clientX, e.clientY) : null;
-        if (deco && hitP) {
+        // Grabbing an own-farm decoration/home takes priority over orbiting.
+        const grabbed = pickDraggable(e.clientX, e.clientY);
+        const hitP = grabbed ? pickGround(e.clientX, e.clientY) : null;
+        if (grabbed && hitP) {
           decoDrag = {
-            group: deco, decorationId: String(deco.userData.decorationId), instanceIndex: Number(deco.userData.instanceIndex),
-            pointerId: e.pointerId, offX: deco.position.x - hitP.x, offZ: deco.position.z - hitP.z,
-            origX: deco.position.x, origZ: deco.position.z,
+            group: grabbed, dragKind: String(grabbed.userData.dragKind),
+            decorationId: String(grabbed.userData.decorationId ?? ""), instanceIndex: Number(grabbed.userData.instanceIndex ?? 0),
+            slot: Number(grabbed.userData.slot ?? 0),
+            pointerId: e.pointerId, offX: grabbed.position.x - hitP.x, offZ: grabbed.position.z - hitP.z,
+            origX: grabbed.position.x, origY: grabbed.position.y, origZ: grabbed.position.z, moved: false,
           };
-          deco.position.y = 0.25;
+          grabbed.position.y = grabbed.position.y + 0.22;
         }
       } else if (pointers.size === 2 && decoDrag) {
         // Second finger cancels the drag (restore, no save) and pinch takes over.
-        decoDrag.group.position.set(decoDrag.origX, 0.05, decoDrag.origZ);
+        decoDrag.group.position.set(decoDrag.origX, decoDrag.origY, decoDrag.origZ);
         decoDrag = null;
       }
       canvas.style.cursor = "grabbing";
@@ -770,6 +813,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         if (p) {
           decoDrag.group.position.x = Math.min(DECO_BOUNDS.maxX, Math.max(DECO_BOUNDS.minX, p.x + decoDrag.offX));
           decoDrag.group.position.z = Math.min(DECO_BOUNDS.maxZ, Math.max(DECO_BOUNDS.minZ, p.z + decoDrag.offZ));
+          if (Math.hypot(decoDrag.group.position.x - decoDrag.origX, decoDrag.group.position.z - decoDrag.origZ) > 0.02) decoDrag.moved = true;
         }
         return;
       }
@@ -791,15 +835,26 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         const d = decoDrag;
         decoDrag = null;
         pointers.delete(e.pointerId);
-        d.group.position.y = 0.05;
-        const nx = Math.round(d.group.position.x * 100) / 100;
-        const nz = Math.round(d.group.position.z * 100) / 100;
-        if (Math.abs(nx - d.origX) > 0.01 || Math.abs(nz - d.origZ) > 0.01) {
-          sendWSRef.current({ type: "farm_move_decoration", decorationId: d.decorationId, instanceIndex: d.instanceIndex, x: nx, z: nz });
-        } else {
-          d.group.position.set(d.origX, 0.05, d.origZ);
+        if (d.moved) {
+          d.group.position.y = d.origY;
+          const nx = Math.round(d.group.position.x * 100) / 100;
+          const nz = Math.round(d.group.position.z * 100) / 100;
+          if (d.dragKind === "home") {
+            const twoPi = Math.PI * 2;
+            const rot = Math.round((((d.group.rotation.y % twoPi) + twoPi) % twoPi) * 100) / 100;
+            sendWSRef.current({ type: "farm_place_home", slotIndex: d.slot, x: nx, z: nz, rot });
+          } else {
+            sendWSRef.current({ type: "farm_move_decoration", decorationId: d.decorationId, instanceIndex: d.instanceIndex, x: nx, z: nz });
+          }
+          if (pointers.size === 0) { downAt = null; canvas.style.cursor = "grab"; }
+          return;
         }
-        if (pointers.size === 0) { downAt = null; canvas.style.cursor = "grab"; }
+        // Tap without moving: restore and treat as a click (select/collect).
+        d.group.position.set(d.origX, d.origY, d.origZ);
+        if (pointers.size === 0) {
+          handleClick(e.clientX, e.clientY);
+          downAt = null; canvas.style.cursor = "grab";
+        }
         return;
       }
       pointers.delete(e.pointerId);
@@ -869,6 +924,17 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         clouds[i].position.x += dt * (0.25 + i * 0.06);
         if (clouds[i].position.x > 28) clouds[i].position.x = -28;
       }
+      if (selRing) {
+        const hg = selectedSlotLocal !== null ? homeGroups.get(selectedSlotLocal) : undefined;
+        if (hg) {
+          selRing.visible = true;
+          selRing.position.set(hg.position.x, 0.09, hg.position.z);
+          const s = 1 + Math.sin(t * 3) * 0.04;
+          selRing.scale.set(s, s, s);
+        } else {
+          selRing.visible = false;
+        }
+      }
       renderer.render(scene, camera);
     };
     tick();
@@ -881,7 +947,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onUp);
       canvas.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKey);
       rebuildRef.current = null;
+      rotateHomeRef.current = null;
+      selectHomeRef.current = null;
+      selRing.geometry.dispose();
+      (selRing.material as THREE.Material).dispose();
       if (farmGroup) disposeObject(farmGroup);
       disposeObject(env);
       renderer.dispose();
@@ -921,7 +992,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 ))}
               </select>
             </label>
-            <span className="farm-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots & animals · drag decorations to move them</span>
+            <span className="farm-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots, homes & decorations · drag homes/decorations to move · click a home + R to rotate</span>
           </div>
 
           {notice && <div className="farm-notice">{notice}</div>}
@@ -969,7 +1040,17 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             <div className="farm-loading">Loading farm…</div>
           ) : (
             <>
-              <div className="farm-section-title">🐄 Animal pens</div>
+              {isMine && selectedHomeSlot !== null && (
+                <div className="farm-rotate-bar">
+                  <span>🏠 {HOME_LABELS[selectedHomeSlot] ?? "Home"} selected</span>
+                  <button className="farm-mini-btn" onClick={() => rotateHomeRef.current?.(-Math.PI / 4)}>⟲ Rotate</button>
+                  <button className="farm-mini-btn" onClick={() => rotateHomeRef.current?.(Math.PI / 4)}>⟳ Rotate</button>
+                  <button className="farm-mini-btn" onClick={() => selectHomeRef.current?.(null)}>Done</button>
+                  <span className="farm-hint">drag to move · R rotates · ⇧R rotates back</span>
+                </div>
+              )}
+
+              <div className="farm-section-title">🐄 Animal homes — buy them when you're ready, then drag & rotate</div>
               <div className="farm-animal-bar">
                 {farm.animals.map((a: any) => {
                   const animal = a.animalId ? ANIMALS[a.animalId] : null;
@@ -978,7 +1059,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                     <div key={a.slot} className={`farm-animal-chip${ready ? " ready" : ""}`}>
                       {!a.unlocked ? (
                         <>
-                          <span>{HOME_LABELS[a.slot]}</span>
+                          <span>{isMine && a.slot === farm.unlockedAnimalSlots ? HOME_LABELS[a.slot] : `🔒 ${HOME_LABELS[a.slot]}`}</span>
                           {isMine && a.slot === farm.unlockedAnimalSlots && (
                             <button
                               className="farm-mini-btn"

@@ -78,12 +78,38 @@ function normalizeDecorations(raw: any): Record<string, DecoInstance[]> {
   return out;
 }
 
+export interface HomePlacement { x: number; z: number; rot: number }
+/** Default placements mirror the client's west-side homes strip, facing the field. */
+const DEFAULT_HOME_LAYOUT: HomePlacement[] = Array.from({ length: 6 }, (_, s) => ({
+  x: s % 2 === 0 ? -8.6 : -5.3,
+  z: -4.7 + Math.floor(s / 2) * 3.7,
+  rot: Math.PI / 2,
+}));
+function normalizeRot(v: any): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return Math.PI / 2;
+  const twoPi = Math.PI * 2;
+  return Math.round((((n % twoPi) + twoPi) % twoPi) * 100) / 100;
+}
+/** Per-slot home placements (position + rotation), defaults merged under stored values. */
+function normalizeHomeLayout(raw: any): Record<string, HomePlacement> {
+  const out: Record<string, HomePlacement> = {};
+  for (let s = 0; s < ANIMAL_SLOTS; s++) {
+    const v = raw?.[String(s)];
+    const x = Number(v?.x), z = Number(v?.z);
+    out[String(s)] = Number.isFinite(x) && Number.isFinite(z)
+      ? { ...clampDecoPos(x, z), rot: normalizeRot(v?.rot) }
+      : { ...DEFAULT_HOME_LAYOUT[s] };
+  }
+  return out;
+}
+
 export const PLOT_COUNT = 9;
 export const START_PLOTS = 2;
 const PLOT_UNLOCK_COSTS = [40, 90, 180, 320, 520, 800, 1200]; // plots 2..8
 const OLD_PLOT_UNLOCK_COSTS = [25, 50, 85, 130, 190, 270, 380, 520, 700, 950]; // legacy plots 6..15 (reconcile refunds)
 export const ANIMAL_SLOTS = 6;
-export const START_ANIMAL_SLOTS = 2;
+export const START_ANIMAL_SLOTS = 1;
 const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900]; // slots 2..5
 /** Which animal lives in each housing slot: coop, pig pen, coop, horse den, pig pen, cow pasture. */
 export const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow"];
@@ -124,7 +150,9 @@ async function adjustLocked(c: any, userId: string, amount: number, reason: stri
 
 /** Create the user's farm rows on first use (state + all plot/pens slots). */
 async function ensureFarm(userId: string): Promise<void> {
-  await q(`INSERT INTO farm_state(user_id) VALUES($1) ON CONFLICT DO NOTHING`, [userId]);
+  await q(
+    `INSERT INTO farm_state(user_id, unlocked_plots, unlocked_animal_slots, layout_v2) VALUES($1,$2,$3,true) ON CONFLICT DO NOTHING`,
+    [userId, START_PLOTS, START_ANIMAL_SLOTS]);
   await q(`INSERT INTO farm_plots(user_id,plot_index) SELECT $1, g FROM generate_series(0,$2) g ON CONFLICT DO NOTHING`,
     [userId, PLOT_COUNT - 1]);
   await q(`INSERT INTO farm_animals(user_id,slot_index) SELECT $1, g FROM generate_series(0,$2) g ON CONFLICT DO NOTHING`,
@@ -141,7 +169,43 @@ async function ensureFarm(userId: string): Promise<void> {
 async function reconcileFarm(userId: string): Promise<Array<{ exp: number; level: number }>> {
   const pushes: Array<{ exp: number; level: number }> = [];
   try {
-    const st = (await q(`SELECT unlocked_plots FROM farm_state WHERE user_id = $1`, [userId])).rows[0];
+    const st = (await q(
+      `SELECT unlocked_plots, unlocked_animal_slots, layout_v2 FROM farm_state WHERE user_id = $1`, [userId])).rows[0];
+    // One-time layout v2: only the 2 starter plots and the single starter coop
+    // stay unlocked; anything beyond is refunded (purchases at their ledger
+    // amount, crops at seed cost, animals at full price).
+    if (st && !st.layout_v2) {
+      if (st.unlocked_plots > START_PLOTS) {
+        for (let idx = START_PLOTS; idx < Math.min(st.unlocked_plots, 16); idx++) {
+          const buy = (await q(
+            `SELECT amount FROM experience_transactions WHERE dedupe_key = $1`, [`farm:unlock:plot:${userId}:${idx}`])).rows[0];
+          if (buy) pushes.push(await awardExp(userId, -Number(buy.amount), "farm_plot_refund", `farm:plotrefund:v2:${userId}:${idx}`));
+        }
+        await q(`UPDATE farm_state SET unlocked_plots = $2 WHERE user_id = $1`, [userId, START_PLOTS]);
+      }
+      const extraCrops = (await q(
+        `SELECT plot_index, crop_id, planted_at FROM farm_plots WHERE user_id = $1 AND plot_index >= $2 AND crop_id IS NOT NULL`,
+        [userId, START_PLOTS])).rows;
+      for (const r of extraCrops) {
+        const crop = CROPS[r.crop_id];
+        if (crop) pushes.push(await awardExp(userId, crop.seedCost, "farm_plot_refund", `farm:plotreset:v2:${userId}:${r.plot_index}:${toMs(r.planted_at) ?? 0}`));
+        await q(`UPDATE farm_plots SET crop_id = NULL, planted_at = NULL, ready_at = NULL, watered = false WHERE user_id = $1 AND plot_index = $2`,
+          [userId, r.plot_index]);
+      }
+      if (st.unlocked_animal_slots > START_ANIMAL_SLOTS) {
+        const extraAnimals = (await q(
+          `SELECT slot_index, animal_id FROM farm_animals WHERE user_id = $1 AND slot_index >= $2 AND animal_id IS NOT NULL`,
+          [userId, START_ANIMAL_SLOTS])).rows;
+        for (const r of extraAnimals) {
+          const def = ANIMALS[r.animal_id];
+          if (def) pushes.push(await awardExp(userId, def.cost, "farm_animal_refund", `farm:housingrefund:v2:${userId}:${r.slot_index}:${r.animal_id}`));
+          await q(`UPDATE farm_animals SET animal_id = NULL, ready_at = NULL WHERE user_id = $1 AND slot_index = $2`,
+            [userId, r.slot_index]);
+        }
+        await q(`UPDATE farm_state SET unlocked_animal_slots = $2 WHERE user_id = $1`, [userId, START_ANIMAL_SLOTS]);
+      }
+      await q(`UPDATE farm_state SET layout_v2 = true WHERE user_id = $1`, [userId]);
+    }
     if (st && st.unlocked_plots > PLOT_COUNT) {
       for (let idx = PLOT_COUNT; idx < Math.min(st.unlocked_plots, 16); idx++) {
         const cost = OLD_PLOT_UNLOCK_COSTS[idx - 6];
@@ -177,7 +241,7 @@ async function snapshot(ownerId: string) {
   const pushes = await reconcileFarm(ownerId).catch(() => [] as Array<{ exp: number; level: number }>);
   for (const p of pushes) pushExp(ownerId, p);
   const st = (await q(
-    `SELECT f.unlocked_plots, f.unlocked_animal_slots, f.decorations, u.username
+    `SELECT f.unlocked_plots, f.unlocked_animal_slots, f.decorations, f.home_layout, u.username
      FROM farm_state f JOIN users u ON u.id = f.user_id WHERE f.user_id = $1`, [ownerId])).rows[0];
   if (!st) return null;
   const plots = (await q(
@@ -198,6 +262,7 @@ async function snapshot(ownerId: string) {
       allowedAnimalId: SLOT_ANIMALS[a.slot_index] ?? null,
     })),
     decorations: normalizeDecorations(st.decorations),
+    homeLayout: normalizeHomeLayout(st.home_layout),
   };
 }
 
@@ -456,5 +521,29 @@ export async function farmMoveDecoration(conn: Conn, msg: any): Promise<void> {
         [conn.userId, JSON.stringify(decorations)]);
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not move decoration."); return; }
+  await publishFarm(conn.userId, conn);
+}
+
+/** Drag/rotate a built animal home: persist its slot placement (own farm only, free). */
+export async function farmPlaceHome(conn: Conn, msg: any): Promise<void> {
+  const slot = validIndex(msg.slotIndex, ANIMAL_SLOTS);
+  const x = Number(msg.x), z = Number(msg.z), rot = Number(msg.rot);
+  if (slot === null || !Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(rot)) {
+    farmError(conn, "Invalid home placement.");
+    return;
+  }
+  await ensureFarm(conn.userId).catch(() => {});
+  try {
+    await withTx(async (c) => {
+      const st = (await c.query(
+        `SELECT unlocked_animal_slots, home_layout FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!st) throw new Error("Farm not found.");
+      if (slot >= st.unlocked_animal_slots) throw new Error("That home isn't built yet.");
+      const layout = normalizeHomeLayout(st.home_layout);
+      layout[String(slot)] = { ...clampDecoPos(x, z), rot: normalizeRot(rot) };
+      await c.query(`UPDATE farm_state SET home_layout = $2::jsonb WHERE user_id = $1`,
+        [conn.userId, JSON.stringify(layout)]);
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not place home."); return; }
   await publishFarm(conn.userId, conn);
 }
