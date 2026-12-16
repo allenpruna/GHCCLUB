@@ -196,7 +196,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
               <div className="setting-row"><div className="smeta"><div className="slabel">Password</div><div className="sdesc">Change via a member with admin access — self-service reset isn't offered for this private club.</div></div></div>
               {me?.role === "creator" && (
                 <>
-                  <div className="setting-row"><div className="smeta"><div className="slabel">Referral</div><div className="sdesc">Anyone with this permanent link can sign up without the club passcode — just a username and password. The link never expires and can be used once.</div></div>
+                  <div className="setting-row"><div className="smeta"><div className="slabel">Referral</div><div className="sdesc">Anyone with this permanent link can sign up without the club passcode — just a username and password. The link never expires and can be used unlimited times.</div></div>
                         <button className="mini-btn primary" disabled={refBusy} onClick={() => void genReferral()}>{refBusy ? "Generating…" : "Generate referral link"}</button></div>
                   {refLink && (
                     <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 2 }}>

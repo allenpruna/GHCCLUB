@@ -22,9 +22,8 @@ export async function authRoutes(app: FastifyInstance) {
     let referralId: string | null = null;
     if (referral) {
       const h = crypto.createHash("sha256").update(referral).digest("hex");
-      const rows = (await q(`SELECT id FROM referral_tokens WHERE token_hash=$1 AND used_at IS NULL`, [h])).rows;
-      if (!rows.length) return reply.code(403).send({ error: "This referral link is invalid or already used", field: "referral" });
-      referralId = rows[0].id;
+      const rows = (await q(`SELECT id FROM referral_tokens WHERE token_hash=$1`, [h])).rows;
+      if (!rows.length) return reply.code(403).send({ error: "This referral link is invalid", field: "referral" });
     } else if (!passcode || !checkClubPasscode(passcode)) {
       return reply.code(403).send({ error: "Incorrect club passcode", field: "passcode" });
     }
@@ -40,14 +39,9 @@ export async function authRoutes(app: FastifyInstance) {
           [username, lower, hash, role]);
         await c.query(`INSERT INTO channel_memberships(user_id,channel_id) VALUES($1,'class_d') ON CONFLICT DO NOTHING`, [r.rows[0].id]);
         await c.query(`INSERT INTO user_settings(user_id,settings) VALUES($1,'{}') ON CONFLICT DO NOTHING`, [r.rows[0].id]);
-        if (referralId) {
-          const upd = await c.query(`UPDATE referral_tokens SET used_by=$2, used_at=now() WHERE id=$1 AND used_at IS NULL`, [referralId, r.rows[0].id]);
-          if (upd.rowCount !== 1) throw new Error("__referral_used__");
-        }
         return r.rows[0];
       });
     } catch (e: any) {
-      if (e?.message === "__referral_used__") return reply.code(403).send({ error: "This referral link is invalid, expired, or already used", field: "referral" });
       throw e;
     }
     await createSession(req, reply, user.id);
