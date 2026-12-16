@@ -1444,16 +1444,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                         </div>
                         <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{l.desc}</span>
                       </div>
-                      {id === "dirt" ? (
+                      {current ? (
                         <span style={{ fontSize: 13, fontWeight: 800, color: "#4ade80" }}>✓ Active</span>
-                      ) : owned ? (
-                        current ? (
-                          <span style={{ fontSize: 13, fontWeight: 800, color: "#4ade80" }}>✓ Active</span>
-                        ) : (
-                          <button className="farm-mini-btn" onClick={() => sendWS({ type: "farm_select_landscape", landscapeId: id })}>Select</button>
-                        )
+                      ) : id === "dirt" ? (
+                        <span style={{ fontSize: 12, color: "#4ade80" }}>Free default</span>
                       ) : (
-                        <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_buy_landscape", landscapeId: id })}>Buy · {l.price} EXP</button>
+                        <button className="farm-mini-btn" onClick={() => sendWS({ type: "farm_select_landscape", landscapeId: id })}>Select</button>
                       )}
                     </div>
                   );
