@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type Channel, type Notif } from "../lib/api";
+import { api, type Channel, type Notif } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
 import NotificationsPanel from "./NotificationsPanel";
@@ -33,6 +33,19 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
     const t = setInterval(() => setLbTab((v) => (v === 0 ? 1 : 0)), 10_000);
     return () => clearInterval(t);
   }, [lbTab]);
+  // Top Players: everyone except the creator (superuser), by current EXP.
+  const [lbUsers, setLbUsers] = useState<any[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const load = () => api.users().then((r) => { if (alive) setLbUsers(r.users ?? []); }).catch(() => {});
+    load();
+    const t = setInterval(load, 30_000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+  const topPlayers = [...lbUsers]
+    .filter((u) => u.role !== "creator")
+    .sort((a, b) => ((b.exp ?? 0) - (a.exp ?? 0)) || String(a.username).localeCompare(String(b.username)))
+    .slice(0, 10);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const sorted = [...channels].sort((a, b) => a.required_exp - b.required_exp);
@@ -156,11 +169,26 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
                 <button type="button" role="tab" aria-selected={lbTab === 0} className={`lb-tab${lbTab === 0 ? " active" : ""}`} onClick={() => setLbTab(0)}>Top Players</button>
                 <button type="button" role="tab" aria-selected={lbTab === 1} className={`lb-tab${lbTab === 1 ? " active" : ""}`} onClick={() => setLbTab(1)}>Top Gamblers</button>
               </div>
-              <div className="lb-body" role="tabpanel" key={lbTab}>
-                <div className="home-ph-icon" aria-hidden>🏆</div>
-                <h3>Feature coming soon</h3>
-                <p>Leaderboards are on the way.</p>
-              </div>
+              {lbTab === 0 && topPlayers.length > 0 ? (
+                <div className="lb-body listed" role="tabpanel">
+                  <div className="lb-list">
+                    {topPlayers.map((u, i) => (
+                      <div key={u.id} className={`lb-row rank${i + 1}`}>
+                        <span className="lb-rank" aria-label={`Rank ${i + 1}`}>{i + 1}</span>
+                        <Avatar username={u.username} avatarUrl={u.avatarUrl} size={i === 0 ? 44 : 32} presence={u.online ? "online" : "offline"} />
+                        <span className="lb-name">{i === 0 && <span aria-hidden>👑 </span>}{u.username}</span>
+                        <span className="lb-exp">{(u.exp ?? 0).toLocaleString()} EXP</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="lb-body" role="tabpanel" key={lbTab}>
+                  <div className="home-ph-icon" aria-hidden>🏆</div>
+                  <h3>Feature coming soon</h3>
+                  <p>Leaderboards are on the way.</p>
+                </div>
+              )}
             </div>
           </aside>
         </div>
