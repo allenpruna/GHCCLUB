@@ -1,8 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import * as THREE from "three";
-
 export interface FarmSignal { nonce: number; type: string; farm?: any; error?: string; [key: string]: any }
-
 interface Props {
   me: { id: string; username: string; exp: number; level?: number };
   sendWS: (m: any) => void;
@@ -11,7 +9,6 @@ interface Props {
   users: { id: string; username: string }[];
   onClose: () => void;
 }
-
 /* ---------------- Eggs ---------------- */
 const EGGS: Record<string, { name: string; emoji: string; price: number; hatchMs: number; rarityId: string }> = {
   basic: { name: "Basic Egg", emoji: "🥚", price: 25, hatchMs: 30 * 60_000, rarityId: "default" },
@@ -19,7 +16,6 @@ const EGGS: Record<string, { name: string; emoji: string; price: number; hatchMs
   mystic: { name: "Mystic Egg", emoji: "🥚", price: 500, hatchMs: 24 * 60 * 60_000, rarityId: "ethereal" },
 };
 const EGG_SHOP_WINDOW_MS = 30 * 60_000;
-
 /* Pets that can hatch, with base EXP per minute. */
 const PETS: Record<string, { name: string; emoji: string; baseExpPerMin: number }> = {
   cat: { name: "Cat", emoji: "🐱", baseExpPerMin: 5 },
@@ -45,9 +41,7 @@ const PET_SIZES = [
   { id: "large", label: "Large", scale: 1.3 },
   { id: "extra_large", label: "Extra Large", scale: 1.7 },
 ] as const;
-
 const PET_TYPE_IDS = Object.keys(PETS);
-
 function pickWeightedPet(): string {
   const roll = Math.random() * 100;
   let rarity: { id: string; chance: string };
@@ -57,7 +51,6 @@ function pickWeightedPet(): string {
   else rarity = PET_RARITIES[0]; // normal 92.9%
   return PET_TYPE_IDS[Math.floor(Math.random() * PET_TYPE_IDS.length)];
 }
-
 /* ---------------- Crops / Seeds / Landscapes (mirror server) ---------------- */
 const CROPS: Record<string, { name: string; emoji: string; seedCost: number; qty: number; unitPrice: number; growMs: number }> = {
   carrot: { name: "Carrot", emoji: "🥕", seedCost: 5, qty: 3, unitPrice: 5, growMs: 60_000 },
@@ -108,7 +101,6 @@ const DECORATIONS: Record<string, { name: string; emoji: string; cost: number }>
 const PLOT_UNLOCK_COSTS = [40, 80, 120, 160, 200, 240, 280];
 const START_PLOTS = 2;
 const PLOT_BUILD_MS = 30 * 60_000;
-
 function fmtDuration(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   if (s < 60) return `${s}s`;
@@ -116,9 +108,7 @@ function fmtDuration(ms: number): string {
   if (m < 60) return `${m}m`;
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
-
 /* ---------------- 3D helpers ---------------- */
-
 const texCache = new Map<string, THREE.CanvasTexture>();
 function emojiTexture(emoji: string): THREE.CanvasTexture {
   const hit = texCache.get(emoji);
@@ -136,7 +126,6 @@ function emojiTexture(emoji: string): THREE.CanvasTexture {
   texCache.set(emoji, tex);
   return tex;
 }
-
 function textSprite(text: string, scale: number): THREE.Sprite {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 64;
@@ -156,14 +145,12 @@ function textSprite(text: string, scale: number): THREE.Sprite {
   s.scale.setScalar(scale);
   return s;
 }
-
 function emojiSprite(emoji: string, scale: number): THREE.Sprite {
   const m = new THREE.SpriteMaterial({ map: emojiTexture(emoji), transparent: true, depthWrite: false });
   const s = new THREE.Sprite(m);
   s.scale.setScalar(scale);
   return s;
 }
-
 function std(color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, flatShading: true, ...extra });
 }
@@ -188,7 +175,6 @@ function cyl(rt: number, rb: number, h: number, color: number, seg = 8): THREE.M
   m.castShadow = true; m.receiveShadow = true;
   return m;
 }
-
 function disposeObject(root: THREE.Object3D) {
   root.traverse((o: any) => {
     if (o.geometry) o.geometry.dispose();
@@ -199,10 +185,8 @@ function disposeObject(root: THREE.Object3D) {
     }
   });
 }
-
 const PLOT_POS = (i: number) => ({ x: 0.5 + ((i % 3) - 1) * 2.4, z: 0.9 + (Math.floor(i / 3) - 1) * 2.4 });
 const GREEN = 0x3f9e4d, GREEN_D = 0x2f7d3c, WOOD = 0x8a5f3c;
-
 function buildPlantUnit(cropId: string): { sprout: THREE.Group; fruit: THREE.Group } {
   const sprout = new THREE.Group();
   const fruit = new THREE.Group();
@@ -262,7 +246,6 @@ function buildPlantUnit(cropId: string): { sprout: THREE.Group; fruit: THREE.Gro
   }
   return { sprout, fruit };
 }
-
 function buildTree(scale = 1): THREE.Group {
   const g = new THREE.Group();
   const trunk = cyl(0.14 * scale, 0.2 * scale, 1.1 * scale, 0x6b4a2f, 7); trunk.position.y = 0.55 * scale; g.add(trunk);
@@ -274,7 +257,6 @@ function buildTree(scale = 1): THREE.Group {
   }
   return g;
 }
-
 function buildBush(scale = 1): THREE.Group {
   const g = new THREE.Group();
   const shades = [0x3f9e4d, 0x4cb85c, 0x2f7d3c];
@@ -286,7 +268,6 @@ function buildBush(scale = 1): THREE.Group {
   });
   return g;
 }
-
 function buildGrassTuft(scale = 1): THREE.Group {
   const g = new THREE.Group();
   for (const [ox, oz, h, lean] of [[0, 0, 0.55, 0], [-0.13, 0.07, 0.42, 0.35], [0.14, -0.06, 0.48, -0.3]] as const) {
@@ -298,7 +279,6 @@ function buildGrassTuft(scale = 1): THREE.Group {
   }
   return g;
 }
-
 /** Egg: a speckled ellipsoid sitting on the ground. */
 function buildEgg(eggId: string): THREE.Group {
   const g = new THREE.Group();
@@ -320,7 +300,6 @@ function buildEgg(eggId: string): THREE.Group {
   g.add(crack);
   return g;
 }
-
 /** Pet hatchling: small 3D critter (simple sprite-based for now, scaled by size). */
 function buildPet(petId: string, sizeId: string): THREE.Group {
   const g = new THREE.Group();
@@ -337,7 +316,6 @@ function buildPet(petId: string, sizeId: string): THREE.Group {
   g.add(emoji);
   return g;
 }
-
 function buildShopKeeper(): THREE.Group {
   const g = new THREE.Group();
   const counter = box(1.7, 0.55, 0.7, 0x8a5f3c); counter.position.set(0, 0.28, 0.85); g.add(counter);
@@ -370,7 +348,6 @@ function buildShopKeeper(): THREE.Group {
   const band = cyl(0.28, 0.28, 0.07, 0xa84a38, 10); band.position.y = 1.76; g.add(band);
   return g;
 }
-
 /** Egg Dealer NPC: a merchant with an egg cart. Click to open the Egg Shop. */
 function buildEggDealer(): THREE.Group {
   const g = new THREE.Group();
@@ -408,7 +385,6 @@ function buildEggDealer(): THREE.Group {
   const band = cyl(0.28, 0.28, 0.07, 0x8b4a1a, 10); band.position.y = 1.76; g.add(band);
   return g;
 }
-
 function buildDecoration(id: string): THREE.Group {
   const g = new THREE.Group();
   if (id === "tree") {
@@ -449,7 +425,6 @@ function buildDecoration(id: string): THREE.Group {
   }
   return g;
 }
-
 function addFenceSquare(g: THREE.Group, size: number, color = WOOD) {
   const h = size / 2;
   for (const [px, pz] of [[-h, -h], [h, -h], [-h, h], [h, h]] as const) {
@@ -464,7 +439,6 @@ function addFenceSquare(g: THREE.Group, size: number, color = WOOD) {
     }
   }
 }
-
 function grayify(root: THREE.Object3D) {
   root.traverse((o: any) => {
     const m = o as THREE.Mesh;
@@ -475,7 +449,6 @@ function grayify(root: THREE.Object3D) {
     }
   });
 }
-
 function buildLandscapeDecorations(landscapeId: string): THREE.Group {
   const g = new THREE.Group();
   if (landscapeId === "dirt") {
@@ -556,9 +529,7 @@ function buildLandscapeDecorations(landscapeId: string): THREE.Group {
   }
   return g;
 }
-
 /* ---------------- component ---------------- */
-
 export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClose }: Props) {
   const [farm, setFarm] = useState<any | null>(null);
   const [viewingId, setViewingId] = useState<string>(me.id);
@@ -598,22 +569,18 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const hatchTargetRef = useRef<{ petType: string; petRarity: string } | null>(null);
   const nowRef = useRef(now);
   nowRef.current = now;
-
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), 3000);
     return () => clearTimeout(t);
   }, [notice]);
-
   useEffect(() => {
     if (wsOpen) sendWS({ type: "farm_get_state", ownerId: viewingRef.current });
   }, [wsOpen]);
-
   useEffect(() => {
     if (!farmSignal || farmSignal.nonce === handledNonceRef.current) return;
     handledNonceRef.current = farmSignal.nonce;
@@ -624,12 +591,10 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       setNotice(farmSignal.error);
     }
   }, [farmSignal]);
-
   /* ----- Three.js scene ---------------- */
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
-
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
@@ -638,11 +603,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     const canvas = renderer.domElement;
     canvas.style.touchAction = "none";
     canvas.style.cursor = "grab";
-
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87bfe8);
     scene.fog = new THREE.Fog(0x87bfe8, 42, 100);
-
     const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
     const camTarget = new THREE.Vector3(1.2, 0.3, -0.3);
     const goal = { theta: 0.55, phi: 0.95, radius: 21 };
@@ -655,7 +618,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       );
       camera.lookAt(camTarget);
     };
-
     scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x8a6b48, 1.0));
     const sun = new THREE.DirectionalLight(0xfff2d9, 2.3);
     sun.position.set(9, 15, 7);
@@ -666,7 +628,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     sun.shadow.camera.far = 60;
     sun.shadow.bias = -0.0004;
     scene.add(sun);
-
     const env = new THREE.Group();
     const grass = new THREE.Mesh(new THREE.CircleGeometry(36, 40), std(0x5da34e));
     grass.rotation.x = -Math.PI / 2; grass.position.y = -0.03; grass.receiveShadow = true;
@@ -716,7 +677,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       env.add(cl);
     }
     scene.add(env);
-
     let farmGroup: THREE.Group | null = null;
     let clickTargets: THREE.Object3D[] = [];
     let decoTargets: THREE.Object3D[] = [];
@@ -726,7 +686,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     const sparkleMats: THREE.SpriteMaterial[] = [];
     const pulseMats: THREE.MeshStandardMaterial[] = [];
     let eggDrag: { group: THREE.Group; eggId: string; pointerId: number; offX: number; offZ: number; origX: number; origZ: number; moved: boolean } | null = null;
-
     const rebuild = () => {
       if (farmGroup) { scene.remove(farmGroup); disposeObject(farmGroup); }
       farmGroup = new THREE.Group();
@@ -747,7 +706,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         const landscapeDecos = buildLandscapeDecorations(currentLandscape);
         farmGroup.add(landscapeDecos);
         const mine = f.ownerId === meRef.current;
-
         // Plots
         for (const p of f.plots) {
           const { x, z } = PLOT_POS(p.index);
@@ -808,7 +766,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           farmGroup.add(g);
           clickTargets.push(g);
         }
-
         // Placed eggs (owner's farm only shows hatch/collect UI)
         for (const [eggId, e] of Object.entries((f.eggs ?? {}) as Record<string, any>)) {
           const def = EGGS[eggId];
@@ -856,7 +813,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           farmGroup.add(g);
           clickTargets.push(g);
         }
-
         // Placed pets (owner's farm)
         for (const [petKey, p] of Object.entries((f.pets ?? {}) as Record<string, any>)) {
           const petDef = PETS[p.petType ?? "cat"];
@@ -881,7 +837,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           farmGroup.add(g);
           clickTargets.push(g);
         }
-
         // Shop keeper (seed shop)
         {
           const keeper = new THREE.Group();
@@ -959,7 +914,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     };
     rebuildRef.current = rebuild;
     rebuild();
-
     /* Pointer controls */
     const raycaster = new THREE.Raycaster();
     const pointers = new Map<number, { x: number; y: number }>();
@@ -1143,7 +1097,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     canvas.addEventListener("pointerup", onUp);
     canvas.addEventListener("pointercancel", onUp);
     canvas.addEventListener("wheel", onWheel, { passive: false });
-
     const resize = () => {
       const w = mount.clientWidth || 600, h = mount.clientHeight || 440;
       renderer.setSize(w, h, false);
@@ -1153,7 +1106,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(mount);
-
     const clock = new THREE.Clock();
     let raf = 0;
     const tick = () => {
@@ -1195,7 +1147,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       renderer.render(scene, camera);
     };
     tick();
-
     return () => {
       cancelAnimationFrame(raf);
       cancelAnimationFrame(hatchRafRef.current);
@@ -1212,9 +1163,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       mount.removeChild(canvas);
     };
   }, []);
-
   useEffect(() => { rebuildRef.current?.(); }, [farm, now]);
-
   useEffect(() => {
     const isSpinning = !!hatchRoulette?.spinning && !hatchRoulette.landed;
     if (isSpinning && !wasSpinningRef.current) {
@@ -1242,7 +1191,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       if (hatchRafRef.current) clearTimeout(hatchRafRef.current);
     };
   }, [hatchRoulette]);
-
   /* ----- DOM chrome ----- */
   const viewFarm = (ownerId: string) => {
     setViewingId(ownerId);
@@ -1252,7 +1200,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     setPlacingEggId(null);
     if (wsOpen) sendWS({ type: "farm_get_state", ownerId });
   };
-
   const isMine = !!farm && farm.ownerId === me.id;
   const bagCount = farm ? Object.values(farm.bag ?? {}).reduce((n: number, v: any) => n + Number(v || 0), 0) : 0;
   const bagEntries = farm
@@ -1276,12 +1223,10 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const bagTotal = farm ? bagEntries.reduce((s, e) => s + e.price * Number(farm.bag?.[e.itemId] ?? 0), 0) : 0;
   const eggResetsAt: number | null = farm?.eggShop?.resetsAt ?? null;
   const seedResetsAt: number | null = farm?.seedShop?.resetsAt ?? null;
-
   useEffect(() => {
     if (panel === "eggshop" && eggResetsAt && now >= eggResetsAt && wsOpen) sendWS({ type: "farm_get_state", ownerId: me.id });
     if (panel === "seedshop" && seedResetsAt && now >= seedResetsAt && wsOpen) sendWS({ type: "farm_get_state", ownerId: me.id });
   }, [now, panel, eggResetsAt, seedResetsAt]);
-
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal wide farm-modal" onClick={(e) => e.stopPropagation()}>
@@ -1293,7 +1238,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         <div className="modal-body">
           <div className="farm-stage">
             <div ref={mountRef} className="farm-3d-wrap" />
-
             <div className="farm-stage-bar">
           {farm && (
                 <>
@@ -1301,7 +1245,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 </>
               )}
             </div>
-
             <div className="farm-stage-stack">
           {notice && (
             <div className="farm-notice">
@@ -1309,7 +1252,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               <button className="farm-notice-close" onClick={() => setNotice(null)} aria-label="Dismiss">✕</button>
             </div>
           )}
-
           {pendingUnlock && (
             <div className="farm-confirm">
               <span>
@@ -1459,7 +1401,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               </div>
             </div>
           )}
-
           {isMine && panel === "eggshop" && farm && (
             <div style={{
               position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
@@ -1541,7 +1482,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               </div>
             </div>
           )}
-
           {isMine && panel === "bag" && farm && (
             <div className="farm-panel farm-bag-panel">
               <div className="farm-panel-head">
@@ -1651,7 +1591,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                         <div className="farm-hint">No eggs in bag.</div>
                       </div>
                     )}
-
                     {petEntries.some((e) => e.n > 0) ? (
                       <div className="farm-bag-list" style={{ marginTop: 20 }}>
                         <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 8, fontSize: 14, padding: "0 16px" }}>🐾 Pets</div>
@@ -1731,7 +1670,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               )}
             </div>
           )}
-
           {isMine && panel === "decorations" && farm && (
             <div className="farm-panel farm-bag-panel">
               <div className="farm-panel-head">
@@ -1751,7 +1689,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               </div>
             </div>
           )}
-
           {isMine && panel === "landscapeshop" && farm && (
             <div style={{
               position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
@@ -1795,7 +1732,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               </div>
             </div>
           )}
-
           {isMine && placingEggId && (
             <div style={{
               position: "absolute", top: 10, left: 10, right: 10, zIndex: 20,
@@ -1807,24 +1743,24 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               <button onClick={() => setPlacingEggId(null)} style={{ marginLeft: 10, background: "transparent", border: 0, color: "#ffd94d", cursor: "pointer", fontWeight: 700 }}>✕ Cancel</button>
             </div>
           )}
-
+          </div>
+          <div className="farm-hint farm-controls-hint" style={{ marginTop: 10 }}>🖱️ Drag to orbit · scroll/pinch to zoom · click eggs/decorations · drag decorations to move</div>
           {farm && isMine && (
-            <div className="farm-stage-visit">
-              <label className="farm-stage-pill">
-                Visit:{" "}
-                <select className="farm-select" value={viewingId} onChange={(e) => viewFarm(e.target.value)}>
-                  <option value={me.id}>My farm</option>
-                  {users.filter((u) => u.id !== me.id).map((u) => (
-                    <option key={u.id} value={u.id}>{u.username}</option>
-                  ))}
-                </select>
-              </label>
+            <div style={{
+              position: "absolute", bottom: 20, right: 20, zIndex: 25,
+              background: "rgba(13,17,13,.95)", border: "1px solid var(--border)",
+              borderRadius: 10, padding: "8px 12px", backdropFilter: "blur(4px)",
+              display: "flex", alignItems: "center", gap: "8px",
+            }}>
+              <span style={{ fontSize: 13, color: "var(--muted)" }}>Visit:</span>
+              <select className="farm-select" value={viewingId} onChange={(e) => viewFarm(e.target.value)} style={{ fontSize: 13, padding: "4px 8px", borderRadius: 6, background: "#171310", color: "var(--text)", border: "1px solid var(--border)" }}>
+                <option value={me.id}>My farm</option>
+                {users.filter((u) => u.id !== me.id).map((u) => (
+                  <option key={u.id} value={u.id}>{u.username}</option>
+                ))}
+              </select>
             </div>
           )}
-          </div>
-
-          <div className="farm-hint farm-controls-hint" style={{ marginTop: 10 }}>🖱️ Drag to orbit · scroll/pinch to zoom · click eggs/decorations · drag decorations to move</div>
-
           {!farm && <div className="farm-loading">Loading farm…</div>}
           </div>
         </div>
