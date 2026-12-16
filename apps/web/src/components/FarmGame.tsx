@@ -565,6 +565,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const [panel, setPanel] = useState<null | "shop" | "bag" | "decorations" | "seedshop" | "eggshop" | "landscapeshop">(null);
   const [bagSelected, setBagSelected] = useState<string | null>(null);
   const [placingEggId, setPlacingEggId] = useState<string | null>(null);
+  const [placingPetId, setPlacingPetId] = useState<string | null>(null);
   const [hatchRoulette, setHatchRoulette] = useState<null | {
     eggId: string; petType: string; petRarity: string; petSize: string;
     spinning: boolean; landed: boolean;
@@ -589,6 +590,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   sendWSRef.current = sendWS;
   const placingEggRef = useRef<string | null>(null);
   placingEggRef.current = placingEggId;
+  const placingPetRef = useRef<string | null>(null);
+  placingPetRef.current = placingPetId;
   const hatchRafRef = useRef(0);
   const hatchStartRef = useRef(0);
   const wasSpinningRef = useRef(false);
@@ -852,6 +855,31 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           clickTargets.push(g);
         }
 
+        // Placed pets (owner's farm)
+        for (const [petKey, p] of Object.entries((f.pets ?? {}) as Record<string, any>)) {
+          const petDef = PETS[p.petType ?? "cat"];
+          if (!petDef) continue;
+          const g = new THREE.Group();
+          g.position.set(p.x, 0, p.z);
+          g.userData = { kind: "pet", petKey, petType: p.petType };
+          const pet = buildPet(p.petType ?? "cat", p.petSize ?? "normal");
+          pet.position.set(0, 0.5, 0);
+          pet.scale.setScalar((PET_SIZES.find((s) => s.id === p.petSize) ?? PET_SIZES[2]).scale);
+          g.add(pet);
+          const label = emojiSprite(petDef.emoji, 0.9);
+          label.position.set(0, 1.5, 0);
+          (label as any).userData.baseY = 1.5;
+          g.add(label);
+          bobSprites.push(label);
+          const nameTag = textSprite(`${petDef.name}`, 0.35);
+          nameTag.position.set(0, 1.0, 0);
+          (nameTag as any).userData.baseY = 1.0;
+          g.add(nameTag);
+          bobSprites.push(nameTag);
+          farmGroup.add(g);
+          clickTargets.push(g);
+        }
+
         // Shop keeper (seed shop)
         {
           const keeper = new THREE.Group();
@@ -1009,6 +1037,11 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         send({ type: "farm_place_egg", eggId, x: Number(hits[0].point.x.toFixed(2)), z: Number(hits[0].point.z.toFixed(2)) });
         placingEggRef.current = null;
         setPlacingEggId(null);
+      } else if (placingPetRef.current && node.userData.kind === "ground") {
+        const petId = placingPetRef.current;
+        send({ type: "farm_place_pet", petId, x: Number(hits[0].point.x.toFixed(2)), z: Number(hits[0].point.z.toFixed(2)) });
+        placingPetRef.current = null;
+        setPlacingPetId(null);
       }
     };
     const onDown = (e: PointerEvent) => {
@@ -1222,6 +1255,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         placed: (farm.eggs ?? {})[id] ?? null,
       }))
     : [];
+  const petEntries = farm
+    ? Object.entries(PETS).map(([petId, p]) => ({
+        petId, petType: petId, name: p.name, emoji: p.emoji,
+        n: Number(farm.bag?.[`pet_${petId}`] ?? 0),
+      }))
+    : [];
   const bagTotal = farm ? bagEntries.reduce((s, e) => s + e.price * Number(farm.bag?.[e.itemId] ?? 0), 0) : 0;
   const eggResetsAt: number | null = farm?.eggShop?.resetsAt ?? null;
   const seedResetsAt: number | null = farm?.seedShop?.resetsAt ?? null;
@@ -1303,7 +1342,18 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                   </div>
                   <div style={{ marginTop: 24, display: "flex", gap: 10 }}>
                     <button className="farm-mini-btn collect" onClick={() => {
-                      sendWS({ type: "farm_collect_pet", eggId: hatchRoulette.eggId });
+                      const petType = hatchRoulette.petType;
+                      const eggId = hatchRoulette.eggId;
+                      sendWS({ type: "farm_collect_pet", eggId });
+                      setFarm((prev: any) => {
+                        if (!prev) return prev;
+                        const bag = { ...prev.bag };
+                        const key = `pet_${petType}`;
+                        bag[key] = Number(bag[key] ?? 0) + 1;
+                        const eggs = { ...prev.eggs };
+                        if (eggs[eggId]) eggs[eggId] = { ...eggs[eggId], collected: true };
+                        return { ...prev, bag, eggs };
+                      });
                       setHatchRoulette(null);
                     }}>
                       Collect
@@ -1587,6 +1637,37 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "200px" }}>
                         <div className="farm-hint">No eggs in bag.</div>
+                      </div>
+                    )}
+
+                    {petEntries.some((e) => e.n > 0) && (
+                      <div className="farm-bag-list" style={{ marginTop: 20 }}>
+                        <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 8, fontSize: 14, padding: "0 16px" }}>🐾 Pets</div>
+                        {petEntries.map((e) => {
+                          if (e.n < 1) return null;
+                          return (
+                            <div key={e.petId} className="farm-bag-item">
+                              <div className="farm-bag-head">
+                                <span>{e.name}</span>
+                                <span className="farm-bag-qty">×{e.n}</span>
+                                <span className="farm-bag-emoji">{e.emoji}</span>
+                                <span className="farm-hint">Pet · place on farm</span>
+                              </div>
+                              <div className="farm-bag-actions">
+                                <button
+                                  className="farm-mini-btn collect"
+                                  onClick={() => {
+                                    setPlacingPetId(e.petId);
+                                    setPanel(null);
+                                    setNotice(`🐾 ${e.name} placement mode — click on the farm to place`);
+                                  }}
+                                >
+                                  {placingPetId === e.petId ? "👆 Click farm…" : "📍 Place"}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </>
