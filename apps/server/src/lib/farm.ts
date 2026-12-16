@@ -615,7 +615,8 @@ export async function farmBuySeed(conn: Conn, msg: any): Promise<void> {
       const windowStart = seedShopWindowStart();
       const listing = seedShopListings(windowStart).find((l) => l.seedId === seedId);
       if (!listing) throw new Error("The seed shop just restocked — take another look.");
-      const totalPrice = listing.totalPrice * qty;
+      if (qty > listing.qty) throw new Error(`Only ${listing.qty} ${seed.name} seeds in stock.`);
+      const totalPrice = listing.pricePerSeed * qty;
       if (locked.exp < totalPrice) throw new Error(`Not enough EXP (need ${totalPrice}, you have ${locked.exp}).`);
       const ins = await c.query(
         `INSERT INTO farm_seed_shop_buys(user_id,window_start,seed_id,qty) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING user_id`,
@@ -625,7 +626,7 @@ export async function farmBuySeed(conn: Conn, msg: any): Promise<void> {
       await c.query(
         `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,$3)
          ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
-        [conn.userId, `${seedId}_seed`, listing.qty * qty]);
+        [conn.userId, `${seedId}_seed`, qty]);
       return r;
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not buy seeds."); return; }
