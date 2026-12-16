@@ -405,7 +405,7 @@ button{cursor:pointer}
 .home-ph-icon{font-size:40px;line-height:1}
 .lb-placeholder{align-items:stretch;justify-content:flex-start;gap:14px;width:100%}
 .lb-tabs{display:flex;gap:6px;width:100%;background:var(--chat);border:1px solid var(--border);border-radius:99px;padding:4px}
-.lb-tab{flex:1;background:transparent;border:0;border-radius:99px;padding:7px 14px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;transition:all .2s}
+.lb-tab{flex:1;background:transparent;border:0;border-radius:99px;padding:7px 10px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;transition:all .2s}
 .lb-tab:hover{color:var(--text)}
 .lb-tab.active{background:var(--accent);color:#06281b;font-weight:700}
 .lb-body{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;animation:msgin .3s ease both}
@@ -425,6 +425,14 @@ button{cursor:pointer}
 .lb-row.rank3{border-color:#b46a2c;background:linear-gradient(135deg,rgba(205,127,50,.20),rgba(205,127,50,.05))}
 .lb-row.rank3 .lb-rank{background:linear-gradient(145deg,#f0b27a,#b46a2c);color:#3d1e05}
 .lb-row.rank3 .lb-exp{color:#e09a5a}
+.lb-list.losers .lb-row .lb-exp{color:#ff5c7a}
+.lb-list.losers .lb-row.rank1{border-color:#ff3366;background:linear-gradient(135deg,rgba(255,51,102,.22),rgba(255,51,102,.06));box-shadow:0 0 18px rgba(255,51,102,.25)}
+.lb-list.losers .lb-row.rank1 .lb-rank{background:linear-gradient(145deg,#ff8fa3,#ff3355);color:#33000a}
+.lb-list.losers .lb-row.rank1 .lb-exp{color:#ff5c7a}
+.lb-list.losers .lb-row.rank2{border-color:#c24b63;background:linear-gradient(135deg,rgba(255,92,122,.16),rgba(255,92,122,.04))}
+.lb-list.losers .lb-row.rank2 .lb-rank{background:linear-gradient(145deg,#ffb3c2,#e56b84);color:#3a0a14}
+.lb-list.losers .lb-row.rank3{border-color:#a34a3a;background:linear-gradient(135deg,rgba(255,120,80,.18),rgba(255,120,80,.05))}
+.lb-list.losers .lb-row.rank3 .lb-rank{background:linear-gradient(145deg,#ffa586,#d96a4a);color:#3a1406}
 .channel-card{position:relative;overflow:hidden;text-align:left;background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px 18px 16px 20px;display:flex;flex-direction:row;align-items:center;gap:16px;width:100%;color:var(--text);transition:border-color .15s,transform .15s,box-shadow .15s}
 .channel-card:hover{border-color:#3a4556;transform:translateY(-2px)}
 .channel-card:not(.locked){border-color:#2f6b4a;box-shadow:0 0 0 1px #2f6b4a33,0 0 14px #22c55e22}

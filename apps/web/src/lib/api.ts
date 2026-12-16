@@ -49,6 +49,7 @@ export const api = {
   },
   users: () => req<{ users: any[] }>("/api/users"),
   gamblers: () => req<{ players: any[] }>("/api/leaderboard/gamblers"),
+  losers: () => req<{ players: any[] }>("/api/leaderboard/losers"),
   getTournament: (id: string) => req<{ tournament: Tournament }>(`/api/tournaments/${id}`),
   createTournament: (channelId: string, entryFee: number, difficulty: string) =>
     req<{ tournament: Tournament }>("/api/tournaments", { method: "POST", body: JSON.stringify({ channelId, entryFee, difficulty }) }),

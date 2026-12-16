@@ -27,22 +27,25 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
 
 export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
-  const [lbTab, setLbTab] = useState(0); // 0 = Top Players, 1 = Top Gamblers
+  const [lbTab, setLbTab] = useState(0); // 0 = Top Players, 1 = Top Gamblers, 2 = Losers Hall
   // Auto-switch leaderboard tabs every 10s (manual click restarts the countdown).
   useEffect(() => {
-    const t = setInterval(() => setLbTab((v) => (v === 0 ? 1 : 0)), 10_000);
+    const t = setInterval(() => setLbTab((v) => (v + 1) % 3), 10_000);
     return () => clearInterval(t);
   }, [lbTab]);
   // Leaderboard data: Top Players = current EXP (creator excluded, in the sort
-  // below); Top Gamblers = net EXP gained through games, aggregated server-side
-  // from the experience ledger. Both refresh every 30s.
+  // below); Top Gamblers = net EXP gained through games, Losers Hall = net EXP
+  // lost through games, both aggregated server-side from the experience ledger.
+  // All refresh every 30s.
   const [lbUsers, setLbUsers] = useState<any[]>([]);
   const [topGamblers, setTopGamblers] = useState<any[]>([]);
+  const [topLosers, setTopLosers] = useState<any[]>([]);
   useEffect(() => {
     let alive = true;
     const load = () => {
       api.users().then((r) => { if (alive) setLbUsers(r.users ?? []); }).catch(() => {});
       api.gamblers().then((r) => { if (alive) setTopGamblers(r.players ?? []); }).catch(() => {});
+      api.losers().then((r) => { if (alive) setTopLosers(r.players ?? []); }).catch(() => {});
     };
     load();
     const t = setInterval(load, 30_000);
@@ -182,6 +185,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
               <div className="lb-tabs" role="tablist" aria-label="Leaderboard categories">
                 <button type="button" role="tab" aria-selected={lbTab === 0} className={`lb-tab${lbTab === 0 ? " active" : ""}`} onClick={() => setLbTab(0)}>Top Players</button>
                 <button type="button" role="tab" aria-selected={lbTab === 1} className={`lb-tab${lbTab === 1 ? " active" : ""}`} onClick={() => setLbTab(1)}>Top Gamblers</button>
+                <button type="button" role="tab" aria-selected={lbTab === 2} className={`lb-tab${lbTab === 2 ? " active" : ""}`} onClick={() => setLbTab(2)}>Losers Hall</button>
               </div>
               {lbTab === 0 && topPlayers.length > 0 ? (
                 <div className="lb-body listed" role="tabpanel">
@@ -190,6 +194,10 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
               ) : lbTab === 1 && topGamblers.length > 0 ? (
                 <div className="lb-body listed" role="tabpanel">
                   <div className="lb-list">{lbRows(topGamblers, (u) => u.gameExp ?? 0, "+")}</div>
+                </div>
+              ) : lbTab === 2 && topLosers.length > 0 ? (
+                <div className="lb-body listed" role="tabpanel">
+                  <div className="lb-list losers">{lbRows(topLosers, (u) => u.gameExp ?? 0)}</div>
                 </div>
               ) : (
                 <div className="lb-body" role="tabpanel" key={lbTab}>

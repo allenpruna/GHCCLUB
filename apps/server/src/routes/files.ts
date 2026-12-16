@@ -81,11 +81,11 @@ export async function fileRoutes(app: FastifyInstance) {
     return { users: rows.map((r: any) => ({ ...r, avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null, online: online.has(r.id), voiceChannel: inVoiceByUser.get(r.id) ?? null, isMe: r.id === u.id })) };
   });
 
-  // Top Gamblers: net EXP gained through games, watched via the experience ledger.
-  // Every game settlement (duel/tournament/color game wagers, entries, payouts,
-  // losses, refunds) writes a signed row there — summing a user's game rows gives
-  // their true profit. Creator (superuser) excluded, positive totals only, top 10.
-  app.get("/api/leaderboard/gamblers", { preHandler: requireAuth }, async () => {
+  // Game leaderboards, watched via the experience ledger: every game settlement
+  // (duel/tournament/color game wagers, entries, payouts, losses, refunds) writes
+  // a signed row there — summing a user's game rows gives their true net profit.
+  // Creator (superuser) excluded, top 10.
+  async function gameLeaderboard(ascending: boolean) {
     const { rows } = await q(`
       SELECT u.id, u.username, u.avatar_key,
              COALESCE(SUM(t.amount), 0)::bigint AS game_exp,
@@ -97,8 +97,8 @@ export async function fileRoutes(app: FastifyInstance) {
                          'tournament_entry','tournament_win','tournament_refund',
                          'color_game_win','color_game_loss','color_game_refund')
       GROUP BY u.id, u.username, u.avatar_key
-      HAVING SUM(t.amount) > 0
-      ORDER BY game_exp DESC, u.username ASC
+      HAVING SUM(t.amount) ${ascending ? "< 0" : "> 0"}
+      ORDER BY game_exp ${ascending ? "ASC" : "DESC"}, u.username ASC
       LIMIT 10`);
     const online = new Set([...hub.conns.values()].map((c) => c.userId));
     return { players: rows.map((r: any) => ({
@@ -107,7 +107,13 @@ export async function fileRoutes(app: FastifyInstance) {
       gameExp: Number(r.game_exp), gameEvents: Number(r.game_events),
       online: online.has(r.id),
     })) };
-  });
+  }
+
+  // Top Gamblers: biggest net EXP gained through games.
+  app.get("/api/leaderboard/gamblers", { preHandler: requireAuth }, async () => gameLeaderboard(false));
+
+  // Losers Hall: biggest net EXP lost through games (most negative first).
+  app.get("/api/leaderboard/losers", { preHandler: requireAuth }, async () => gameLeaderboard(true));
 }
 
 export async function musicRoutes(app: FastifyInstance) {
