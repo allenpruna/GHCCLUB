@@ -854,6 +854,10 @@ export async function farmCollectPet(conn: Conn, msg: any): Promise<void> {
       if (exp < 1) throw new Error("No EXP to collect yet.");
       await c.query(`UPDATE farm_placed_eggs SET collected = true, collected_at = to_timestamp($3::double precision / 1000) WHERE user_id = $1 AND egg_type = $2`,
         [conn.userId, eggId, Date.now()]);
+      await c.query(
+        `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,$3)
+         ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
+        [conn.userId, `pet_${placed.pet_type}`, 1]);
       return adjustLocked(c, conn.userId, exp, "farm_pet_collect", `farm:pet:${conn.userId}:${eggId}:${Date.now()}`);
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not collect pet."); return; }
