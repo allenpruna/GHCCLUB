@@ -536,6 +536,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const [shopTab, setShopTab] = useState<"eggs" | "seeds" | "decor">("eggs");
   const [seedQuantities, setSeedQuantities] = useState<Record<string, number>>({});
   const [eggQuantities, setEggQuantities] = useState<Record<string, number>>({});
+  const [bagTab, setBagTab] = useState<"seeds" | "eggs" | "crops">("seeds");
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingUnlock, setPendingUnlock] = useState<null | { kind: "plot"; index: number; cost: number; buildMs: number }>(null);
   const [now, setNow] = useState(Date.now());
@@ -1346,86 +1347,119 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           {isMine && panel === "bag" && farm && (
             <div className="farm-panel farm-bag-panel">
               <div className="farm-panel-head">
-                <div className="farm-shop-title">🎒 Bag — click an egg to place it, or crops/products to sell.</div>
+                <div className="farm-shop-title">🎒 Bag</div>
                 <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
               </div>
+              <div className="farm-tabs">
+                <button className={`farm-tab${bagTab === "seeds" ? " sel" : ""}`} onClick={() => setBagTab("seeds")}>🌱 Seeds</button>
+                <button className={`farm-tab${bagTab === "eggs" ? " sel" : ""}`} onClick={() => setBagTab("eggs")}>🥚 Eggs</button>
+                <button className={`farm-tab${bagTab === "crops" ? " sel" : ""}`} onClick={() => setBagTab("crops")}>🌾 Crops</button>
+              </div>
               <div className="farm-bag-scroll">
-              {eggEntries.length > 0 && (
-                <div className="farm-seed-bag">
-                  <div className="farm-shop-title">🥚 Eggs — click Place, then click on the farm</div>
-                  <div className="farm-bag-list">
-                    {eggEntries.map((e) => {
-                      const placed = e.placed;
-                      const hatched = placed && placed.readyAt && placed.readyAt <= now && !placed.collected;
-                      const readyMsg = hatched ? " · ready to collect" : placed ? ` · hatches in ${fmtDuration(placed.readyAt - now)}` : "";
+                {bagTab === "seeds" && (
+                  <>
+                    {(farm.seedShop?.listings ?? []).filter((l: any) => l.qty && !l.bought).map((l: any) => {
+                      const s = SEEDS[l.seedId];
+                      if (!s) return null;
+                      const rarity = RARITIES.find((r) => r.id === s.rarityId) ?? RARITIES[0];
+                      const qty = Number(farm.bag?.[`${s.name.toLowerCase().replace(" ", "_")}_seed`] ?? 0);
                       return (
-                        <div key={e.eggId} className={`farm-bag-item${placed && !placed.collected ? " placed" : ""}`}>
+                        <div key={l.seedId} className="farm-bag-item">
                           <div className="farm-bag-head">
-                            <span>{e.name}</span>
-                            <span className="farm-bag-qty">×{e.n}</span>
-                            <span className="farm-bag-emoji">{e.emoji}</span>
-                            <span className="farm-hint">{e.price} EXP{readyMsg}</span>
-                          </div>
-                          <div className="farm-bag-actions">
-                            {placed && !placed.collected ? (
-                              <>
-                                <span className="farm-hint">Placed on farm{hatched ? " · 🐣 hatched!" : ""}</span>
-                                {hatched && (
-                                  <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_collect_pet", eggId: e.eggId })}>
-                                    Collect Pet
-                                  </button>
-                                )}
-                              </>
-                            ) : (
-                              <button
-                                className="farm-mini-btn collect"
-                                onClick={() => {
-                                  setPlacingEggId(e.eggId);
-                                  setPanel(null);
-                                  setNotice(`🥚 ${e.name} placement mode — click on the farm to place`);
-                                }}
-                              >
-                                {placingEggId === e.eggId ? "👆 Click farm…" : "📍 Place"}
-                              </button>
-                            )}
+                            <span className={`rarity-${rarity.id}`}>{s.name}</span>
+                            <span className={`farm-bag-rarity rarity-${rarity.id}`}>{rarity.label}</span>
+                            <span className="farm-bag-emoji">{s.emoji}</span>
+                            <span className="farm-bag-qty">×{qty}</span>
+                            <span className="farm-hint">{l.pricePerSeed} EXP/seed</span>
                           </div>
                         </div>
                       );
                     })}
-                  </div>
-                </div>
-              )}
-              {bagCount === 0 ? (
-                <div className="farm-hint">Empty — harvest crops to fill your bag.</div>
-              ) : (
-                <div className="farm-bag-list">
-                  {bagEntries.map((e) => {
-                    const n = Number(farm.bag[e.itemId]);
-                    const sel = bagSelected === e.itemId;
-                    const r = e.rarity;
-                    return (
-                      <div key={e.itemId} className={`farm-bag-item${sel ? " sel" : ""}`}>
-                        <button className="farm-bag-head" onClick={() => setBagSelected(sel ? null : e.itemId)}>
-                          <span className={`rarity-${r.id}`}>{e.name}</span>
-                          <span className={`farm-bag-rarity rarity-${r.id}`}>{r.label}</span>
-                          <span className="farm-bag-emoji">{e.emoji}</span>
-                          <span className="farm-bag-qty">×{n}</span>
-                          <span className="farm-hint">{r.chance} roll</span>
-                          <span className="farm-hint">{e.price} EXP ea</span>
-                        </button>
-                        {sel && (
-                          <div className="farm-bag-actions">
-                            <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId: e.itemId, qty: 1 })}>Sell 1 · +{e.price} EXP</button>
-                            <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId: e.itemId, qty: n })}>Sell all · +{n * e.price} EXP</button>
-                          </div>
-                        )}
+                  </>
+                )}
+                {bagTab === "eggs" && (
+                  <>
+                    {eggEntries.length > 0 ? (
+                      <div className="farm-bag-list">
+                        {eggEntries.map((e) => {
+                          const placed = e.placed;
+                          const hatched = placed && placed.readyAt && placed.readyAt <= now && !placed.collected;
+                          const readyMsg = hatched ? " · ready to collect" : placed ? ` · hatches in ${fmtDuration(placed.readyAt - now)}` : "";
+                          return (
+                            <div key={e.eggId} className={`farm-bag-item${placed && !placed.collected ? " placed" : ""}`}>
+                              <div className="farm-bag-head">
+                                <span>{e.name}</span>
+                                <span className="farm-bag-qty">×{e.n}</span>
+                                <span className="farm-bag-emoji">{e.emoji}</span>
+                                <span className="farm-hint">{e.price} EXP{readyMsg}</span>
+                              </div>
+                              <div className="farm-bag-actions">
+                                {placed && !placed.collected ? (
+                                  <>
+                                    <span className="farm-hint">Placed on farm{hatched ? " · 🐣 hatched!" : ""}</span>
+                                    {hatched && (
+                                      <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_collect_pet", eggId: e.eggId })}>
+                                        Collect Pet
+                                      </button>
+                                    )}
+                                  </>
+                                ) : (
+                                  <button
+                                    className="farm-mini-btn collect"
+                                    onClick={() => {
+                                      setPlacingEggId(e.eggId);
+                                      setPanel(null);
+                                      setNotice(`🥚 ${e.name} placement mode — click on the farm to place`);
+                                    }}
+                                  >
+                                    {placingEggId === e.eggId ? "👆 Click farm…" : "📍 Place"}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                    ) : (
+                      <div className="farm-hint">No eggs in bag.</div>
+                    )}
+                  </>
+                )}
+                {bagTab === "crops" && (
+                  <>
+                    {bagEntries.length > 0 ? (
+                      <div className="farm-bag-list">
+                        {bagEntries.map((e) => {
+                          const n = Number(farm.bag[e.itemId]);
+                          const sel = bagSelected === e.itemId;
+                          const r = e.rarity;
+                          return (
+                            <div key={e.itemId} className={`farm-bag-item${sel ? " sel" : ""}`}>
+                              <button className="farm-bag-head" onClick={() => setBagSelected(sel ? null : e.itemId)}>
+                                <span className={`rarity-${r.id}`}>{e.name}</span>
+                                <span className={`farm-bag-rarity rarity-${r.id}`}>{r.label}</span>
+                                <span className="farm-bag-emoji">{e.emoji}</span>
+                                <span className="farm-bag-qty">×{n}</span>
+                                <span className="farm-hint">{r.chance} roll</span>
+                                <span className="farm-hint">{e.price} EXP ea</span>
+                              </button>
+                              {sel && (
+                                <div className="farm-bag-actions">
+                                  <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId: e.itemId, qty: 1 })}>Sell 1 · +{e.price} EXP</button>
+                                  <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId: e.itemId, qty: n })}>Sell all · +{n * e.price} EXP</button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="farm-hint">No crops/products in bag.</div>
+                    )}
+                  </>
+                )}
               </div>
-              {bagCount > 0 && (
+              {bagTab === "crops" && bagEntries.length > 0 && (
                 <div className="farm-bag-foot">
                   <button className="farm-mini-btn collect farm-sell-all" onClick={() => sendWS({ type: "farm_sell_all" })}>💰 Sell All · +{bagTotal} EXP</button>
                 </div>
