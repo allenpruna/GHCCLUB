@@ -988,26 +988,30 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           <button className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="modal-body">
-          <div className="farm-toolbar">
-            <label>
-              Visit:{" "}
-              <select className="farm-select" value={viewingId} onChange={(e) => viewFarm(e.target.value)}>
-                <option value={me.id}>My farm</option>
-                {users.filter((u) => u.id !== me.id).map((u) => (
-                  <option key={u.id} value={u.id}>{u.username}</option>
-                ))}
-              </select>
-            </label>
-            {farm && isMine && (
-              <>
-                <button className={`farm-tool-btn${panel === "shop" ? " sel" : ""}`} onClick={() => setPanel(panel === "shop" ? null : "shop")}>🛍️ Shop</button>
-                <button className={`farm-tool-btn${panel === "bag" ? " sel" : ""}`} onClick={() => setPanel(panel === "bag" ? null : "bag")}>🎒 Bag ({bagCount})</button>
-                <span className="farm-hint">🌱 {CROPS[selectedCrop]?.emoji} {CROPS[selectedCrop]?.name} selected</span>
-              </>
-            )}
-            <span className="farm-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots, homes & decorations · drag homes/decorations to move · click a home + R to rotate</span>
-          </div>
+          <div className="farm-stage">
+            <div ref={mountRef} className="farm-3d-wrap" />
 
+            <div className="farm-stage-bar">
+              <label className="farm-stage-pill">
+                Visit:{" "}
+                <select className="farm-select" value={viewingId} onChange={(e) => viewFarm(e.target.value)}>
+                  <option value={me.id}>My farm</option>
+                  {users.filter((u) => u.id !== me.id).map((u) => (
+                    <option key={u.id} value={u.id}>{u.username}</option>
+                  ))}
+                </select>
+              </label>
+              {farm && isMine && (
+                <>
+                  <button className={`farm-tool-btn${panel === "shop" ? " sel" : ""}`} onClick={() => setPanel(panel === "shop" ? null : "shop")}>🛍️ Shop</button>
+                  <button className={`farm-tool-btn${panel === "bag" ? " sel" : ""}`} onClick={() => setPanel(panel === "bag" ? null : "bag")}>🎒 Bag ({bagCount})</button>
+                  <span className="farm-stage-pill">🌱 {CROPS[selectedCrop]?.emoji} {CROPS[selectedCrop]?.name} selected</span>
+                </>
+              )}
+              <span className="farm-stage-pill farm-stage-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots, homes & decorations · drag homes/decorations to move · click a home + R to rotate</span>
+            </div>
+
+            <div className="farm-stage-stack">
           {notice && <div className="farm-notice">{notice}</div>}
 
           {pendingUnlock && (
@@ -1031,6 +1035,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               </span>
             </div>
           )}
+            </div>
 
           {isMine && panel === "shop" && (
             <div className="farm-panel">
@@ -1038,6 +1043,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 {([["seeds", "🌰 Seeds"], ["pets", "🐔 Pets"], ["pens", "🏠 Pens"], ["decor", "🌳 Decorations"]] as const).map(([tab, label]) => (
                   <button key={tab} className={`farm-tab${shopTab === tab ? " sel" : ""}`} onClick={() => setShopTab(tab)}>{label}</button>
                 ))}
+                <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
               </div>
 
               {shopTab === "seeds" && (
@@ -1136,7 +1142,10 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
           {isMine && panel === "bag" && farm && (
             <div className="farm-panel">
-              <div className="farm-shop-title">🎒 Bag — harvested crops stack by type. Click one to sell or trade.</div>
+              <div className="farm-panel-head">
+                <div className="farm-shop-title">🎒 Bag — harvested crops stack by type. Click one to sell or trade.</div>
+                <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
+              </div>
               {bagCount === 0 ? (
                 <div className="farm-hint">Empty — harvest crops to fill your bag.</div>
               ) : (
@@ -1172,22 +1181,21 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             </div>
           )}
 
-          <div ref={mountRef} className="farm-3d-wrap" />
+          {isMine && selectedHomeSlot !== null && (
+            <div className="farm-rotate-bar farm-stage-rotate">
+              <span>🏠 {HOME_LABELS[selectedHomeSlot] ?? "Home"} selected</span>
+              <button className="farm-mini-btn" onClick={() => rotateHomeRef.current?.(-Math.PI / 4)}>⟲ Rotate</button>
+              <button className="farm-mini-btn" onClick={() => rotateHomeRef.current?.(Math.PI / 4)}>⟳ Rotate</button>
+              <button className="farm-mini-btn" onClick={() => selectHomeRef.current?.(null)}>Done</button>
+              <span className="farm-hint">drag to move · R rotates · ⇧R rotates back</span>
+            </div>
+          )}
+          </div>
 
           {!farm ? (
             <div className="farm-loading">Loading farm…</div>
           ) : (
             <>
-              {isMine && selectedHomeSlot !== null && (
-                <div className="farm-rotate-bar">
-                  <span>🏠 {HOME_LABELS[selectedHomeSlot] ?? "Home"} selected</span>
-                  <button className="farm-mini-btn" onClick={() => rotateHomeRef.current?.(-Math.PI / 4)}>⟲ Rotate</button>
-                  <button className="farm-mini-btn" onClick={() => rotateHomeRef.current?.(Math.PI / 4)}>⟳ Rotate</button>
-                  <button className="farm-mini-btn" onClick={() => selectHomeRef.current?.(null)}>Done</button>
-                  <span className="farm-hint">drag to move · R rotates · ⇧R rotates back</span>
-                </div>
-              )}
-
               <div className="farm-section-title">🏠 Your homes — click a ready animal (in 3D or here) to collect</div>
               <div className="farm-animal-bar">
                 {farm.animals.filter((a: any) => a.unlocked).map((a: any) => {
