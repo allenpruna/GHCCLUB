@@ -1450,7 +1450,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                         current ? (
                           <span style={{ fontSize: 13, fontWeight: 800, color: "#4ade80" }}>✓ Active</span>
                         ) : (
-                          <button className="farm-mini-btn" onClick={() => { sendWS({ type: "farm_select_landscape", landscapeId: id }); viewFarm(me.id); }}>Select</button>
+                          <button className="farm-mini-btn" onClick={() => sendWS({ type: "farm_select_landscape", landscapeId: id })}>Select</button>
                         )
                       ) : (
                         <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_buy_landscape", landscapeId: id })}>Buy · {l.price} EXP</button>
