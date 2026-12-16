@@ -619,5 +619,13 @@ button{cursor:pointer}
 .farm-seed-buy:disabled{opacity:.55;cursor:default}
 .farm-seed-timer{font-size:12px;color:var(--muted);white-space:nowrap}
 .farm-timer-value{font-weight:800;color:#ffd94d;font-variant-numeric:tabular-nums;font-size:13px}
+.farm-landscape-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.farm-landscape-card{display:flex;flex-direction:column;align-items:center;gap:6px;background:#171310;border:1px solid var(--border);border-radius:10px;padding:10px 8px}
+.farm-landscape-card.owned{border-color:#4ade80;background:#142014}
+.farm-landscape-card.current{border-color:#4ade80;box-shadow:0 0 12px rgba(74,222,128,.35)}
+.farm-landscape-emoji{font-size:32px;line-height:1}
+.farm-landscape-name{font-weight:700;font-size:13px;text-align:center}
+.farm-landscape-status{font-size:11px;color:#4ade80;font-weight:700}
+.farm-landscape-select,.farm-landscape-buy{width:100%;font-size:12px;padding:4px 8px}
 /* farm layout rework deploy trigger */
 /* farm layout redeploy retry */

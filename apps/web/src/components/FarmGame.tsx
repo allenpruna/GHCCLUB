@@ -41,6 +41,13 @@ const SEEDS: Record<string, { name: string; emoji: string; shopPrice: number; sp
   pea: { name: "Pea", emoji: "🫛", shopPrice: 200, spawnLabel: "5%", minSeeds: 1, maxSeeds: 2 },
   cocoa: { name: "Cocoa Bean", emoji: "🫘", shopPrice: 400, spawnLabel: "2%", minSeeds: 1, maxSeeds: 1 },
 };
+/** Landscape/ground skins mirror (Landscape Architect): id, name, emoji, price. Dirt is free/default. */
+const LANDSCAPES: Record<string, { name: string; emoji: string; price: number; color: number; roughness?: number; metalness?: number }> = {
+  dirt: { name: "Dirt", emoji: "🟤", price: 0, color: 0x97744f, roughness: 0.95 },
+  grass: { name: "Grass", emoji: "🟢", price: 500, color: 0x4cb85c, roughness: 0.9 },
+  cement: { name: "Cement", emoji: "⬜", price: 500, color: 0x9aa0a3, roughness: 0.85, metalness: 0.15 },
+  barn: { name: "Barn Floor", emoji: "🪵", price: 500, color: 0x8a5f3c, roughness: 0.98 },
+};
 const RARITIES = [
   { id: "default", suffix: "", label: "Normal", priceMult: 1, chance: "76.99%" },
   { id: "gold", suffix: "_gold", label: "Gold", priceMult: 2, chance: "20%" },
@@ -404,6 +411,52 @@ function buildShopKeeper(): THREE.Group {
   return g;
 }
 
+/** Landscape architect NPC: hard-hat engineer with blueprints, standing by a drafting table. */
+function buildArchitect(): THREE.Group {
+  const g = new THREE.Group();
+  // Drafting table
+  const table = box(1.6, 0.5, 0.8, 0x7a5f3c); table.position.set(0, 0.25, 0.8); g.add(table);
+  const tableTop = box(1.75, 0.06, 0.95, 0x9a7a4c); tableTop.position.set(0, 0.53, 0.8); g.add(tableTop);
+  // Blueprint roll
+  const roll = cyl(0.08, 0.08, 0.35, 0xffffff, 8); roll.position.set(-0.3, 0.6, 0.8); roll.rotation.z = 0.15; g.add(roll);
+  const rollEnd = cyl(0.1, 0.1, 0.06, 0xa84a38, 8); rollEnd.position.set(-0.3, 0.6, 0.98); g.add(rollEnd);
+  // Coffee mug
+  const mug = cyl(0.08, 0.08, 0.12, 0x2a1c10, 8); mug.position.set(0.45, 0.58, 0.8); g.add(mug);
+  // Legs & boots
+  for (const sx of [-1, 1]) {
+    const leg = cyl(0.09, 0.1, 0.55, 0x2a2a3a, 6); leg.position.set(sx * 0.16, 0.28, 0); g.add(leg);
+    const boot = box(0.16, 0.1, 0.28, 0x1a1a1a); boot.position.set(sx * 0.16, 0.05, 0.06); g.add(boot);
+  }
+  // Body (work shirt + tool belt)
+  const torso = cyl(0.3, 0.36, 0.75, 0x4a6a8f, 10); torso.position.y = 0.92; g.add(torso);
+  const belt = box(0.62, 0.12, 0.08, 0x3a2a1a); belt.position.set(0, 0.72, 0.36); g.add(belt);
+  for (const sx of [-1, 1]) {
+    const pouch = box(0.14, 0.14, 0.08, 0x5a3a2a); pouch.position.set(sx * 0.3, 0.72, 0.36); g.add(pouch);
+  }
+  // Arms - one holding a measuring tape
+  const armL = cyl(0.075, 0.085, 0.62, 0x4a6a8f, 6);
+  armL.position.set(-0.4, 0.98, 0.18); armL.rotation.x = -0.85; armL.rotation.z = -0.25;
+  g.add(armL);
+  const handL = ball(0.09, 0xf2c49b); handL.position.set(-0.48, 0.8, 0.42); g.add(handL);
+  const tape = cyl(0.06, 0.06, 0.25, 0xfcd34d, 8); tape.position.set(-0.48, 0.85, 0.5); tape.rotation.x = -0.5; g.add(tape);
+  const armR = cyl(0.075, 0.085, 0.62, 0x4a6a8f, 6);
+  armR.position.set(0.4, 0.98, 0.18); armR.rotation.x = -0.7; armR.rotation.z = 0.2;
+  g.add(armR);
+  const handR = ball(0.09, 0xf2c49b); handR.position.set(0.48, 0.8, 0.42); g.add(handR);
+  // Head + hard hat
+  const head = ball(0.27, 0xf2c49b); head.position.y = 1.52; g.add(head);
+  for (const sx of [-1, 1]) {
+    const eye = ball(0.035, 0x1a1a1a); eye.castShadow = false;
+    eye.position.set(sx * 0.1, 1.56, 0.24); g.add(eye);
+    const brow = box(0.08, 0.03, 0.04, 0x8a7a6a); brow.position.set(sx * 0.1, 1.62, 0.24); g.add(brow);
+  }
+  // Hard hat
+  const hatBrim = cyl(0.4, 0.4, 0.05, 0xfcd34d, 12); hatBrim.position.y = 1.72; g.add(hatBrim);
+  const hatCrown = cyl(0.24, 0.28, 0.22, 0xfcd34d, 10); hatCrown.position.y = 1.85; g.add(hatCrown);
+  const hatBand = cyl(0.28, 0.28, 0.07, 0xa84a38, 10); hatBand.position.y = 1.76; g.add(hatBand);
+  return g;
+}
+
 function buildDecoration(id: string): THREE.Group {
   const g = new THREE.Group();
   if (id === "tree") {
@@ -540,7 +593,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const [farm, setFarm] = useState<any | null>(null);
   const [viewingId, setViewingId] = useState<string>(me.id);
   const [plantSeedId, setPlantSeedId] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | "shop" | "bag" | "seedshop">(null);
+  const [panel, setPanel] = useState<null | "shop" | "bag" | "seedshop" | "landscapeshop">(null);
   const [wateringMode, setWateringMode] = useState(false);
   const [shopTab, setShopTab] = useState<"seeds" | "pets" | "pens" | "decor">("seeds");
   const [bagSelected, setBagSelected] = useState<string | null>(null);
@@ -564,6 +617,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const wateringModeRef = useRef(false);
   wateringModeRef.current = wateringMode;
   const openShopRef = useRef<(() => void) | null>(null);
+  const openLandscapeShopRef = useRef<(() => void) | null>(null);
   const sendWSRef = useRef(sendWS);
   sendWSRef.current = sendWS;
 
@@ -635,14 +689,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     sun.shadow.bias = -0.0004;
     scene.add(sun);
 
-    // Static environment: island grass, dirt farm patch, backdrop trees, clouds.
+    // Static environment: island grass, backdrop trees, clouds.
     const env = new THREE.Group();
     const grass = new THREE.Mesh(new THREE.CircleGeometry(36, 40), std(0x5da34e));
     grass.rotation.x = -Math.PI / 2; grass.position.y = -0.03; grass.receiveShadow = true;
     env.add(grass);
-    const patch = box(27, 0.1, 16, 0x97744f);
-    patch.position.set(1.5, 0.02, 0); patch.castShadow = false;
-    env.add(patch);
+    // Farm patch will be created in rebuild() with dynamic landscape
     const rnd = (n: number) => {
       const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
       return v - Math.floor(v);
@@ -755,6 +807,14 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       const f = farmRef.current;
       if (f) {
         if (f.ownerId !== meRef.current) selectHome(null);
+        // Farm patch with dynamic landscape
+        const currentLandscape = f.currentLandscape ?? "dirt";
+        const l = LANDSCAPES[currentLandscape] ?? LANDSCAPES.dirt;
+        const patchMat = std(l.color, { roughness: l.roughness ?? 0.95, metalness: l.metalness ?? 0 });
+        const patch = box(27, 0.1, 16, l.color);
+        patch.material = patchMat;
+        patch.position.set(1.5, 0.02, 0); patch.castShadow = false; patch.receiveShadow = true;
+        farmGroup.add(patch);
         const mine = f.ownerId === meRef.current;
         // Plots
         for (const p of f.plots) {
@@ -880,6 +940,21 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           farmGroup.add(keeper);
           clickTargets.push(keeper);
         }
+        // Landscape architect NPC beside the seed shopkeeper: click to open the Ground Shop.
+        {
+          const architect = new THREE.Group();
+          architect.position.set(13.7, 0, 2.2);
+          architect.rotation.y = -Math.PI / 2 + 0.35;
+          architect.userData = { kind: "landscape_architect" };
+          architect.add(buildArchitect());
+          const tag2 = emojiSprite("🏗️", 0.8);
+          tag2.position.set(0, 2.65, 0);
+          (tag2 as any).userData.baseY = 2.65;
+          architect.add(tag2);
+          bobSprites.push(tag2);
+          farmGroup.add(architect);
+          clickTargets.push(architect);
+        }
         // Decorations: placed instances at server-stored positions (draggable in own farm).
         const order = ["tree", "flowers", "fence", "pond", "statue"];
         const defaultPos = (slot: number) => ({ x: -5.6 + (slot % 7) * 2.25 + Math.floor(slot / 7) * 0.8, z: -5.0 - Math.floor(slot / 7) * 1.4 });
@@ -983,6 +1058,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         }
       } else if (node.userData.kind === "shopkeeper") {
         openShopRef.current?.();
+      } else if (node.userData.kind === "landscape_architect") {
+        openLandscapeShopRef.current?.();
       } else if (node.userData.kind === "pen") {
         const a = f.animals.find((aa: any) => aa.slot === node!.userData.slot);
         if (!a || !a.unlocked || !mine) return;
@@ -1224,6 +1301,10 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   openShopRef.current = () => {
     if (viewingId !== me.id) viewFarm(me.id);
     setPanel("seedshop");
+  };
+  openLandscapeShopRef.current = () => {
+    if (viewingId !== me.id) viewFarm(me.id);
+    setPanel("landscapeshop");
   };
 
   const isMine = !!farm && farm.ownerId === me.id;
@@ -1504,6 +1585,38 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                     })}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {isMine && panel === "landscapeshop" && farm && (
+            <div className="farm-panel farm-bag-panel">
+              <div className="farm-panel-head">
+                <div className="farm-shop-title">🏗️ Ground Shop — click a skin to buy (500 EXP) or select (owned).</div>
+                <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
+              </div>
+              <div className="farm-bag-scroll">
+                <div className="farm-landscape-grid">
+                  {Object.entries(LANDSCAPES).map(([id, l]) => {
+                    const owned = farm.ownedLandscapes?.includes(id) ?? id === "dirt";
+                    const current = farm.currentLandscape === id;
+                    return (
+                      <div key={id} className={`farm-landscape-card${owned ? " owned" : ""}${current ? " current" : ""}`}>
+                        <span className="farm-landscape-emoji">{l.emoji}</span>
+                        <span className="farm-landscape-name">{l.name}</span>
+                        {owned ? (
+                          current ? (
+                            <span className="farm-landscape-status">✓ Active</span>
+                          ) : (
+                            <button className="farm-mini-btn farm-landscape-select" onClick={() => sendWS({ type: "farm_select_landscape", landscapeId: id })}>Select</button>
+                          )
+                        ) : (
+                          <button className="farm-mini-btn collect farm-landscape-buy" onClick={() => sendWS({ type: "farm_buy_landscape", landscapeId: id })}>Buy · {l.price} EXP</button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}

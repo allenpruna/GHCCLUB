@@ -49,6 +49,14 @@ export const SEEDS: Record<string, SeedDef> = {
   cocoa: { name: "Cocoa Bean", emoji: "🫘", shopPrice: 400, spawnRate: 0.02, minSeeds: 1, maxSeeds: 1 },
 };
 export const SEED_SHOP_WINDOW_MS = 5 * 60_000;
+/** Landscape/ground skins: default dirt is free; others purchasable. */
+export interface LandscapeDef { id: string; name: string; emoji: string; price: number; color: number; roughness?: number; metalness?: number }
+export const LANDSCAPES: Record<string, LandscapeDef> = {
+  dirt: { id: "dirt", name: "Dirt", emoji: "🟤", price: 0, color: 0x97744f, roughness: 0.95 },
+  grass: { id: "grass", name: "Grass", emoji: "🟢", price: 500, color: 0x4cb85c, roughness: 0.9 },
+  cement: { id: "cement", name: "Cement", emoji: "⬜", price: 500, color: 0x9aa0a3, roughness: 0.85, metalness: 0.15 },
+  barn: { id: "barn", name: "Barn Floor", emoji: "🪵", price: 500, color: 0x8a5f3c, roughness: 0.98 },
+};
 function seededRand(str: string): () => number {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -336,7 +344,7 @@ async function snapshot(ownerId: string) {
   const pushes = await reconcileFarm(ownerId).catch(() => [] as Array<{ exp: number; level: number }>);
   for (const p of pushes) pushExp(ownerId, p);
   const st = (await q(
-    `SELECT f.unlocked_plots, f.unlocked_animal_slots, f.decorations, f.home_layout, u.username
+    `SELECT f.unlocked_plots, f.unlocked_animal_slots, f.decorations, f.home_layout, f.owned_landscapes, f.current_landscape, u.username
      FROM farm_state f JOIN users u ON u.id = f.user_id WHERE f.user_id = $1`, [ownerId])).rows[0];
   if (!st) return null;
   const plots = (await q(
@@ -372,6 +380,8 @@ async function snapshot(ownerId: string) {
     homeLayout: normalizeHomeLayout(st.home_layout),
     bag,
     seedShop,
+    ownedLandscapes: Array.isArray(st.owned_landscapes) ? st.owned_landscapes : [],
+    currentLandscape: st.current_landscape ?? "dirt",
   };
 }
 
@@ -519,6 +529,47 @@ export async function farmBuySeed(conn: Conn, msg: any): Promise<void> {
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not buy seeds."); return; }
   pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+/** Buy a landscape skin (500 EXP each). Once owned, can be selected anytime. */
+export async function farmBuyLandscape(conn: Conn, msg: any): Promise<void> {
+  const landscapeId = String(msg.landscapeId ?? "");
+  const landscape = LANDSCAPES[landscapeId];
+  if (!landscape || landscapeId === "dirt") { farmError(conn, "Invalid landscape."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      if (locked.exp < landscape.price) throw new Error(`Not enough EXP (need ${landscape.price}, you have ${locked.exp}).`);
+      const st = (await c.query(`SELECT owned_landscapes FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      const owned = Array.isArray(st?.owned_landscapes) ? st.owned_landscapes : [];
+      if (owned.includes(landscapeId)) throw new Error(`You already own ${landscape.name}.`);
+      const r = await adjustLocked(c, conn.userId, -landscape.price, "farm_landscape", `farm:landscape:${conn.userId}:${landscapeId}`);
+      await c.query(`UPDATE farm_state SET owned_landscapes = owned_landscapes || $2 WHERE user_id = $1`, [conn.userId, [landscapeId]]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not buy landscape."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+/** Switch current landscape to one the user owns. */
+export async function farmSelectLandscape(conn: Conn, msg: any): Promise<void> {
+  const landscapeId = String(msg.landscapeId ?? "");
+  const landscape = LANDSCAPES[landscapeId];
+  if (!landscape) { farmError(conn, "Invalid landscape."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  try {
+    await withTx(async (c) => {
+      const st = (await c.query(`SELECT owned_landscapes FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      const owned = Array.isArray(st?.owned_landscapes) ? st.owned_landscapes : ["dirt"];
+      if (!owned.includes(landscapeId)) throw new Error(`You don't own ${landscape.name}.`);
+      await c.query(`UPDATE farm_state SET current_landscape = $2 WHERE user_id = $1`, [conn.userId, landscapeId]);
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not select landscape."); return; }
   await publishFarm(conn.userId, conn);
 }
 
