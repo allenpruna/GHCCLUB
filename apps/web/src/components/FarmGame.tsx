@@ -125,6 +125,24 @@ function emojiTexture(emoji: string): THREE.CanvasTexture {
   return tex;
 }
 
+function textSprite(text: string, scale: number): THREE.Sprite {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = "#ffd94d";
+  ctx.font = "bold 36px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 128, 32);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.setScalar(scale);
+  return s;
+}
+
 function emojiSprite(emoji: string, scale: number): THREE.Sprite {
   const m = new THREE.SpriteMaterial({ map: emojiTexture(emoji), transparent: true, depthWrite: false });
   const s = new THREE.Sprite(m);
@@ -792,6 +810,14 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             (timer as any).userData.baseY = 1.5;
             g.add(timer);
             bobSprites.push(timer);
+            const remaining = Math.max(0, e.readyAt - now);
+            if (remaining > 0) {
+              const timerLabel = textSprite(fmtDuration(remaining), 0.45);
+              timerLabel.position.set(0, 0.6, 0);
+              (timerLabel as any).userData.baseY = 0.6;
+              g.add(timerLabel);
+              bobSprites.push(timerLabel);
+            }
           }
           farmGroup.add(g);
           clickTargets.push(g);
@@ -1105,7 +1131,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     };
   }, []);
 
-  useEffect(() => { rebuildRef.current?.(); }, [farm]);
+  useEffect(() => { rebuildRef.current?.(); }, [farm, now]);
 
   /* ----- DOM chrome ----- */
   const viewFarm = (ownerId: string) => {
