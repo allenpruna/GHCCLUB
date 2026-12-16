@@ -1392,7 +1392,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                       );
                     })}
                     {Object.entries(SEEDS).every(([seedId]) => Number(farm.bag?.[`${seedId}_seed`] ?? 0) < 1) && (
-                      <div className="farm-hint" style={{ gridColumn: "1 / -1", textAlign: "center" }}>No seeds in bag.</div>
+                      <div className="farm-hint" style={{ gridColumn: "1 / -1", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "200px" }}>No seeds in bag.</div>
                     )}
                   </div>
                 )}
@@ -1440,7 +1440,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                         })}
                       </div>
                     ) : (
-                      <div className="farm-hint">No eggs in bag.</div>
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "200px" }}>
+                        <div className="farm-hint">No eggs in bag.</div>
+                      </div>
                     )}
                   </>
                 )}
@@ -1473,7 +1475,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                         })}
                       </div>
                     ) : (
-                      <div className="farm-hint">No crops/products in bag.</div>
+                      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "200px" }}>
+                        <div className="farm-hint">No crops/products in bag.</div>
+                      </div>
                     )}
                   </>
                 )}
