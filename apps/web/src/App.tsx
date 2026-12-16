@@ -60,7 +60,6 @@ export default function App() {
   const [view, setView] = useState<"home" | "chat">("home"); // everyone starts on Home, in no channel
   const [showGame, setShowGame] = useState(false);
   const [showColorGame, setShowColorGame] = useState(false);
-  const [colorGameMinimized, setColorGameMinimized] = useState(false);
   const [duelInvite, setDuelInvite] = useState<DuelInvite | null>(null);
   const [duelSignal, setDuelSignal] = useState<DuelSignal | null>(null);
   const [acceptedDuelId, setAcceptedDuelId] = useState<string | null>(null);
@@ -554,7 +553,6 @@ export default function App() {
     setAcceptedGameId(acceptedId);
     if (!acceptedId) { setColorGameSignal(null); } // drop stale signals
     setShowColorGame(true);
-    setColorGameMinimized(false);
   };
   const acceptDuelInvite = () => {
     if (!duelInvite) return;
@@ -590,10 +588,7 @@ export default function App() {
     <ColorGame key="colorgame" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
       colorGameSignal={colorGameSignal} acceptedGameId={acceptedGameId} channelId={activeId}
       onExpChange={(exp, level) => setMe((u) => (u ? { ...u, exp, level } : u))}
-      onClose={() => { setShowColorGame(false); setColorGameSignal(null); setAcceptedGameId(null); setColorGameMinimized(false); }}
-      isMinimized={colorGameMinimized}
-      onMinimize={() => setColorGameMinimized(true)}
-      onMaximize={() => setColorGameMinimized(false)} />
+      onClose={() => { setShowColorGame(false); setColorGameSignal(null); setAcceptedGameId(null); }} />
   ) : null;
 
   if (view === "home") {
@@ -660,7 +655,6 @@ export default function App() {
             <button className="icon-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>👥</button>
           </div>
         </div>
-        {colorGame}
         {inVoice && (
           <div className="mobile-call-controls" style={{ padding: "8px 10px", flexDirection: "column", gap: 8, alignItems: "center" }}>
             <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
@@ -690,7 +684,8 @@ export default function App() {
             onTournamentJoin={(id) => sendWS({ type: "tournament_join", tournamentId: id })}
             onTournamentStart={(id) => sendWS({ type: "tournament_start_now", tournamentId: id })}
             onTournamentCancel={(id) => sendWS({ type: "tournament_cancel", tournamentId: id })}
-            users={allUsers} focusMessageId={focusMsgId} onFocusHandled={() => setFocusMsgId(null)} />
+            users={allUsers} focusMessageId={focusMsgId} onFocusHandled={() => setFocusMsgId(null)}
+            colorGame={colorGame} />
         ) : <div style={{ padding: 30, color: "var(--muted)" }}>Loading channels…</div>}
       </main>
 

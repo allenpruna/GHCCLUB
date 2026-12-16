@@ -27,6 +27,7 @@ interface Props {
   onTournamentCancel?: (tournamentId: string) => void;
   focusMessageId?: string | null;
   onFocusHandled?: () => void;
+  colorGame?: React.ReactNode;
 }
 
 const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLightbox, onRetry, onImageLoad, flash, presence, tournament, onTournamentJoin, onTournamentStart, onTournamentCancel }: {
@@ -141,7 +142,7 @@ function TournamentCard({ tournamentId, live, me, onJoin, onStartNow, onCancel }
   );
 }
 
-export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting", users = [], focusMessageId, onFocusHandled, tournaments = {}, onTournamentJoin, onTournamentStart, onTournamentCancel }: Props) {
+export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting", users = [], focusMessageId, onFocusHandled, tournaments = {}, onTournamentJoin, onTournamentStart, onTournamentCancel, colorGame }: Props) {
   const isMobile = useIsMobile();
   const [draft, setDraft] = useState("");
   const [staged, setStaged] = useState<File[]>([]);
@@ -389,6 +390,8 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
           ● {connState === "ok" ? "connected" : connState === "bad" ? "reconnecting…" : "connecting"}
         </span>
       </div>
+
+      {colorGame}
 
       <div className="messages" ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-label={`Messages in ${channel.display_name}`}>
        <div ref={contentRef}>
