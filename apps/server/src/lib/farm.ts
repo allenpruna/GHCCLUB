@@ -1,0 +1,341 @@
+import { q, withTx } from "./db.js";
+import { hub, type Conn } from "./hub.js";
+import { levelForExp } from "./config.js";
+
+/**
+ * Farmville-lite farming (server-authoritative, DB-backed).
+ *
+ * One global farm per user. Seeds, animals, decorations and expansions cost
+ * EXP; harvests and animal products pay EXP back (own `farm_*` ledger reasons
+ * so the game leaderboards are unaffected). Growth is lazy: crops/animals
+ * store a ready-at timestamp and maturity is computed on read, so restarts
+ * and deploys never disturb a growing farm. Watering halves the remaining
+ * grow time; visitors can water another player's crops (once per planting)
+ * for a small EXP reward. Every EXP movement carries a dedupe key.
+ */
+
+interface CropDef { name: string; emoji: string; seedCost: number; yieldExp: number; growMs: number }
+export const CROPS: Record<string, CropDef> = {
+  carrot: { name: "Carrot", emoji: "🥕", seedCost: 5, yieldExp: 14, growMs: 60_000 },
+  wheat: { name: "Wheat", emoji: "🌾", seedCost: 15, yieldExp: 42, growMs: 5 * 60_000 },
+  corn: { name: "Corn", emoji: "🌽", seedCost: 40, yieldExp: 115, growMs: 15 * 60_000 },
+  pumpkin: { name: "Pumpkin", emoji: "🎃", seedCost: 100, yieldExp: 330, growMs: 45 * 60_000 },
+  melon: { name: "Golden Melon", emoji: "🍈", seedCost: 250, yieldExp: 920, growMs: 2 * 60 * 60_000 },
+};
+
+interface AnimalDef { name: string; emoji: string; cost: number; productName: string; productEmoji: string; productValue: number; intervalMs: number }
+export const ANIMALS: Record<string, AnimalDef> = {
+  chicken: { name: "Chicken", emoji: "🐔", cost: 50, productName: "Eggs", productEmoji: "🥚", productValue: 26, intervalMs: 10 * 60_000 },
+  cow: { name: "Cow", emoji: "🐄", cost: 200, productName: "Milk", productEmoji: "🥛", productValue: 95, intervalMs: 30 * 60_000 },
+  pig: { name: "Pig", emoji: "🐖", cost: 500, productName: "Truffle", productEmoji: "🍄", productValue: 270, intervalMs: 60 * 60_000 },
+};
+
+interface DecoDef { name: string; emoji: string; cost: number }
+export const DECORATIONS: Record<string, DecoDef> = {
+  tree: { name: "Oak Tree", emoji: "🌳", cost: 30 },
+  flowers: { name: "Flowers", emoji: "🌸", cost: 45 },
+  fence: { name: "Fence", emoji: "🪵", cost: 60 },
+  pond: { name: "Duck Pond", emoji: "🦆", cost: 120 },
+  statue: { name: "Golden Statue", emoji: "🗿", cost: 300 },
+};
+
+export const PLOT_COUNT = 16;
+export const START_PLOTS = 6;
+const PLOT_UNLOCK_COSTS = [25, 50, 85, 130, 190, 270, 380, 520, 700, 950]; // plots 6..15
+export const ANIMAL_SLOTS = 6;
+export const START_ANIMAL_SLOTS = 2;
+const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900]; // slots 2..5
+const WATER_REWARD = 2;
+
+function toMs(v: any): number | null {
+  if (!v) return null;
+  const ms = new Date(v).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function farmError(conn: Conn, message: string) {
+  hub.send(conn, { type: "farm_error", error: message });
+}
+
+function pushExp(userId: string, r?: { exp: number; level: number }) {
+  if (r) hub.broadcastUser(userId, { type: "exp", exp: r.exp, level: r.level, awarded: 0, leveledUp: false, unlocked: [] });
+}
+
+/** Apply a signed EXP delta for a user whose row the caller already locked (FOR UPDATE). */
+async function adjustLocked(c: any, userId: string, amount: number, reason: string, dedupeKey: string) {
+  const locked = (await c.query(`SELECT exp, level FROM users WHERE id = $1 FOR UPDATE`, [userId])).rows[0];
+  if (!locked) throw new Error("User not found.");
+  const ins = await c.query(
+    `INSERT INTO experience_transactions(user_id,amount,reason,dedupe_key) VALUES($1,$2,$3,$4)
+     ON CONFLICT (dedupe_key) DO NOTHING`, [userId, amount, reason, dedupeKey]);
+  if ((ins.rowCount ?? 0) === 0) return { exp: locked.exp, level: locked.level }; // already applied earlier
+  const newExp = locked.exp + amount;
+  if (newExp < 0) throw Object.assign(new Error("INSUFFICIENT_EXP"), { code: "INSUFFICIENT_EXP" });
+  const lvl = levelForExp(newExp);
+  await c.query(`UPDATE users SET exp = $2, level = $3, updated_at = now() WHERE id = $1`, [userId, newExp, lvl.level]);
+  if (amount > 0) {
+    await c.query(`INSERT INTO channel_memberships(user_id,channel_id) SELECT $1,id FROM channels WHERE required_exp <= $2 ON CONFLICT DO NOTHING`,
+      [userId, newExp]);
+  }
+  return { exp: newExp, level: lvl.level };
+}
+
+/** Create the user's farm rows on first use (state + all plot/pens slots). */
+async function ensureFarm(userId: string): Promise<void> {
+  await q(`INSERT INTO farm_state(user_id) VALUES($1) ON CONFLICT DO NOTHING`, [userId]);
+  await q(`INSERT INTO farm_plots(user_id,plot_index) SELECT $1, g FROM generate_series(0,$2) g ON CONFLICT DO NOTHING`,
+    [userId, PLOT_COUNT - 1]);
+  await q(`INSERT INTO farm_animals(user_id,slot_index) SELECT $1, g FROM generate_series(0,$2) g ON CONFLICT DO NOTHING`,
+    [userId, ANIMAL_SLOTS - 1]);
+}
+
+async function snapshot(ownerId: string) {
+  await ensureFarm(ownerId);
+  const st = (await q(
+    `SELECT f.unlocked_plots, f.unlocked_animal_slots, f.decorations, u.username
+     FROM farm_state f JOIN users u ON u.id = f.user_id WHERE f.user_id = $1`, [ownerId])).rows[0];
+  if (!st) return null;
+  const plots = (await q(
+    `SELECT plot_index, crop_id, planted_at, ready_at, watered FROM farm_plots WHERE user_id = $1 ORDER BY plot_index ASC`, [ownerId])).rows;
+  const animals = (await q(
+    `SELECT slot_index, animal_id, ready_at FROM farm_animals WHERE user_id = $1 ORDER BY slot_index ASC`, [ownerId])).rows;
+  return {
+    ownerId, ownerUsername: st.username,
+    unlockedPlots: st.unlocked_plots, unlockedAnimalSlots: st.unlocked_animal_slots,
+    plots: plots.map((p: any) => ({
+      index: p.plot_index, cropId: p.crop_id ?? null,
+      plantedAt: toMs(p.planted_at), readyAt: toMs(p.ready_at),
+      watered: !!p.watered, unlocked: p.plot_index < st.unlocked_plots,
+    })),
+    animals: animals.map((a: any) => ({
+      slot: a.slot_index, animalId: a.animal_id ?? null, readyAt: toMs(a.ready_at),
+      unlocked: a.slot_index < st.unlocked_animal_slots,
+    })),
+    decorations: st.decorations ?? {},
+  };
+}
+
+/** Send a fresh snapshot to the owner (all their conns) and, for cross-farm actions, the actor. */
+async function publishFarm(ownerId: string, actor?: Conn) {
+  const farm = await snapshot(ownerId).catch(() => null);
+  if (!farm) return;
+  hub.broadcastUser(ownerId, { type: "farm_state", farm });
+  if (actor && actor.userId !== ownerId) hub.send(actor, { type: "farm_state", farm });
+}
+
+function validIndex(v: any, max: number): number | null {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n < max ? n : null;
+}
+
+export async function farmGetState(conn: Conn, msg: any): Promise<void> {
+  const ownerId = typeof msg.ownerId === "string" && msg.ownerId ? msg.ownerId : conn.userId;
+  const farm = await snapshot(ownerId).catch(() => null);
+  if (!farm) { farmError(conn, "Farmer not found."); return; }
+  hub.send(conn, { type: "farm_state", farm });
+}
+
+export async function farmPlant(conn: Conn, msg: any): Promise<void> {
+  const plotIndex = validIndex(msg.plotIndex, PLOT_COUNT);
+  const cropId = String(msg.cropId ?? "");
+  const crop = CROPS[cropId];
+  if (plotIndex === null || !crop) { farmError(conn, "Pick a valid plot and seed."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      if (locked.exp < crop.seedCost) throw new Error(`Not enough EXP for ${crop.name} seeds (need ${crop.seedCost}, you have ${locked.exp}).`);
+      const st = (await c.query(`SELECT unlocked_plots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!st || plotIndex >= st.unlocked_plots) throw new Error("That plot is locked.");
+      const plot = (await c.query(`SELECT crop_id FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [conn.userId, plotIndex])).rows[0];
+      if (!plot || plot.crop_id) throw new Error("That plot is already planted.");
+      const r = await adjustLocked(c, conn.userId, -crop.seedCost, "farm_seed", `farm:seed:${conn.userId}:${plotIndex}:${Date.now()}`);
+      const now = Date.now();
+      await c.query(
+        `UPDATE farm_plots SET crop_id = $3, planted_at = to_timestamp($4::double precision / 1000), ready_at = to_timestamp($5::double precision / 1000), watered = false
+         WHERE user_id = $1 AND plot_index = $2`, [conn.userId, plotIndex, cropId, now, now + crop.growMs]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not plant."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+export async function farmHarvest(conn: Conn, msg: any): Promise<void> {
+  const plotIndex = validIndex(msg.plotIndex, PLOT_COUNT);
+  if (plotIndex === null) { farmError(conn, "Invalid plot."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
+      const plot = (await c.query(`SELECT crop_id, planted_at, ready_at FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [conn.userId, plotIndex])).rows[0];
+      if (!plot?.crop_id) throw new Error("Nothing is growing there.");
+      const crop = CROPS[plot.crop_id];
+      const readyMs = toMs(plot.ready_at);
+      if (!crop || !readyMs || readyMs > Date.now()) throw new Error("That crop isn't ready yet.");
+      const r = await adjustLocked(c, conn.userId, crop.yieldExp, "farm_harvest",
+        `farm:harvest:${conn.userId}:${plotIndex}:${toMs(plot.planted_at) ?? 0}`);
+      await c.query(`UPDATE farm_plots SET crop_id = NULL, planted_at = NULL, ready_at = NULL, watered = false WHERE user_id = $1 AND plot_index = $2`,
+        [conn.userId, plotIndex]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not harvest."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+export async function farmWater(conn: Conn, msg: any): Promise<void> {
+  const ownerId = typeof msg.ownerId === "string" && msg.ownerId ? msg.ownerId : conn.userId;
+  const plotIndex = validIndex(msg.plotIndex, PLOT_COUNT);
+  if (plotIndex === null) { farmError(conn, "Invalid plot."); return; }
+  await ensureFarm(ownerId).catch(() => {});
+  const pushes: { userId: string; r?: { exp: number; level: number } }[] = [];
+  try {
+    await withTx(async (c) => {
+      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [ownerId]);
+      const plot = (await c.query(`SELECT crop_id, planted_at, ready_at, watered FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [ownerId, plotIndex])).rows[0];
+      if (!plot?.crop_id) throw new Error("Nothing is growing there.");
+      if (plot.watered) throw new Error("Already watered.");
+      const readyMs = toMs(plot.ready_at);
+      const now = Date.now();
+      if (!readyMs || readyMs <= now) throw new Error("That crop is ready to harvest.");
+      const newReady = now + Math.ceil((readyMs - now) / 2);
+      await c.query(`UPDATE farm_plots SET ready_at = to_timestamp($3::double precision / 1000), watered = true WHERE user_id = $1 AND plot_index = $2`,
+        [ownerId, plotIndex, newReady]);
+      if (conn.userId !== ownerId) {
+        const r = await adjustLocked(c, conn.userId, WATER_REWARD, "farm_water_reward",
+          `farm:water:${ownerId}:${plotIndex}:${toMs(plot.planted_at) ?? 0}:${conn.userId}`);
+        pushes.push({ userId: conn.userId, r });
+      }
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not water."); return; }
+  for (const p of pushes) pushExp(p.userId, p.r);
+  await publishFarm(ownerId, conn);
+}
+
+export async function farmUnlockPlot(conn: Conn, msg: any): Promise<void> {
+  const plotIndex = validIndex(msg.plotIndex, PLOT_COUNT);
+  if (plotIndex === null || plotIndex < START_PLOTS) { farmError(conn, "Invalid plot."); return; }
+  const cost = PLOT_UNLOCK_COSTS[plotIndex - START_PLOTS];
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      const st = (await c.query(`SELECT unlocked_plots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!st) throw new Error("Farm not found.");
+      if (plotIndex < st.unlocked_plots) throw new Error("That plot is already unlocked.");
+      if (plotIndex > st.unlocked_plots) throw new Error("Plots unlock in order — buy the next one first.");
+      if (locked.exp < cost) throw new Error(`Not enough EXP (need ${cost}, you have ${locked.exp}).`);
+      const r = await adjustLocked(c, conn.userId, -cost, "farm_plot", `farm:unlock:plot:${conn.userId}:${plotIndex}`);
+      await c.query(`UPDATE farm_state SET unlocked_plots = unlocked_plots + 1 WHERE user_id = $1`, [conn.userId]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not unlock plot."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+export async function farmUnlockAnimalSlot(conn: Conn, msg: any): Promise<void> {
+  const slot = validIndex(msg.slotIndex, ANIMAL_SLOTS);
+  if (slot === null || slot < START_ANIMAL_SLOTS) { farmError(conn, "Invalid pen slot."); return; }
+  const cost = ANIMAL_UNLOCK_COSTS[slot - START_ANIMAL_SLOTS];
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      const st = (await c.query(`SELECT unlocked_animal_slots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!st) throw new Error("Farm not found.");
+      if (slot < st.unlocked_animal_slots) throw new Error("That pen is already unlocked.");
+      if (slot > st.unlocked_animal_slots) throw new Error("Pens unlock in order — buy the next one first.");
+      if (locked.exp < cost) throw new Error(`Not enough EXP (need ${cost}, you have ${locked.exp}).`);
+      const r = await adjustLocked(c, conn.userId, -cost, "farm_animal_slot", `farm:unlock:pen:${conn.userId}:${slot}`);
+      await c.query(`UPDATE farm_state SET unlocked_animal_slots = unlocked_animal_slots + 1 WHERE user_id = $1`, [conn.userId]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not unlock pen."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+export async function farmBuyAnimal(conn: Conn, msg: any): Promise<void> {
+  const slot = validIndex(msg.slotIndex, ANIMAL_SLOTS);
+  const animalId = String(msg.animalId ?? "");
+  const animal = ANIMALS[animalId];
+  if (slot === null || !animal) { farmError(conn, "Pick a valid pen and animal."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      if (locked.exp < animal.cost) throw new Error(`Not enough EXP for a ${animal.name} (need ${animal.cost}, you have ${locked.exp}).`);
+      const st = (await c.query(`SELECT unlocked_animal_slots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!st || slot >= st.unlocked_animal_slots) throw new Error("That pen is locked.");
+      const pen = (await c.query(`SELECT animal_id FROM farm_animals WHERE user_id = $1 AND slot_index = $2 FOR UPDATE`, [conn.userId, slot])).rows[0];
+      if (!pen || pen.animal_id) throw new Error("That pen already has an animal.");
+      const r = await adjustLocked(c, conn.userId, -animal.cost, "farm_animal", `farm:animal:${conn.userId}:${slot}:${animalId}`);
+      const ready = Date.now() + animal.intervalMs;
+      await c.query(`UPDATE farm_animals SET animal_id = $3, ready_at = to_timestamp($4::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
+        [conn.userId, slot, animalId, ready]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not buy animal."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+export async function farmCollect(conn: Conn, msg: any): Promise<void> {
+  const slot = validIndex(msg.slotIndex, ANIMAL_SLOTS);
+  if (slot === null) { farmError(conn, "Invalid pen."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
+      const pen = (await c.query(`SELECT animal_id, ready_at FROM farm_animals WHERE user_id = $1 AND slot_index = $2 FOR UPDATE`, [conn.userId, slot])).rows[0];
+      if (!pen?.animal_id) throw new Error("No animal there.");
+      const animal = ANIMALS[pen.animal_id];
+      const readyMs = toMs(pen.ready_at);
+      if (!animal || !readyMs || readyMs > Date.now()) throw new Error(`The ${animal?.name ?? "animal"} isn't ready yet.`);
+      const r = await adjustLocked(c, conn.userId, animal.productValue, "farm_product",
+        `farm:product:${conn.userId}:${slot}:${readyMs}`);
+      const next = Date.now() + animal.intervalMs;
+      await c.query(`UPDATE farm_animals SET ready_at = to_timestamp($3::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
+        [conn.userId, slot, next]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not collect."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+export async function farmBuyDecoration(conn: Conn, msg: any): Promise<void> {
+  const decoId = String(msg.decorationId ?? "");
+  const deco = DECORATIONS[decoId];
+  if (!deco) { farmError(conn, "Pick a valid decoration."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      if (locked.exp < deco.cost) throw new Error(`Not enough EXP (need ${deco.cost}, you have ${locked.exp}).`);
+      const st = (await c.query(`SELECT decorations FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!st) throw new Error("Farm not found.");
+      const count = Number(st.decorations?.[decoId] ?? 0) + 1;
+      const r = await adjustLocked(c, conn.userId, -deco.cost, "farm_decoration", `farm:decoration:${conn.userId}:${decoId}:${count}`);
+      await c.query(`UPDATE farm_state SET decorations = decorations || jsonb_build_object($2::text, $3::int) WHERE user_id = $1`,
+        [conn.userId, decoId, count]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not buy decoration."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}

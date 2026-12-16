@@ -493,3 +493,47 @@ button{cursor:pointer}
 .reduce-motion *{animation:none!important;transition:none!important}
 
 /* redeploy: trigger Vercel build for f22b964 */
+
+/* ---------- farm ---------- */
+.farm-modal{width:min(640px,100%)}
+.farm-exp{font-size:13.5px;font-weight:700;color:var(--warn);margin-right:10px;white-space:nowrap}
+.farm-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;font-size:13.5px}
+.farm-select{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:5px 8px;font-size:13px}
+.farm-hint{color:var(--muted);font-size:12.5px}
+.farm-notice{background:#3a1f24;border:1px solid #7a2e3a;color:#ffa4ad;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+.farm-loading{padding:36px;text-align:center;color:var(--muted)}
+.farm-shop{margin-bottom:14px}
+.farm-shop-title{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.farm-seeds{display:flex;flex-wrap:wrap;gap:8px}
+.farm-seed{display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:8px 10px;min-width:92px;color:var(--text);cursor:pointer}
+.farm-seed:hover{border-color:#3a4556}
+.farm-seed.sel{border-color:#4ade80;background:#16241a}
+.farm-seed-emoji{font-size:22px;line-height:1.2}
+.farm-seed-name{font-size:12.5px;font-weight:700}
+.farm-seed-meta{font-size:11px;color:var(--muted)}
+.farm-plots{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+.farm-plot{background:#241a12;border:1px solid #4a3826;border-radius:12px;min-height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 6px;cursor:pointer;position:relative;text-align:center}
+.farm-plot:hover{border-color:#6b543a}
+.farm-plot.locked{background:var(--panel);border-color:var(--border);cursor:default}
+.farm-plot.ready{border-color:#4ade80;background:#1c2b1c;box-shadow:0 0 12px rgba(74,222,128,.35)}
+.farm-plot-emoji{font-size:30px;line-height:1.15}
+.farm-plot-emoji.soil{font-size:24px;opacity:.8}
+.farm-plot-sub{font-size:11px;color:var(--muted)}
+.farm-plot-sub.ready-txt{color:#4ade80;font-weight:700}
+.farm-plot-cost{font-size:11px;font-weight:700;color:var(--warn)}
+.farm-bar{width:80%;height:6px;background:#171008;border-radius:99px;overflow:hidden}
+.farm-bar-fill{display:block;height:100%;background:#4ade80;transition:width .9s linear}
+.farm-water-btn{position:absolute;top:6px;right:6px;font-size:11px;background:#123043;border:1px solid #256a8a;color:#9fd8ff;border-radius:99px;padding:2px 8px;cursor:pointer}
+.farm-water-btn:hover{background:#1a4460}
+.farm-section-title{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px}
+.farm-animals{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.farm-animal{background:var(--panel);border:1px solid var(--border);border-radius:12px;min-height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px 6px;text-align:center}
+.farm-animal.ready{border-color:#4ade80;box-shadow:0 0 12px rgba(74,222,128,.3)}
+.farm-animal.locked{opacity:.75}
+.farm-animal-buy{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.farm-mini-btn{background:#123043;border:1px solid #256a8a;color:#9fd8ff;border-radius:99px;padding:3px 10px;font-size:12px;cursor:pointer}
+.farm-mini-btn:hover{background:#1a4460}
+.farm-mini-btn.collect{background:#1c2b1c;border-color:#4ade80;color:#4ade80;font-weight:700}
+.farm-decorations{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center}
+.farm-deco-owned{background:var(--panel);border:1px solid var(--border);border-radius:99px;padding:4px 12px;font-size:15px}
+@media (max-width:640px){.farm-plots{grid-template-columns:repeat(2,1fr)}.farm-animals{grid-template-columns:repeat(2,1fr)}}

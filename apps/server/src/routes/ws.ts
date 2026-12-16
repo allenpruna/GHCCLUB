@@ -7,6 +7,7 @@ import * as music from "../lib/music.js";
 import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect, spectatableDuelsFor } from "../lib/duel.js";
 import { joinTournament, startTournamentNow, cancelTournament, reportTournamentProgress, reportTournamentFinish, forfeitTournament, handleTournamentDisconnect, cancelPendingForfeit, resendTournamentStart, resumeTournaments } from "../lib/tournament.js";
 import { createGame, placeBet, cancelGame, getGameStateForChannel, placeVote } from "../lib/colorGame.js";
+import { farmGetState, farmPlant, farmHarvest, farmWater, farmUnlockPlot, farmUnlockAnimalSlot, farmBuyAnimal, farmCollect, farmBuyDecoration } from "../lib/farm.js";
 
 export async function wsRoutes(app: FastifyInstance) {
   await resumeTournaments().catch(() => {});
@@ -86,6 +87,15 @@ export async function wsRoutes(app: FastifyInstance) {
             // Client acknowledges dice results, server already sent finish
             break;
           }
+          case "farm_get_state": await farmGetState(conn, msg); break;
+          case "farm_plant": await farmPlant(conn, msg); break;
+          case "farm_harvest": await farmHarvest(conn, msg); break;
+          case "farm_water": await farmWater(conn, msg); break;
+          case "farm_unlock_plot": await farmUnlockPlot(conn, msg); break;
+          case "farm_unlock_animal_slot": await farmUnlockAnimalSlot(conn, msg); break;
+          case "farm_buy_animal": await farmBuyAnimal(conn, msg); break;
+          case "farm_collect": await farmCollect(conn, msg); break;
+          case "farm_buy_decoration": await farmBuyDecoration(conn, msg); break;
           case "voice_join": {
             const ch = String(msg.channelId ?? "");
             if (!(await userHasChannel(conn.userId, ch))) { hub.send(conn, { type: "error", error: "Channel locked" }); break; }

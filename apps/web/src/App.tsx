@@ -9,6 +9,7 @@ import SettingsModal from "./components/SettingsModal";
 import HomePage from "./components/HomePage";
 import TypingGame, { type DuelSignal } from "./components/TypingGame";
 import ColorGame, { type ColorGameSignal } from "./components/ColorGame";
+import FarmGame, { type FarmSignal } from "./components/FarmGame";
 import { TopPlayerContext, TopGamblerContext } from "./components/Avatar";
 
 export interface DuelInvite { duelId: string; fromUserId: string; fromUsername: string; wager: number; difficulty: string; expiresAt: number }
@@ -69,6 +70,8 @@ export default function App() {
   const [tournamentSignal, setTournamentSignal] = useState<DuelSignal | null>(null);
   const [acceptedTournamentId, setAcceptedTournamentId] = useState<string | null>(null);
   const [colorGameSignal, setColorGameSignal] = useState<ColorGameSignal | null>(null);
+  const [showFarm, setShowFarm] = useState(false);
+  const [farmSignal, setFarmSignal] = useState<FarmSignal | null>(null);
   const [acceptedGameId, setAcceptedGameId] = useState<string | null>(null);
   const [spectateList, setSpectateList] = useState<DuelSpectate[]>([]);
   const [dismissedSpectate, setDismissedSpectate] = useState<string[]>([]);
@@ -88,6 +91,7 @@ export default function App() {
   const settingsRef = useRef(settings); settingsRef.current = settings;
   const showGameRef = useRef(showGame); showGameRef.current = showGame;
   const showColorGameRef = useRef(false); showColorGameRef.current = false;
+  const showFarmRef = useRef(showFarm); showFarmRef.current = showFarm;
 
   const activeChannel = channels.find((c) => c.id === activeId) ?? channels[0];
 
@@ -273,6 +277,15 @@ export default function App() {
         case "tournament_error": {
           setTournamentSignal({ nonce: Date.now() + Math.random(), ...msg });
           if (!showGameRef.current && msg.error) pushToast(msg.error, "error");
+          break;
+        }
+        case "farm_state": {
+          setFarmSignal({ nonce: Date.now() + Math.random(), ...msg });
+          break;
+        }
+        case "farm_error": {
+          setFarmSignal({ nonce: Date.now() + Math.random(), ...msg });
+          if (!showFarmRef.current && msg.error) pushToast(msg.error, "error");
           break;
         }
         case "color_game_created": {
@@ -610,6 +623,11 @@ export default function App() {
       onExpChange={(exp, level) => setMe((u) => (u ? { ...u, exp, level } : u))}
       onClose={() => { setShowColorGame(false); setColorGameSignal(null); setAcceptedGameId(null); }} />
   ) : null;
+  const farm = showFarm ? (
+    <FarmGame key="farm" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
+      farmSignal={farmSignal} users={allUsers}
+      onClose={() => { setShowFarm(false); setFarmSignal(null); }} />
+  ) : null;
 
   // Current #1 player by EXP (creator excluded) — their avatar gets the crown/gold treatment site-wide.
   const topPlayerName = [...allUsers]
@@ -624,6 +642,7 @@ export default function App() {
         {duelInvitePopup}
         {spectatePopup}
         {wordsmith}
+        {farm}
         {lockedView ? (
           <div className="home-shell">
             <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
@@ -667,6 +686,7 @@ export default function App() {
       {duelInvitePopup}
       {spectatePopup}
       {wordsmith}
+      {farm}
       {(leftOpen || rightOpen) && <div className="drawer-backdrop" onClick={() => { setLeftOpen(false); setRightOpen(false); }} />}
       <aside className={`col-left${leftOpen ? " open" : ""}`} aria-label="Channels">
         <LeftSidebar channels={channels} channelUsers={channelUsers} activeId={activeId} me={me} onSelect={(c) => void selectChannel(c)}
@@ -675,6 +695,7 @@ export default function App() {
           onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onHome={goHome} isHome={false}
           onWordsmith={() => { setLeftOpen(false); openWordsmith(null); }}
           onColorGame={() => { setLeftOpen(false); openColorGame(null); }}
+          onFarm={() => { setLeftOpen(false); setFarmSignal(null); setShowFarm(true); }}
           notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
       </aside>
 
