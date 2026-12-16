@@ -326,6 +326,7 @@ async function adjustLocked(c: any, userId: string, amount: number, reason: stri
 }
 
 async function ensureFarm(userId: string): Promise<void> {
+  await q(`ALTER TABLE farm_seed_shop_buys ADD COLUMN IF NOT EXISTS qty INTEGER NOT NULL DEFAULT 1`);
   await q(
     `INSERT INTO farm_state(user_id, unlocked_plots, unlocked_animal_slots, layout_v2, decorations, owned_landscapes, current_landscape) VALUES($1,$2,$3,true,'{}','{}','dirt') ON CONFLICT DO NOTHING`,
     [userId, START_PLOTS, 1]);
@@ -602,6 +603,8 @@ export async function farmSellAll(conn: Conn): Promise<void> {
 export async function farmBuySeed(conn: Conn, msg: any): Promise<void> {
   const seedId = String(msg.seedId ?? "");
   const seed = SEEDS[seedId];
+  const qtyRaw = Number(msg.qty);
+  const qty = Number.isInteger(qtyRaw) && qtyRaw >= 1 ? qtyRaw : 1;
   if (!seed) { farmError(conn, "Pick a valid seed."); return; }
   await ensureFarm(conn.userId).catch(() => {});
   let result: { exp: number; level: number } | undefined;
@@ -612,16 +615,17 @@ export async function farmBuySeed(conn: Conn, msg: any): Promise<void> {
       const windowStart = seedShopWindowStart();
       const listing = seedShopListings(windowStart).find((l) => l.seedId === seedId);
       if (!listing) throw new Error("The seed shop just restocked — take another look.");
-      if (locked.exp < listing.totalPrice) throw new Error(`Not enough EXP (need ${listing.totalPrice}, you have ${locked.exp}).`);
+      const totalPrice = listing.totalPrice * qty;
+      if (locked.exp < totalPrice) throw new Error(`Not enough EXP (need ${totalPrice}, you have ${locked.exp}).`);
       const ins = await c.query(
-        `INSERT INTO farm_seed_shop_buys(user_id,window_start,seed_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING user_id`,
-        [conn.userId, windowStart, seedId]);
+        `INSERT INTO farm_seed_shop_buys(user_id,window_start,seed_id,qty) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING user_id`,
+        [conn.userId, windowStart, seedId, qty]);
       if (!ins.rows[0]) throw new Error(`You already bought ${seed.name} seeds this restock.`);
-      const r = await adjustLocked(c, conn.userId, -listing.totalPrice, "farm_seed_shop", `farm:seedshop:${conn.userId}:${windowStart}:${seedId}`);
+      const r = await adjustLocked(c, conn.userId, -totalPrice, "farm_seed_shop", `farm:seedshop:${conn.userId}:${windowStart}:${seedId}:${qty}`);
       await c.query(
         `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,$3)
          ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
-        [conn.userId, `${seedId}_seed`, listing.qty]);
+        [conn.userId, `${seedId}_seed`, listing.qty * qty]);
       return r;
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not buy seeds."); return; }
