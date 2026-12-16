@@ -551,6 +551,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   meRef.current = me.id;
   const sendWSRef = useRef(sendWS);
   sendWSRef.current = sendWS;
+  const placingEggRef = useRef<string | null>(null);
+  placingEggRef.current = placingEggId;
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -694,7 +696,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         const patch = box(27, 0.1, 16, l.color);
         patch.material = patchMat;
         patch.position.set(1.5, 0.02, 0); patch.castShadow = false; patch.receiveShadow = true;
+        patch.userData = { kind: "ground" };
         farmGroup.add(patch);
+        clickTargets.push(patch);
         const landscapeDecos = buildLandscapeDecorations(currentLandscape);
         farmGroup.add(landscapeDecos);
         const mine = f.ownerId === meRef.current;
@@ -938,6 +942,11 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         if (ready && !e.collected) {
           send({ type: "farm_collect_pet", eggId: node.userData.eggId });
         }
+      } else if (placingEggRef.current && node.userData.kind === "ground") {
+        const eggId = placingEggRef.current;
+        send({ type: "farm_place_egg", eggId, x: Number(hits[0].point.x.toFixed(2)), z: Number(hits[0].point.z.toFixed(2)) });
+        placingEggRef.current = null;
+        setPlacingEggId(null);
       }
     };
     const onDown = (e: PointerEvent) => {
