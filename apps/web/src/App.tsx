@@ -9,7 +9,7 @@ import SettingsModal from "./components/SettingsModal";
 import HomePage from "./components/HomePage";
 import TypingGame, { type DuelSignal } from "./components/TypingGame";
 import ColorGame, { type ColorGameSignal } from "./components/ColorGame";
-import { TopPlayerContext } from "./components/Avatar";
+import { TopPlayerContext, TopGamblerContext } from "./components/Avatar";
 
 export interface DuelInvite { duelId: string; fromUserId: string; fromUsername: string; wager: number; difficulty: string; expiresAt: number }
 export interface DuelSpectate {
@@ -34,6 +34,7 @@ export default function App() {
   const [members, setMembers] = useState<Member[]>([]);
   const [channelUsers, setChannelUsers] = useState<Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>>({});
   const [allUsers, setAllUsers] = useState<any[]>([]);
+  const [topGamblerName, setTopGamblerName] = useState<string | null>(null); // #1 by net game EXP (lowercase username)
   const [voicePeers, setVoicePeers] = useState<VoicePeer[]>([]); // peers in MY voice room (mesh sync + call UI)
   const [channelVoicePeers, setChannelVoicePeers] = useState<VoicePeer[]>([]); // peers in the viewed text channel's voice room
   const [voiceChannelId, setVoiceChannelId] = useState<string | null>(null); // room I'm connected to, wherever I navigate
@@ -105,7 +106,10 @@ export default function App() {
     setChannels(r.channels);
     return r.channels;
   }, []);
-  const refreshUsers = useCallback(async () => { try { const r = await api.users(); setAllUsers(r.users); } catch {} }, []);
+  const refreshUsers = useCallback(async () => {
+    try { const r = await api.users(); setAllUsers(r.users); } catch {}
+    try { const g = await api.gamblers(); setTopGamblerName(g.players?.[0]?.username?.toLowerCase() ?? null); } catch {}
+  }, []);
   const refreshMusic = useCallback(async (id?: string) => {
     try { const r = await api.music(id ?? activeIdRef.current); setMusic(r); } catch {}
   }, []);
@@ -600,6 +604,7 @@ export default function App() {
   if (view === "home") {
     return (
       <TopPlayerContext.Provider value={topPlayerName}>
+      <TopGamblerContext.Provider value={topGamblerName}>
       <>
         {duelInvitePopup}
         {spectatePopup}
@@ -635,12 +640,14 @@ export default function App() {
         {showSettings && <SettingsModal me={me} settings={settings} onSave={(s) => void saveSettings(s)} onClose={() => setShowSettings(false)} onLogout={() => void handleLogout()} onAvatarChange={handleAvatarChange} />}
         {showProfile && <SettingsModal me={me} settings={settings} onSave={(s) => void saveSettings(s)} onClose={() => setShowProfile(false)} onLogout={() => void handleLogout()} initialTab="profile" onAvatarChange={handleAvatarChange} />}
       </>
+      </TopGamblerContext.Provider>
       </TopPlayerContext.Provider>
     );
   }
 
   return (
     <TopPlayerContext.Provider value={topPlayerName}>
+    <TopGamblerContext.Provider value={topGamblerName}>
     <div className="app">
       {duelInvitePopup}
       {spectatePopup}
@@ -729,6 +736,7 @@ export default function App() {
         </div>
       )}
     </div>
+    </TopGamblerContext.Provider>
     </TopPlayerContext.Provider>
   );
 }
