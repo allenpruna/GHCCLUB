@@ -148,6 +148,14 @@ const ANIMAL_LOCAL_POS: Record<string, { x: number; y: number; z: number; lift: 
 };
 /** Y just above each home's roofline/fence where the ready-product emoji floats. */
 const HOME_TOP: Record<string, number> = { coop: 2.7, pigpen: 1.7, den: 3.1, pasture: 1.8, sheeppen: 1.8 };
+/** Roam area per home type (local coords): center + radii so pets wander their pen/paddock without clipping fences. */
+const ROAM_CENTERS: Record<string, { x: number; z: number; r: number; rz: number }> = {
+  coop: { x: 0, z: 1.55, r: 0.7, rz: 0.42 },
+  pigpen: { x: 0, z: 0.15, r: 0.85, rz: 0.72 },
+  den: { x: 0, z: 1.65, r: 1.0, rz: 0.55 },
+  pasture: { x: 0, z: 0.25, r: 0.95, rz: 0.8 },
+  sheeppen: { x: 0.15, z: 0.35, r: 0.8, rz: 0.68 },
+};
 const DECO_BOUNDS = { minX: -11.5, maxX: 14.5, minZ: -7.4, maxZ: 7.4 };
 const PLANT_OFFSETS = [[-0.5, -0.4], [0.45, -0.35], [-0.15, 0.12], [0.55, 0.35], [-0.55, 0.45], [0.1, -0.55]] as const;
 const GREEN = 0x3f9e4d, GREEN_D = 0x2f7d3c, WOOD = 0x8a5f3c;
@@ -585,7 +593,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
     // Dynamic farm contents.
     interface PlotAnim { sprouts: THREE.Group[]; fruits: THREE.Group[]; plantedAt: number; readyAt: number; cropId: string }
-    interface AnimalAnim { group: THREE.Group; base: THREE.Vector3; phase: number; product: boolean }
+    interface AnimalAnim { group: THREE.Group; base: THREE.Vector3; phase: number; product: boolean; cx: number; cz: number; r: number; rz: number }
     let farmGroup: THREE.Group | null = null;
     let clickTargets: THREE.Object3D[] = [];
     let decoTargets: THREE.Object3D[] = [];
@@ -742,7 +750,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               g.add(productSprite);
               bobSprites.push(productSprite);
             }
-            animalAnims.push({ group: mesh, base: new THREE.Vector3(lp.x, lp.y, lp.z), phase: a.slot * 1.7 + 0.6, product: ready });
+            const roam = ROAM_CENTERS[homeType] ?? { x: lp.x, z: lp.z, r: 0.8, rz: 0.65 };
+            animalAnims.push({ group: mesh, base: new THREE.Vector3(lp.x, lp.y, lp.z), phase: a.slot * 1.7 + 0.6, product: ready, cx: roam.x, cz: roam.z, r: roam.r, rz: roam.rz });
           }
           farmGroup.add(g);
           clickTargets.push(g);
@@ -995,12 +1004,26 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       for (const m of pulseMats) m.emissiveIntensity = 0.3 + 0.22 * Math.sin(t * 3);
       for (const a of animalAnims) {
         const ph = a.phase;
-        a.group.position.set(
-          a.base.x + Math.sin(t * 0.35 + ph) * 0.32,
-          a.base.y + Math.abs(Math.sin(t * 2.4 + ph)) * 0.045,
-          a.base.z + Math.cos(t * 0.27 + ph) * 0.3,
-        );
-        a.group.rotation.y = Math.sin(t * 0.35 + ph) * 0.55 + ph;
+        // Roam: smooth noise wander around the pen center, clamped to the pen ellipse.
+        const roamPos = (tt: number) => {
+          let ox = Math.sin(tt * 0.31 + ph) * 0.62 + Math.sin(tt * 0.13 + ph * 1.7) * 0.38;
+          let oz = Math.cos(tt * 0.27 + ph * 2.3) * 0.58 + Math.cos(tt * 0.11 + ph) * 0.42;
+          const len = Math.hypot(ox, oz);
+          if (len > 1) { ox /= len; oz /= len; }
+          return { x: a.cx + ox * a.r, z: a.cz + oz * a.rz };
+        };
+        const p0 = roamPos(t);
+        const p1 = roamPos(t + 0.12);
+        const vx = p1.x - p0.x, vz = p1.z - p0.z;
+        const speed = Math.hypot(vx, vz);
+        a.group.position.set(p0.x, a.base.y + Math.abs(Math.sin(t * 6.5 + ph)) * 0.05 * Math.min(1, speed * 40), p0.z);
+        if (speed > 0.0008) {
+          const targetYaw = Math.atan2(vx, vz);
+          let diff = targetYaw - a.group.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          a.group.rotation.y += diff * Math.min(1, dt * 3.5);
+        }
       }
       for (let i = 0; i < clouds.length; i++) {
         clouds[i].position.x += dt * (0.25 + i * 0.06);
