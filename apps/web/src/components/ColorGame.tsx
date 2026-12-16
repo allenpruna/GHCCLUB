@@ -52,7 +52,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
   const [totalWinnings, setTotalWinnings] = useState(0);
   const [showStartButton, setShowStartButton] = useState(true);
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [roundCountdown, setRoundCountdown] = useState(0);
 
   const handledNonceRef = useRef<number>(0);
   const gameIdRef = useRef<string | null>(null);
@@ -227,25 +226,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
     });
     bettingTimerRef.current = setInterval(tick, 1000);
     return () => { if (bettingTimerRef.current) clearInterval(bettingTimerRef.current); };
-  }, [phase]);
-
-  // Round countdown after result
-  useEffect(() => {
-    if (phase !== "result") {
-      setRoundCountdown(0);
-      return;
-    }
-    setRoundCountdown(7);
-    const timer = setInterval(() => {
-      setRoundCountdown(prev => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
   }, [phase]);
 
   useEffect(() => {
@@ -662,7 +642,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
               }}>Session: {totalWinnings >= 0 ? "+" : ""}{totalWinnings.toLocaleString()} EXP</div>
             )}
             <div style={{fontSize: 11, color: "#ffaa00", marginTop: 8}}>
-              Next round starting in {roundCountdown}s...
+              Next round starting…
             </div>
           </div>
         )}
