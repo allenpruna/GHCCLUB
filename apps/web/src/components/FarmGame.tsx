@@ -1381,7 +1381,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                             onClick={() => {
                               if (!firstEmptyPlot) { setNotice("No empty unlocked plot available."); return; }
                               sendWS({ type: "farm_plant", plotIndex: firstEmptyPlot.index, cropId: seedId });
-                              setPanel(null);
                             }}
                             disabled={!firstEmptyPlot}
                             style={{ flex: "none" }}
