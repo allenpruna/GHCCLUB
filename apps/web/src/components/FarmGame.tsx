@@ -1262,60 +1262,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
           <div className="farm-hint farm-controls-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots, homes & decorations · drag homes/decorations to move · click a home + R to rotate</div>
 
-          {!farm ? (
-            <div className="farm-loading">Loading farm…</div>
-          ) : (
-            <>
-              <div className="farm-section-title">🏠 Your homes — click a ready animal (in 3D or here) to collect</div>
-              <div className="farm-animal-bar">
-                {farm.animals.filter((a: any) => a.unlocked).map((a: any) => {
-                  const animal = a.animalId ? ANIMALS[a.animalId] : null;
-                  const ready = !!animal && !!a.readyAt && a.readyAt <= now;
-                  const building = !!a.unlockReadyAt && a.unlockReadyAt > now;
-                  const canCollect = isMine && ready;
-                  return (
-                    <div
-                      key={a.slot}
-                      className={`farm-animal-chip${ready ? " ready" : ""}${isMine && !building ? " clickable" : ""}`}
-                      title={building ? `${HOME_LABELS[a.slot]} is still being built` : canCollect ? `Collect ${animal.productEmoji} into your Bag` : isMine ? `Show ${HOME_LABELS[a.slot]} on the farm` : HOME_LABELS[a.slot]}
-                      onClick={() => {
-                        if (!isMine || building) return;
-                        if (canCollect) sendWS({ type: "farm_collect", slotIndex: a.slot });
-                        else selectHomeRef.current?.(a.slot);
-                      }}
-                    >
-                      {building ? (
-                        <>
-                          <span>🔨 {HOME_LABELS[a.slot]}</span>
-                          <span className="farm-plot-sub">building · ready in {fmtDuration(a.unlockReadyAt - now)}</span>
-                        </>
-                      ) : !animal ? (
-                        <>
-                          <span>{HOME_LABELS[a.slot]}</span>
-                          <span className="farm-plot-sub">{isMine ? "empty · buy a pet in Shop › Pets" : "empty"}</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>{animal.emoji} {animal.name}</span>
-                          {ready ? (
-                            isMine ? (
-                              <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_collect", slotIndex: a.slot })}>
-                                {animal.productEmoji} Collect!
-                              </button>
-                            ) : (
-                              <span className="farm-plot-sub ready-txt">Ready!</span>
-                            )
-                          ) : (
-                            <span className="farm-plot-sub">{animal.productEmoji} in {fmtDuration((a.readyAt ?? now) - now)}</span>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
+          {!farm && <div className="farm-loading">Loading farm…</div>}
         </div>
       </div>
     </div>
