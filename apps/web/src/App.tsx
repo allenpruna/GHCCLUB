@@ -8,6 +8,7 @@ import RightSidebar from "./components/RightSidebar";
 import SettingsModal from "./components/SettingsModal";
 import HomePage from "./components/HomePage";
 import TypingGame, { type DuelSignal } from "./components/TypingGame";
+import ColorGame, { type ColorGameSignal } from "./components/ColorGame";
 
 export interface DuelInvite { duelId: string; fromUserId: string; fromUsername: string; wager: number; difficulty: string; expiresAt: number }
 export interface DuelSpectate {
@@ -554,7 +555,6 @@ export default function App() {
           <HomePage me={me} channels={channels} channelUsers={channelUsers}
             onEnter={(c) => selectChannel(c)} onLocked={(c) => setLockedView(c)}
             onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onLogout={() => void handleLogout()}
-            onWordsmith={() => openWordsmith(null)}
             notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
         )}
         {inVoice && (

@@ -9,7 +9,6 @@ interface Props {
   onEnter: (c: Channel) => void; onLocked: (c: Channel) => void;
   onProfile: () => void; onSettings: () => void; onLogout: () => void;
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
-  onWordsmith?: () => void;
 }
 
 export function AvatarStack({ users, max = 5 }: { users: { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]; max?: number }) {
@@ -26,7 +25,7 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
   );
 }
 
-export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications, onWordsmith }: Props) {
+export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
@@ -144,13 +143,12 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
             </div>
           </section>
 
-          <aside className="home-side" aria-label="Games">
-            <div className="home-sec-title">GAMES</div>
+          <aside className="home-side" aria-label="Leaderboards">
+            <div className="home-sec-title">LEADERBOARDS</div>
             <div className="home-placeholder">
-              <div className="home-ph-icon" aria-hidden>⌨️</div>
-              <h3>Wordsmith</h3>
-              <p>Challenge others in a fast typing race.</p>
-              <button className="mini-btn" onClick={onWordsmith}>Play</button>
+              <div className="home-ph-icon" aria-hidden>🏆</div>
+              <h3>Feature coming soon</h3>
+              <p>Leaderboards are on the way.</p>
             </div>
           </aside>
         </div>
