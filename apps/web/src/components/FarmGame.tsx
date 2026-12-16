@@ -1583,9 +1583,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 )}
                 {bagTab === "eggs" && (
                   <>
-                    {eggEntries.length > 0 ? (
+                    {eggEntries.some((e) => e.n > 0) ? (
                       <div className="farm-bag-list">
-                        {eggEntries.map((e) => {
+                        {eggEntries.filter((e) => e.n > 0).map((e) => {
                           const placed = e.placed;
                           const hatched = placed && placed.readyAt && placed.readyAt <= now && !placed.collected;
                           const readyMsg = hatched ? " · ready to collect" : placed ? ` · hatches in ${fmtDuration(placed.readyAt - now)}` : "";
@@ -1640,7 +1640,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                       </div>
                     )}
 
-                    {petEntries.some((e) => e.n > 0) && (
+                    {petEntries.some((e) => e.n > 0) ? (
                       <div className="farm-bag-list" style={{ marginTop: 20 }}>
                         <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 8, fontSize: 14, padding: "0 16px" }}>🐾 Pets</div>
                         {petEntries.map((e) => {
@@ -1668,6 +1668,10 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                             </div>
                           );
                         })}
+                      </div>
+                    ) : (
+                      <div style={{ marginTop: 20, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "80px" }}>
+                        <div className="farm-hint">No pets in bag.</div>
                       </div>
                     )}
                   </>
