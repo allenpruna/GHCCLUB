@@ -7,21 +7,23 @@ import { awardExp } from "./exp.js";
  * Farmville-lite farming (server-authoritative, DB-backed).
  *
  * One global farm per user. Seeds, animals, decorations and expansions cost
- * EXP; harvests and animal products pay EXP back (own `farm_*` ledger reasons
- * so the game leaderboards are unaffected). Growth is lazy: crops/animals
- * store a ready-at timestamp and maturity is computed on read, so restarts
- * and deploys never disturb a growing farm. Watering halves the remaining
- * grow time; visitors can water another player's crops (once per planting)
- * for a small EXP reward. Every EXP movement carries a dedupe key.
+ * EXP. Harvested crops go into the bag (stacked per type) and are sold from
+ * there for EXP; animal products pay EXP directly on collect. All movements
+ * use own `farm_*` ledger reasons so the game leaderboards are unaffected.
+ * Growth is lazy: crops/animals store a ready-at timestamp and maturity is
+ * computed on read, so restarts and deploys never disturb a growing farm.
+ * Watering halves the remaining grow time; visitors can water another
+ * player's crops (once per planting) for a small EXP reward. Every EXP
+ * movement carries a dedupe key.
  */
 
-interface CropDef { name: string; emoji: string; seedCost: number; yieldExp: number; growMs: number }
+interface CropDef { name: string; emoji: string; seedCost: number; qty: number; unitPrice: number; growMs: number }
 export const CROPS: Record<string, CropDef> = {
-  carrot: { name: "Carrot", emoji: "🥕", seedCost: 5, yieldExp: 14, growMs: 60_000 },
-  wheat: { name: "Wheat", emoji: "🌾", seedCost: 15, yieldExp: 42, growMs: 5 * 60_000 },
-  corn: { name: "Corn", emoji: "🌽", seedCost: 40, yieldExp: 115, growMs: 15 * 60_000 },
-  pumpkin: { name: "Pumpkin", emoji: "🎃", seedCost: 100, yieldExp: 330, growMs: 45 * 60_000 },
-  melon: { name: "Golden Melon", emoji: "🍈", seedCost: 250, yieldExp: 920, growMs: 2 * 60 * 60_000 },
+  carrot: { name: "Carrot", emoji: "🥕", seedCost: 5, qty: 3, unitPrice: 5, growMs: 60_000 },
+  wheat: { name: "Wheat", emoji: "🌾", seedCost: 15, qty: 4, unitPrice: 11, growMs: 5 * 60_000 },
+  corn: { name: "Corn", emoji: "🌽", seedCost: 40, qty: 3, unitPrice: 38, growMs: 15 * 60_000 },
+  pumpkin: { name: "Pumpkin", emoji: "🎃", seedCost: 100, qty: 2, unitPrice: 165, growMs: 45 * 60_000 },
+  melon: { name: "Golden Melon", emoji: "🍈", seedCost: 250, qty: 1, unitPrice: 920, growMs: 2 * 60 * 60_000 },
 };
 
 interface AnimalDef { name: string; emoji: string; cost: number; productName: string; productEmoji: string; productValue: number; intervalMs: number }
@@ -113,6 +115,7 @@ export const START_ANIMAL_SLOTS = 1;
 const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900]; // slots 2..5
 /** Which animal lives in each housing slot: coop, pig pen, coop, horse den, pig pen, cow pasture. */
 export const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow"];
+export const HOME_NAMES = ["Chicken Coop", "Pig Pen", "Chicken Coop", "Horse Den", "Pig Pen", "Cow Pasture"];
 const WATER_REWARD = 2;
 
 function toMs(v: any): number | null {
@@ -248,6 +251,10 @@ async function snapshot(ownerId: string) {
     `SELECT plot_index, crop_id, planted_at, ready_at, watered FROM farm_plots WHERE user_id = $1 AND plot_index < ${PLOT_COUNT} ORDER BY plot_index ASC`, [ownerId])).rows;
   const animals = (await q(
     `SELECT slot_index, animal_id, ready_at FROM farm_animals WHERE user_id = $1 ORDER BY slot_index ASC`, [ownerId])).rows;
+  const bagRows = (await q(
+    `SELECT item_id, qty FROM farm_inventory WHERE user_id = $1 AND qty > 0`, [ownerId])).rows;
+  const bag: Record<string, number> = {};
+  for (const r of bagRows) bag[r.item_id] = Number(r.qty);
   return {
     ownerId, ownerUsername: st.username,
     unlockedPlots: st.unlocked_plots, unlockedAnimalSlots: st.unlocked_animal_slots,
@@ -263,6 +270,7 @@ async function snapshot(ownerId: string) {
     })),
     decorations: normalizeDecorations(st.decorations),
     homeLayout: normalizeHomeLayout(st.home_layout),
+    bag,
   };
 }
 
@@ -318,22 +326,47 @@ export async function farmHarvest(conn: Conn, msg: any): Promise<void> {
   const plotIndex = validIndex(msg.plotIndex, PLOT_COUNT);
   if (plotIndex === null) { farmError(conn, "Invalid plot."); return; }
   await ensureFarm(conn.userId).catch(() => {});
-  let result: { exp: number; level: number } | undefined;
   try {
-    result = await withTx(async (c) => {
+    await withTx(async (c) => {
       await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
       const plot = (await c.query(`SELECT crop_id, planted_at, ready_at FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [conn.userId, plotIndex])).rows[0];
       if (!plot?.crop_id) throw new Error("Nothing is growing there.");
       const crop = CROPS[plot.crop_id];
       const readyMs = toMs(plot.ready_at);
       if (!crop || !readyMs || readyMs > Date.now()) throw new Error("That crop isn't ready yet.");
-      const r = await adjustLocked(c, conn.userId, crop.yieldExp, "farm_harvest",
-        `farm:harvest:${conn.userId}:${plotIndex}:${toMs(plot.planted_at) ?? 0}`);
+      // Harvest goes into the bag (stacked); selling happens from the bag.
+      await c.query(
+        `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,$3)
+         ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
+        [conn.userId, plot.crop_id, crop.qty]);
       await c.query(`UPDATE farm_plots SET crop_id = NULL, planted_at = NULL, ready_at = NULL, watered = false WHERE user_id = $1 AND plot_index = $2`,
         [conn.userId, plotIndex]);
-      return r;
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not harvest."); return; }
+  await publishFarm(conn.userId, conn);
+}
+
+/** Sell bagged crops for EXP (1..all). Trading is reserved for a later feature. */
+export async function farmSellItem(conn: Conn, msg: any): Promise<void> {
+  const itemId = String(msg.itemId ?? "");
+  const crop = CROPS[itemId];
+  const qtyRaw = Number(msg.qty);
+  if (!crop || !Number.isInteger(qtyRaw) || qtyRaw < 1) { farmError(conn, "Pick a valid item to sell."); return; }
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
+      const row = (await c.query(
+        `SELECT qty FROM farm_inventory WHERE user_id = $1 AND item_id = $2 FOR UPDATE`, [conn.userId, itemId])).rows[0];
+      const have = Number(row?.qty ?? 0);
+      if (have < 1) throw new Error("You don't have any of that in your bag.");
+      const qty = Math.min(qtyRaw, have);
+      await c.query(`UPDATE farm_inventory SET qty = qty - $3 WHERE user_id = $1 AND item_id = $2`,
+        [conn.userId, itemId, qty]);
+      return adjustLocked(c, conn.userId, qty * crop.unitPrice, "farm_sell",
+        `farm:sell:${conn.userId}:${itemId}:${Date.now()}`);
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not sell."); return; }
   pushExp(conn.userId, result);
   await publishFarm(conn.userId, conn);
 }
@@ -436,6 +469,39 @@ export async function farmBuyAnimal(conn: Conn, msg: any): Promise<void> {
       if (!st || slot >= st.unlocked_animal_slots) throw new Error("That pen is locked.");
       const pen = (await c.query(`SELECT animal_id FROM farm_animals WHERE user_id = $1 AND slot_index = $2 FOR UPDATE`, [conn.userId, slot])).rows[0];
       if (!pen || pen.animal_id) throw new Error("That pen already has an animal.");
+      const r = await adjustLocked(c, conn.userId, -animal.cost, "farm_animal", `farm:animal:${conn.userId}:${slot}:${animalId}`);
+      const ready = Date.now() + animal.intervalMs;
+      await c.query(`UPDATE farm_animals SET animal_id = $3, ready_at = to_timestamp($4::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
+        [conn.userId, slot, animalId, ready]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not buy animal."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+/** Buy an animal into the first empty built home of the right type (Shop › Pets). */
+export async function farmBuyAnimalAuto(conn: Conn, msg: any): Promise<void> {
+  const animalId = String(msg.animalId ?? "");
+  const animal = ANIMALS[animalId];
+  if (!animal) { farmError(conn, "Pick a valid animal."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      const st = (await c.query(`SELECT unlocked_animal_slots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!st) throw new Error("Farm not found.");
+      const pens = (await c.query(
+        `SELECT slot_index FROM farm_animals WHERE user_id = $1 AND animal_id IS NULL ORDER BY slot_index ASC FOR UPDATE`,
+        [conn.userId])).rows;
+      const slot = pens.map((p: any) => Number(p.slot_index)).find((s: number) => s < st.unlocked_animal_slots && SLOT_ANIMALS[s] === animalId);
+      if (slot === undefined) {
+        const homeName = HOME_NAMES[SLOT_ANIMALS.indexOf(animalId)] ?? "home";
+        throw new Error(`No empty ${animal.name} home — build a ${homeName} first (Shop › Pens).`);
+      }
+      if (locked.exp < animal.cost) throw new Error(`Not enough EXP for a ${animal.name} (need ${animal.cost}, you have ${locked.exp}).`);
       const r = await adjustLocked(c, conn.userId, -animal.cost, "farm_animal", `farm:animal:${conn.userId}:${slot}:${animalId}`);
       const ready = Date.now() + animal.intervalMs;
       await c.query(`UPDATE farm_animals SET animal_id = $3, ready_at = to_timestamp($4::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
