@@ -47,6 +47,12 @@ export async function wsRoutes(app: FastifyInstance) {
             hub.send(conn, { type: "music", channelId: ch, ...music.playbackState(now, queue) });
             q(`INSERT INTO system_events(channel_id,user_id,kind,payload) VALUES($1,$2,'channel_join','{}')`, [ch, conn.userId]).catch(() => {});
             hub.broadcastChannel(ch, { type: "notify", kind: "join", channelId: ch, userId: conn.userId, username: conn.username, text: `${conn.username} joined the channel` }, conn.userId);
+
+            // Send color game state if there's an active game in this channel
+            const gameState = getGameStateForChannel(ch);
+            if (gameState) {
+              hub.send(conn, { type: "color_game_state", ...gameState });
+            }
             break;
           }
           case "leave_channel": hub.leaveChannel(conn, String(msg.channelId ?? "")); break;

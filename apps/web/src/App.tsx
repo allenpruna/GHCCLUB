@@ -312,6 +312,13 @@ export default function App() {
           if (!showColorGameRef.current && msg.error) pushToast(msg.error, "error");
           break;
         }
+        case "color_game_state": {
+          // User joined a channel with an active color game - open it
+          setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
+          setAcceptedGameId(msg.gameId);
+          setShowColorGame(true);
+          break;
+        }
         case "duel_invite": {
           setDuelInvite({ duelId: msg.duelId, fromUserId: msg.fromUserId, fromUsername: msg.fromUsername, wager: msg.wager, difficulty: msg.difficulty, expiresAt: msg.expiresAt });
           if (document.hidden && settingsRef.current.soundNotifications !== false) blip();
