@@ -455,3 +455,5 @@ button{cursor:pointer}
 .compact .messages{padding-top:10px}
 /* reduce motion (Settings -> Appearance; the OS-level setting is handled by the media query near the top) */
 .reduce-motion *{animation:none!important;transition:none!important}
+
+/* redeploy: trigger Vercel build for f22b964 */
