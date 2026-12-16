@@ -39,6 +39,43 @@ export const DECORATIONS: Record<string, DecoDef> = {
   statue: { name: "Golden Statue", emoji: "🗿", cost: 300 },
 };
 
+/** Decorations are placed instances the owner can drag around the farm. */
+export interface DecoInstance { x: number; z: number }
+/** Bounds of the dirt farm patch decorations can be placed on. */
+const DECO_BOUNDS = { minX: -5.8, maxX: 8.2, minZ: -4.9, maxZ: 4.3 };
+function defaultDecoPos(slot: number): DecoInstance {
+  const row = Math.floor(slot / 7), col = slot % 7;
+  return { x: -5.6 + col * 2.25 + row * 0.8, z: -5.0 - row * 1.4 };
+}
+function clampDecoPos(x: number, z: number): DecoInstance {
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  return {
+    x: r2(Math.min(DECO_BOUNDS.maxX, Math.max(DECO_BOUNDS.minX, x))),
+    z: r2(Math.min(DECO_BOUNDS.maxZ, Math.max(DECO_BOUNDS.minZ, z))),
+  };
+}
+/** Normalize stored decorations to instance arrays (legacy shape was {id: count}). */
+function normalizeDecorations(raw: any): Record<string, DecoInstance[]> {
+  const out: Record<string, DecoInstance[]> = {};
+  let slot = 0;
+  for (const id of Object.keys(DECORATIONS)) {
+    const v = raw?.[id];
+    if (Array.isArray(v)) {
+      out[id] = v.map((p: any) => {
+        const x = Number(p?.x), z = Number(p?.z);
+        return Number.isFinite(x) && Number.isFinite(z) ? clampDecoPos(x, z) : defaultDecoPos(slot++);
+      });
+    } else if (typeof v === "number" && v > 0) {
+      const arr: DecoInstance[] = [];
+      for (let k = 0; k < Math.floor(v); k++) arr.push(defaultDecoPos(slot++));
+      out[id] = arr;
+    } else {
+      out[id] = [];
+    }
+  }
+  return out;
+}
+
 export const PLOT_COUNT = 16;
 export const START_PLOTS = 6;
 const PLOT_UNLOCK_COSTS = [25, 50, 85, 130, 190, 270, 380, 520, 700, 950]; // plots 6..15
@@ -111,7 +148,7 @@ async function snapshot(ownerId: string) {
       slot: a.slot_index, animalId: a.animal_id ?? null, readyAt: toMs(a.ready_at),
       unlocked: a.slot_index < st.unlocked_animal_slots,
     })),
-    decorations: st.decorations ?? {},
+    decorations: normalizeDecorations(st.decorations),
   };
 }
 
@@ -329,13 +366,41 @@ export async function farmBuyDecoration(conn: Conn, msg: any): Promise<void> {
       if (locked.exp < deco.cost) throw new Error(`Not enough EXP (need ${deco.cost}, you have ${locked.exp}).`);
       const st = (await c.query(`SELECT decorations FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
       if (!st) throw new Error("Farm not found.");
-      const count = Number(st.decorations?.[decoId] ?? 0) + 1;
+      const decorations = normalizeDecorations(st.decorations);
+      const count = decorations[decoId].length + 1;
       const r = await adjustLocked(c, conn.userId, -deco.cost, "farm_decoration", `farm:decoration:${conn.userId}:${decoId}:${count}`);
-      await c.query(`UPDATE farm_state SET decorations = decorations || jsonb_build_object($2::text, $3::int) WHERE user_id = $1`,
-        [conn.userId, decoId, count]);
+      const totalBefore = Object.values(decorations).reduce((n, arr) => n + arr.length, 0);
+      decorations[decoId].push(defaultDecoPos(totalBefore));
+      await c.query(`UPDATE farm_state SET decorations = $2::jsonb WHERE user_id = $1`,
+        [conn.userId, JSON.stringify(decorations)]);
       return r;
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not buy decoration."); return; }
   pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+/** Drag-and-drop placement: move one owned decoration instance (own farm only, free). */
+export async function farmMoveDecoration(conn: Conn, msg: any): Promise<void> {
+  const decoId = String(msg.decorationId ?? "");
+  const instanceIndex = Number(msg.instanceIndex);
+  const x = Number(msg.x), z = Number(msg.z);
+  if (!DECORATIONS[decoId] || !Number.isInteger(instanceIndex) || instanceIndex < 0 || !Number.isFinite(x) || !Number.isFinite(z)) {
+    farmError(conn, "Invalid decoration move.");
+    return;
+  }
+  await ensureFarm(conn.userId).catch(() => {});
+  try {
+    await withTx(async (c) => {
+      const st = (await c.query(`SELECT decorations FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!st) throw new Error("Farm not found.");
+      const decorations = normalizeDecorations(st.decorations);
+      const arr = decorations[decoId];
+      if (!arr || instanceIndex >= arr.length) throw new Error("Decoration not found.");
+      arr[instanceIndex] = clampDecoPos(x, z);
+      await c.query(`UPDATE farm_state SET decorations = $2::jsonb WHERE user_id = $1`,
+        [conn.userId, JSON.stringify(decorations)]);
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not move decoration."); return; }
   await publishFarm(conn.userId, conn);
 }

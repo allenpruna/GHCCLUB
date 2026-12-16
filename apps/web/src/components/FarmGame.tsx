@@ -413,6 +413,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     interface AnimalAnim { group: THREE.Group; base: THREE.Vector3; phase: number; product: boolean }
     let farmGroup: THREE.Group | null = null;
     let clickTargets: THREE.Object3D[] = [];
+    let decoTargets: THREE.Object3D[] = [];
     const plotAnims = new Map<number, PlotAnim>();
     const animalAnims: AnimalAnim[] = [];
     const bobSprites: THREE.Sprite[] = [];
@@ -423,6 +424,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       if (farmGroup) { scene.remove(farmGroup); disposeObject(farmGroup); }
       farmGroup = new THREE.Group();
       clickTargets = [];
+      decoTargets = [];
       plotAnims.clear();
       animalAnims.length = 0;
       bobSprites.length = 0;
@@ -526,18 +528,31 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           farmGroup.add(g);
           clickTargets.push(g);
         }
-        // Decorations along the back edge.
+        // Decorations: placed instances at server-stored positions (draggable in own farm).
         const order = ["tree", "flowers", "fence", "pond", "statue"];
-        let slotIdx = 0;
+        const defaultPos = (slot: number) => ({ x: -5.6 + (slot % 7) * 2.25 + Math.floor(slot / 7) * 0.8, z: -5.0 - Math.floor(slot / 7) * 1.4 });
+        let fallbackSlot = 0;
+        let decoCounter = 0;
         for (const id of order) {
-          const count = Math.min(4, Math.max(0, Number(f.decorations?.[id] ?? 0)));
-          for (let k = 0; k < count; k++) {
-            const row = Math.floor(slotIdx / 7), col = slotIdx % 7;
+          const raw = f.decorations?.[id];
+          const instances: Array<{ x: number; z: number }> = [];
+          if (Array.isArray(raw)) {
+            for (const p of raw) {
+              const x = Number(p?.x), z = Number(p?.z);
+              instances.push(Number.isFinite(x) && Number.isFinite(z) ? { x, z } : defaultPos(fallbackSlot++));
+            }
+          } else if (typeof raw === "number" && raw > 0) {
+            for (let k = 0; k < Math.floor(raw); k++) instances.push(defaultPos(fallbackSlot++));
+          }
+          for (let k = 0; k < instances.length; k++) {
             const deco = buildDecoration(id);
-            deco.position.set(-5.6 + col * 2.25 + row * 0.8, 0.05, -5.3 - row * 1.5);
-            deco.rotation.y = slotIdx * 0.7;
+            deco.position.set(instances[k].x, 0.05, instances[k].z);
+            deco.rotation.y = decoCounter * 0.7;
+            deco.userData = { kind: "deco", decorationId: id, instanceIndex: k };
             farmGroup.add(deco);
-            slotIdx++;
+            clickTargets.push(deco);
+            decoTargets.push(deco);
+            decoCounter++;
           }
         }
       }
@@ -552,6 +567,29 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     let lastPinch = 0;
     let downAt: { x: number; y: number } | null = null;
     let dragged = false;
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.05);
+    const tmpV = new THREE.Vector3();
+    interface DecoDrag { group: THREE.Group; decorationId: string; instanceIndex: number; pointerId: number; offX: number; offZ: number; origX: number; origZ: number }
+    let decoDrag: DecoDrag | null = null;
+    const setRay = (clientX: number, clientY: number) => {
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+    };
+    const pickGround = (clientX: number, clientY: number): THREE.Vector3 | null => {
+      setRay(clientX, clientY);
+      return raycaster.ray.intersectPlane(groundPlane, tmpV) ? tmpV : null;
+    };
+    const pickDeco = (clientX: number, clientY: number): THREE.Group | null => {
+      const f = farmRef.current;
+      if (!f || f.ownerId !== meRef.current) return null; // only the owner drags decorations
+      setRay(clientX, clientY);
+      const hits = raycaster.intersectObjects(decoTargets, true);
+      if (!hits.length) return null;
+      let node: THREE.Object3D | null = hits[0].object;
+      while (node && node.userData?.kind !== "deco") node = node.parent;
+      return (node as THREE.Group | null) ?? null;
+    };
     const clampGoal = () => {
       goal.phi = Math.min(1.32, Math.max(0.28, goal.phi));
       goal.radius = Math.min(30, Math.max(7.5, goal.radius));
@@ -559,9 +597,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     const handleClick = (clientX: number, clientY: number) => {
       const f = farmRef.current;
       if (!f) return;
-      const rect = canvas.getBoundingClientRect();
-      const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-      raycaster.setFromCamera(ndc, camera);
+      setRay(clientX, clientY);
       const hits = raycaster.intersectObjects(clickTargets, true);
       if (!hits.length) return;
       let node: THREE.Object3D | null = hits[0].object;
@@ -599,7 +635,24 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     const onDown = (e: PointerEvent) => {
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 1) { downAt = { x: e.clientX, y: e.clientY }; dragged = false; }
+      if (pointers.size === 1) {
+        downAt = { x: e.clientX, y: e.clientY }; dragged = false;
+        // Grabbing an own-farm decoration takes priority over orbiting.
+        const deco = pickDeco(e.clientX, e.clientY);
+        const hitP = deco ? pickGround(e.clientX, e.clientY) : null;
+        if (deco && hitP) {
+          decoDrag = {
+            group: deco, decorationId: String(deco.userData.decorationId), instanceIndex: Number(deco.userData.instanceIndex),
+            pointerId: e.pointerId, offX: deco.position.x - hitP.x, offZ: deco.position.z - hitP.z,
+            origX: deco.position.x, origZ: deco.position.z,
+          };
+          deco.position.y = 0.25;
+        }
+      } else if (pointers.size === 2 && decoDrag) {
+        // Second finger cancels the drag (restore, no save) and pinch takes over.
+        decoDrag.group.position.set(decoDrag.origX, 0.05, decoDrag.origZ);
+        decoDrag = null;
+      }
       canvas.style.cursor = "grabbing";
     };
     const onMove = (e: PointerEvent) => {
@@ -607,6 +660,14 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       if (!prev) return;
       const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (decoDrag && decoDrag.pointerId === e.pointerId) {
+        const p = pickGround(e.clientX, e.clientY);
+        if (p) {
+          decoDrag.group.position.x = p.x + decoDrag.offX;
+          decoDrag.group.position.z = p.z + decoDrag.offZ;
+        }
+        return;
+      }
       if (pointers.size === 1) {
         if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) dragged = true;
         goal.theta -= dx * 0.005;
@@ -621,6 +682,21 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       clampGoal();
     };
     const onUp = (e: PointerEvent) => {
+      if (decoDrag && decoDrag.pointerId === e.pointerId) {
+        const d = decoDrag;
+        decoDrag = null;
+        pointers.delete(e.pointerId);
+        d.group.position.y = 0.05;
+        const nx = Math.round(d.group.position.x * 100) / 100;
+        const nz = Math.round(d.group.position.z * 100) / 100;
+        if (Math.abs(nx - d.origX) > 0.01 || Math.abs(nz - d.origZ) > 0.01) {
+          sendWSRef.current({ type: "farm_move_decoration", decorationId: d.decorationId, instanceIndex: d.instanceIndex, x: nx, z: nz });
+        } else {
+          d.group.position.set(d.origX, 0.05, d.origZ);
+        }
+        if (pointers.size === 0) { downAt = null; canvas.style.cursor = "grab"; }
+        return;
+      }
       pointers.delete(e.pointerId);
       if (pointers.size < 2) lastPinch = 0;
       if (!dragged && downAt && pointers.size === 0) handleClick(e.clientX, e.clientY);
@@ -740,7 +816,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 ))}
               </select>
             </label>
-            <span className="farm-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots & animals</span>
+            <span className="farm-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots & animals · drag decorations to move them</span>
           </div>
 
           {notice && <div className="farm-notice">{notice}</div>}
@@ -818,13 +894,13 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
               <div className="farm-section-title">🌳 Decorations</div>
               <div className="farm-decorations">
-                {Object.entries(farm.decorations ?? {}).filter(([, n]: any) => Number(n) > 0).length === 0 ? (
+                {Object.entries(farm.decorations ?? {}).filter(([, n]: any) => (Array.isArray(n) ? n.length : Number(n)) > 0).length === 0 ? (
                   <span className="farm-hint">None yet — put some lipstick on this farm.</span>
                 ) : (
                   Object.entries(farm.decorations ?? {})
-                    .filter(([, n]: any) => Number(n) > 0)
+                    .filter(([, n]: any) => (Array.isArray(n) ? n.length : Number(n)) > 0)
                     .map(([id, n]: any) => (
-                      <span key={id} className="farm-deco-owned">{DECORATIONS[id]?.emoji ?? "✨"} ×{Number(n)}</span>
+                      <span key={id} className="farm-deco-owned">{DECORATIONS[id]?.emoji ?? "✨"} ×{Array.isArray(n) ? n.length : Number(n)}</span>
                     ))
                 )}
               </div>
