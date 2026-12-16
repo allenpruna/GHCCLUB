@@ -320,6 +320,30 @@ function buildTree(scale = 1): THREE.Group {
   return g;
 }
 
+function buildBush(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const shades = [0x3f9e4d, 0x4cb85c, 0x2f7d3c];
+  const blobs: Array<[number, number, number, number]> = [[0, 0.42, 0, 0.55], [0.42, 0.34, 0.12, 0.42], [-0.42, 0.34, -0.1, 0.44], [0.15, 0.3, -0.35, 0.38], [-0.2, 0.28, 0.32, 0.36]];
+  blobs.forEach(([x, y, z, r], i) => {
+    const b = ball(r * scale, shades[i % shades.length], 1, 0.8, 1);
+    b.position.set(x * scale, y * scale, z * scale);
+    g.add(b);
+  });
+  return g;
+}
+
+function buildGrassTuft(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  for (const [ox, oz, h, lean] of [[0, 0, 0.55, 0], [-0.13, 0.07, 0.42, 0.35], [0.14, -0.06, 0.48, -0.3]] as const) {
+    const c = cone(0.07 * scale, h * scale, 0x4c9440);
+    c.position.set(ox * scale, (h * scale) / 2, oz * scale);
+    c.rotation.z = lean;
+    c.castShadow = false;
+    g.add(c);
+  }
+  return g;
+}
+
 function buildDecoration(id: string): THREE.Group {
   const g = new THREE.Group();
   if (id === "tree") {
@@ -576,6 +600,20 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       t.position.set(tx, 0, tz);
       env.add(t);
     }
+    // Edge dressing: bushes & grass tufts ringing the farm patch (patch edge: x -12..15, z -8..8).
+    const edgeSpots: Array<[number, number]> = [];
+    for (let i = 0; i < 14; i++) edgeSpots.push([-12 + i * 2.1, i % 2 ? -8.35 : 8.35]);
+    for (let i = 0; i < 9; i++) { edgeSpots.push([-12.45, -7 + i * 1.75]); edgeSpots.push([15.45, -7 + i * 1.75]); }
+    edgeSpots.forEach(([bx, bz], i) => {
+      const bush = buildBush(0.8 + rnd(i + 500) * 0.55);
+      bush.position.set(bx + (rnd(i + 600) - 0.5) * 0.7, 0, bz + (rnd(i + 700) - 0.5) * 0.5);
+      bush.rotation.y = rnd(i + 800) * Math.PI * 2;
+      env.add(bush);
+      const tuft = buildGrassTuft(0.9 + rnd(i + 900) * 0.5);
+      tuft.position.set(bx + (rnd(i + 1000) - 0.5) * 1.6, 0, bz + (rnd(i + 1100) - 0.5) * 1.2);
+      tuft.rotation.y = rnd(i + 1200) * Math.PI * 2;
+      env.add(tuft);
+    });
     const clouds: THREE.Group[] = [];
     for (let i = 0; i < 4; i++) {
       const cl = new THREE.Group();
