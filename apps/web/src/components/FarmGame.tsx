@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import * as THREE from "three";
 
 export interface FarmSignal { nonce: number; type: string; farm?: any; error?: string; [key: string]: any }
 
@@ -44,6 +45,248 @@ function fmtDuration(ms: number): string {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
+/* ---------------- 3D helpers ---------------- */
+
+const texCache = new Map<string, THREE.CanvasTexture>();
+function emojiTexture(emoji: string): THREE.CanvasTexture {
+  const hit = texCache.get(emoji);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d")!;
+  ctx.font = "96px serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(emoji, 64, 70);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  (tex as any).userData = { shared: true };
+  texCache.set(emoji, tex);
+  return tex;
+}
+
+function emojiSprite(emoji: string, scale: number): THREE.Sprite {
+  const m = new THREE.SpriteMaterial({ map: emojiTexture(emoji), transparent: true, depthWrite: false });
+  const s = new THREE.Sprite(m);
+  s.scale.setScalar(scale);
+  return s;
+}
+
+function std(color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, flatShading: true, ...extra });
+}
+function box(w: number, h: number, d: number, color: number): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), std(color));
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+function ball(r: number, color: number, sx = 1, sy = 1, sz = 1): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), std(color));
+  m.scale.set(sx, sy, sz);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+function cone(r: number, h: number, color: number): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), std(color));
+  m.castShadow = true;
+  return m;
+}
+function cyl(rt: number, rb: number, h: number, color: number, seg = 8): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), std(color));
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
+function disposeObject(root: THREE.Object3D) {
+  root.traverse((o: any) => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const mm of mats) {
+      if (mm.map && !mm.map.userData?.shared) mm.map.dispose();
+      mm.dispose();
+    }
+  });
+}
+
+const PLOT_POS = (i: number) => ({ x: -4.65 + (i % 4) * 2.15, z: -3.15 + Math.floor(i / 4) * 2.15 });
+const PEN_POS = (s: number) => ({ x: 4.75 + (s % 2) * 2.65, z: -3.15 + Math.floor(s / 2) * 2.65 });
+const PLANT_OFFSETS = [[-0.5, -0.4], [0.45, -0.35], [-0.15, 0.12], [0.55, 0.35], [-0.55, 0.45], [0.1, -0.55]] as const;
+const GREEN = 0x3f9e4d, GREEN_D = 0x2f7d3c, WOOD = 0x8a5f3c;
+
+/** One plant: sprout group (scales with growth) + fruit group (appears late). */
+function buildPlantUnit(cropId: string): { sprout: THREE.Group; fruit: THREE.Group } {
+  const sprout = new THREE.Group();
+  const fruit = new THREE.Group();
+  if (cropId === "carrot") {
+    for (let k = 0; k < 3; k++) {
+      const leaf = cone(0.07, 0.34, GREEN);
+      leaf.position.set((k - 1) * 0.08, 0.28, (k % 2) * 0.06 - 0.03);
+      leaf.rotation.z = (k - 1) * 0.45;
+      sprout.add(leaf);
+    }
+    const top = cone(0.1, 0.16, 0xe87b2e); top.position.y = 0.1; fruit.add(top);
+    const body = cone(0.085, 0.3, 0xe87b2e); body.rotation.x = Math.PI; body.position.y = 0.02; fruit.add(body);
+  } else if (cropId === "wheat") {
+    const offs = [[-0.09, 0], [0.07, 0.05], [0, -0.07]];
+    for (const [ox, oz] of offs) {
+      const stem = cyl(0.018, 0.025, 0.95, 0xb9a44f, 5);
+      stem.position.set(ox, 0.47, oz); stem.rotation.z = ox * 1.6;
+      sprout.add(stem);
+      const head = cone(0.075, 0.34, 0xd9a441);
+      head.position.set(ox * 1.8, 1.05, oz); head.rotation.z = ox * 1.6;
+      fruit.add(head);
+    }
+  } else if (cropId === "corn") {
+    const stem = cyl(0.04, 0.055, 1.4, GREEN_D, 6); stem.position.y = 0.7; sprout.add(stem);
+    for (let k = 0; k < 4; k++) {
+      const leaf = cone(0.07, 0.55, GREEN);
+      const a = k * Math.PI * 0.9 + 0.5;
+      leaf.position.set(Math.cos(a) * 0.16, 0.45 + k * 0.24, Math.sin(a) * 0.16);
+      leaf.rotation.set(Math.sin(a) * 0.85, 0, -Math.cos(a) * 0.85);
+      sprout.add(leaf);
+    }
+    const cob = cyl(0.07, 0.08, 0.34, 0xf2c531, 7);
+    cob.position.set(0.14, 0.85, 0.05); cob.rotation.z = -0.55;
+    fruit.add(cob);
+    const husk = cone(0.09, 0.3, GREEN);
+    husk.position.set(0.1, 0.68, 0.05); husk.rotation.z = -0.55 + Math.PI;
+    husk.rotation.x = Math.PI;
+    fruit.add(husk);
+  } else { // pumpkin / melon vines
+    const leafColor = cropId === "pumpkin" ? GREEN : 0x5db45e;
+    for (let k = 0; k < 3; k++) {
+      const leaf = ball(0.17, leafColor, 1, 0.45, 1);
+      leaf.position.set((k - 1) * 0.2, 0.1, ((k * 7) % 3 - 1) * 0.14);
+      leaf.rotation.y = k * 1.3;
+      sprout.add(leaf);
+    }
+    const vine = cyl(0.025, 0.025, 0.7, GREEN_D, 5);
+    vine.rotation.z = Math.PI / 2; vine.position.set(0.1, 0.05, 0.15);
+    sprout.add(vine);
+    const isPumpkin = cropId === "pumpkin";
+    const fbody = ball(isPumpkin ? 0.3 : 0.33, isPumpkin ? 0xe07a24 : 0xcfe08f, 1, 0.78, 1);
+    fbody.position.set(0.22, isPumpkin ? 0.22 : 0.24, 0.12);
+    fruit.add(fbody);
+    const fst = cyl(0.035, 0.045, 0.14, 0x6b4a2f, 5);
+    fst.position.set(0.22, (isPumpkin ? 0.46 : 0.5), 0.12); fst.rotation.z = 0.3;
+    fruit.add(fst);
+  }
+  return { sprout, fruit };
+}
+
+function buildAnimalMesh(animalId: string): THREE.Group {
+  const g = new THREE.Group();
+  const eyes = (parent: THREE.Group, y: number, z: number, spread: number, r: number) => {
+    for (const sx of [-1, 1]) {
+      const e = ball(r, 0x1a1a1a); e.castShadow = false;
+      e.position.set(sx * spread, y, z);
+      parent.add(e);
+    }
+  };
+  const legs = (parent: THREE.Group, h: number, color: number, xs: number[], zs: number[]) => {
+    for (const lx of xs) for (const lz of zs) {
+      const leg = cyl(0.055, 0.05, h, color, 6);
+      leg.position.set(lx, h / 2, lz);
+      parent.add(leg);
+    }
+  };
+  if (animalId === "chicken") {
+    const body = ball(0.34, 0xf7f3e8, 1, 0.85, 1.05); body.position.y = 0.42; g.add(body);
+    for (const sx of [-1, 1]) {
+      const wing = ball(0.2, 0xede5d3, 0.4, 0.7, 1); wing.position.set(sx * 0.3, 0.42, -0.02); g.add(wing);
+      const leg = cyl(0.025, 0.025, 0.2, 0xe8a33d, 5); leg.position.set(sx * 0.12, 0.1, 0.05); g.add(leg);
+    }
+    const tail = cone(0.16, 0.4, 0xe8e0cc); tail.position.set(0, 0.6, -0.32); tail.rotation.x = -0.8; g.add(tail);
+    const head = ball(0.2, 0xf7f3e8); head.position.set(0, 0.74, 0.3); g.add(head);
+    const beak = cone(0.07, 0.18, 0xe87b2e); beak.position.set(0, 0.72, 0.5); beak.rotation.x = Math.PI / 2; g.add(beak);
+    for (const dz of [0.24, 0.32]) {
+      const comb = ball(0.07, 0xd63a32); comb.position.set(0, 0.92, dz); g.add(comb);
+    }
+    eyes(g, 0.79, 0.44, 0.11, 0.032);
+  } else if (animalId === "cow") {
+    const body = ball(0.56, 0xb9835a, 1.25, 0.9, 0.9); body.position.y = 0.78; g.add(body);
+    for (const [px, pz, s] of [[-0.2, 0.42, 0.24], [0.35, -0.4, 0.2]] as const) {
+      const patch = ball(s, 0xf3ead9, 1, 0.7, 0.35); patch.position.set(px, 0.9, pz); g.add(patch);
+    }
+    const head = ball(0.35, 0xc99a6d, 0.88, 0.92, 0.95); head.position.set(0, 0.98, 0.62); g.add(head);
+    const snout = ball(0.19, 0xe8a7b8, 1.15, 0.7, 0.65); snout.position.set(0, 0.86, 0.9); g.add(snout);
+    for (const sx of [-1, 1]) {
+      const horn = cone(0.06, 0.22, 0xf0e2c0); horn.position.set(sx * 0.3, 1.28, 0.58); horn.rotation.z = sx * -0.7; g.add(horn);
+      const ear = ball(0.13, 0xc99a6d, 1.3, 0.5, 0.8); ear.position.set(sx * 0.34, 1.12, 0.58); g.add(ear);
+    }
+    const udder = ball(0.16, 0xe8a7b8, 1, 0.8, 1); udder.position.set(0, 0.42, -0.42); g.add(udder);
+    legs(g, 0.5, 0xa06a42, [-0.32, 0.32], [-0.32, 0.32]);
+    eyes(g, 1.08, 0.88, 0.17, 0.045);
+  } else { // pig
+    const body = ball(0.5, 0xf2a7bb, 1.15, 0.88, 0.95); body.position.y = 0.6; g.add(body);
+    const head = ball(0.34, 0xf5b3c4); head.position.set(0, 0.76, 0.48); g.add(head);
+    const snout = cyl(0.13, 0.13, 0.1, 0xe87f9d, 10); snout.position.set(0, 0.7, 0.8); snout.rotation.x = Math.PI / 2; g.add(snout);
+    for (const sx of [-1, 1]) {
+      const ear = cone(0.11, 0.22, 0xe87f9d); ear.position.set(sx * 0.22, 1.05, 0.45); ear.rotation.z = sx * -0.35; g.add(ear);
+      const nostril = ball(0.03, 0x9c4a63); nostril.castShadow = false; nostril.position.set(sx * 0.05, 0.7, 0.86); g.add(nostril);
+    }
+    const tail = cone(0.05, 0.2, 0xe87f9d); tail.position.set(0, 0.78, -0.48); tail.rotation.x = -2.2; g.add(tail);
+    legs(g, 0.34, 0xe87f9d, [-0.28, 0.28], [-0.26, 0.28]);
+    eyes(g, 0.84, 0.74, 0.15, 0.04);
+  }
+  return g;
+}
+
+function buildTree(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const trunk = cyl(0.14 * scale, 0.2 * scale, 1.1 * scale, 0x6b4a2f, 7); trunk.position.y = 0.55 * scale; g.add(trunk);
+  const blobs: Array<[number, number, number, number]> = [[0, 1.55, 0, 0.85], [-0.55, 1.25, 0.15, 0.6], [0.55, 1.3, -0.1, 0.62], [0.1, 1.95, 0.25, 0.55]];
+  for (const [x, y, z, r] of blobs) {
+    const b = ball(r * scale, y > 1.8 ? 0x4cb85c : GREEN, 1, 0.9, 1);
+    b.position.set(x * scale, y * scale, z * scale);
+    g.add(b);
+  }
+  return g;
+}
+
+function buildDecoration(id: string): THREE.Group {
+  const g = new THREE.Group();
+  if (id === "tree") {
+    g.add(buildTree(1));
+  } else if (id === "flowers") {
+    const colors = [0xf28bb4, 0xffd94d, 0xb48ce8, 0xffffff, 0xe85d5d];
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      const stem = cyl(0.02, 0.025, 0.4, GREEN_D, 5);
+      stem.position.set(Math.cos(a) * 0.3, 0.2, Math.sin(a) * 0.3);
+      g.add(stem);
+      const head = ball(0.11, colors[k], 1, 0.8, 1);
+      head.position.set(Math.cos(a) * 0.3, 0.45, Math.sin(a) * 0.3);
+      g.add(head);
+    }
+  } else if (id === "fence") {
+    for (let k = 0; k < 3; k++) {
+      const post = box(0.12, 0.75, 0.12, WOOD);
+      post.position.set(-0.8 + k * 0.8, 0.37, 0);
+      g.add(post);
+    }
+    for (const y of [0.25, 0.55]) {
+      const rail = box(1.9, 0.09, 0.06, 0x9c7248);
+      rail.position.set(0, y, 0.06);
+      g.add(rail);
+    }
+  } else if (id === "pond") {
+    const rim = cyl(0.95, 1.0, 0.1, 0xd8c28e, 14); rim.position.y = 0.05; g.add(rim);
+    const water = cyl(0.82, 0.82, 0.08, 0x4db8e8, 14); water.position.y = 0.1; water.castShadow = false; g.add(water);
+    const duckBody = ball(0.17, 0xffffff, 1, 0.85, 1.1); duckBody.position.set(0.25, 0.2, 0.1); g.add(duckBody);
+    const duckHead = ball(0.11, 0xffffff); duckHead.position.set(0.25, 0.36, 0.26); g.add(duckHead);
+    const beak = cone(0.05, 0.13, 0xe87b2e); beak.position.set(0.25, 0.34, 0.39); beak.rotation.x = Math.PI / 2; g.add(beak);
+  } else { // statue
+    const base = box(0.75, 0.45, 0.75, 0x8b9094); base.position.y = 0.22; g.add(base);
+    const body = box(0.48, 0.85, 0.32, 0x9aa0a3); body.position.y = 0.87; g.add(body);
+    const head = ball(0.27, 0x9aa0a3, 0.9, 1.15, 0.9); head.position.y = 1.55; g.add(head);
+    const brow = box(0.42, 0.09, 0.1, 0x7e858a); brow.position.set(0, 1.66, 0.22); g.add(brow);
+  }
+  return g;
+}
+
+/* ---------------- component ---------------- */
+
 export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClose }: Props) {
   const [farm, setFarm] = useState<any | null>(null);
   const [viewingId, setViewingId] = useState<string>(me.id);
@@ -53,8 +296,17 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const handledNonceRef = useRef(0);
   const viewingRef = useRef(me.id);
   viewingRef.current = viewingId;
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const rebuildRef = useRef<(() => void) | null>(null);
+  const farmRef = useRef<any>(null);
+  farmRef.current = farm;
+  const meRef = useRef(me.id);
+  meRef.current = me.id;
+  const selectedCropRef = useRef(selectedCrop);
+  selectedCropRef.current = selectedCrop;
+  const sendWSRef = useRef(sendWS);
+  sendWSRef.current = sendWS;
 
-  // Tick growth bars / timers locally; the server stays authoritative on actions.
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -75,6 +327,391 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     }
   }, [farmSignal]);
 
+  /* ----- Three.js scene (built once; farm contents rebuilt on snapshot change) ----- */
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    mount.appendChild(renderer.domElement);
+    const canvas = renderer.domElement;
+    canvas.style.touchAction = "none";
+    canvas.style.cursor = "grab";
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87bfe8);
+    scene.fog = new THREE.Fog(0x87bfe8, 34, 78);
+
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 160);
+    const camTarget = new THREE.Vector3(1.2, 0.3, -0.3);
+    const goal = { theta: 0.55, phi: 0.92, radius: 16 };
+    const cur = { ...goal };
+    const applyCam = () => {
+      camera.position.set(
+        camTarget.x + cur.radius * Math.sin(cur.phi) * Math.sin(cur.theta),
+        camTarget.y + cur.radius * Math.cos(cur.phi),
+        camTarget.z + cur.radius * Math.sin(cur.phi) * Math.cos(cur.theta),
+      );
+      camera.lookAt(camTarget);
+    };
+
+    scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x8a6b48, 1.0));
+    const sun = new THREE.DirectionalLight(0xfff2d9, 2.3);
+    sun.position.set(9, 15, 7);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
+    sun.shadow.camera.top = 14; sun.shadow.camera.bottom = -14;
+    sun.shadow.camera.far = 45;
+    sun.shadow.bias = -0.0004;
+    scene.add(sun);
+
+    // Static environment: island grass, dirt farm patch, backdrop trees, clouds.
+    const env = new THREE.Group();
+    const grass = new THREE.Mesh(new THREE.CircleGeometry(36, 40), std(0x5da34e));
+    grass.rotation.x = -Math.PI / 2; grass.position.y = -0.03; grass.receiveShadow = true;
+    env.add(grass);
+    const patch = box(14.6, 0.1, 9.8, 0x97744f);
+    patch.position.set(1.2, 0.02, -0.3); patch.castShadow = false;
+    env.add(patch);
+    const rnd = (n: number) => {
+      const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    for (let i = 0; i < 42; i++) {
+      const a = rnd(i) * Math.PI * 2, r = 10.5 + rnd(i + 100) * 13;
+      const tuft = cone(0.28 + rnd(i + 200) * 0.25, 0.9 + rnd(i + 300) * 0.9, i % 2 ? 0x4c9440 : 0x6cb45a);
+      tuft.position.set(1.2 + Math.cos(a) * r, 0.4, -0.3 + Math.sin(a) * r * 0.7);
+      tuft.castShadow = false;
+      env.add(tuft);
+    }
+    for (const [tx, tz, ts] of [[-7.5, -5.6, 2.1], [10.5, -6.2, 2.4], [-8.2, 4.6, 1.8], [11, 4.4, 2.0], [-9.5, -1, 1.6]] as const) {
+      const t = buildTree(ts);
+      t.position.set(tx, 0, tz);
+      env.add(t);
+    }
+    const clouds: THREE.Group[] = [];
+    for (let i = 0; i < 4; i++) {
+      const cl = new THREE.Group();
+      for (let k = 0; k < 4; k++) {
+        const puff = ball(0.9 + rnd(i * 10 + k) * 0.8, 0xffffff, 1.3, 0.62, 1);
+        puff.castShadow = false; puff.receiveShadow = false;
+        puff.position.set(k * 1.3 - 1.8, rnd(i + k) * 0.3, (rnd(i * 3 + k) - 0.5) * 0.8);
+        cl.add(puff);
+      }
+      cl.position.set(-18 + i * 11, 9.5 + (i % 2) * 2.2, -8 - (i % 3) * 3);
+      clouds.push(cl);
+      env.add(cl);
+    }
+    scene.add(env);
+
+    // Dynamic farm contents.
+    interface PlotAnim { sprouts: THREE.Group[]; fruits: THREE.Group[]; plantedAt: number; readyAt: number; cropId: string }
+    interface AnimalAnim { group: THREE.Group; base: THREE.Vector3; phase: number; product: boolean }
+    let farmGroup: THREE.Group | null = null;
+    let clickTargets: THREE.Object3D[] = [];
+    const plotAnims = new Map<number, PlotAnim>();
+    const animalAnims: AnimalAnim[] = [];
+    const bobSprites: THREE.Sprite[] = [];
+    const sparkleMats: THREE.SpriteMaterial[] = [];
+    let pulseMats: THREE.MeshStandardMaterial[] = [];
+
+    const rebuild = () => {
+      if (farmGroup) { scene.remove(farmGroup); disposeObject(farmGroup); }
+      farmGroup = new THREE.Group();
+      clickTargets = [];
+      plotAnims.clear();
+      animalAnims.length = 0;
+      bobSprites.length = 0;
+      sparkleMats.length = 0;
+      pulseMats = [];
+      const f = farmRef.current;
+      if (f) {
+        const mine = f.ownerId === meRef.current;
+        // Plots
+        for (const p of f.plots) {
+          const { x, z } = PLOT_POS(p.index);
+          const g = new THREE.Group();
+          g.position.set(x, 0, z);
+          g.userData = { kind: "plot", index: p.index };
+          const soilMat = std(p.unlocked ? 0x6b4a2f : 0x5c5c5c);
+          const tile = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.24, 1.9), soilMat);
+          tile.position.y = 0.19; tile.castShadow = true; tile.receiveShadow = true;
+          g.add(tile);
+          for (let r = 0; r < 3; r++) {
+            const ridge = box(1.7, 0.09, 0.24, p.unlocked ? 0x54381f : 0x4c4c4c);
+            ridge.position.set(0, 0.34, -0.55 + r * 0.55);
+            g.add(ridge);
+          }
+          if (!p.unlocked) {
+            const lock = emojiSprite("🔒", 0.75);
+            lock.position.y = 0.85;
+            g.add(lock);
+            if (mine && p.index === f.unlockedPlots) pulseMats.push(soilMat);
+          } else if (p.cropId) {
+            const sprouts: THREE.Group[] = [];
+            const fruits: THREE.Group[] = [];
+            for (const [ox, oz] of PLANT_OFFSETS) {
+              const unit = buildPlantUnit(p.cropId);
+              unit.sprout.position.set(ox, 0.36, oz);
+              unit.fruit.position.set(ox, 0.36, oz);
+              g.add(unit.sprout, unit.fruit);
+              sprouts.push(unit.sprout);
+              fruits.push(unit.fruit);
+            }
+            plotAnims.set(p.index, { sprouts, fruits, plantedAt: p.plantedAt ?? 0, readyAt: p.readyAt ?? 0, cropId: p.cropId });
+            if (p.watered && p.readyAt && p.readyAt > Date.now()) {
+              const drop = emojiSprite("💧", 0.5);
+              drop.position.set(0.62, 1.15, -0.62);
+              (drop as any).userData.baseY = 1.15;
+              g.add(drop);
+              bobSprites.push(drop);
+            }
+            if (p.readyAt && p.readyAt <= Date.now()) {
+              for (const [sx, sy] of [[-0.5, 1.25], [0.55, 1.55]] as const) {
+                const sp = emojiSprite("✨", 0.55);
+                sp.position.set(sx, sy, 0);
+                g.add(sp);
+                sparkleMats.push(sp.material as THREE.SpriteMaterial);
+              }
+            }
+          }
+          farmGroup.add(g);
+          clickTargets.push(g);
+        }
+        // Pens & animals
+        for (const a of f.animals) {
+          const { x, z } = PEN_POS(a.slot);
+          const g = new THREE.Group();
+          g.position.set(x, 0, z);
+          g.userData = { kind: "pen", slot: a.slot };
+          const base = box(2.5, 0.12, 2.5, a.unlocked ? 0xa07b52 : 0x6e6e6e);
+          base.position.y = 0.1; base.castShadow = false;
+          g.add(base);
+          const fenceColor = a.unlocked ? WOOD : 0x777777;
+          for (const [px, pz] of [[-1.25, -1.25], [1.25, -1.25], [-1.25, 1.25], [1.25, 1.25]] as const) {
+            const post = box(0.13, 0.8, 0.13, fenceColor);
+            post.position.set(px, 0.45, pz);
+            g.add(post);
+          }
+          for (const y of [0.32, 0.62]) {
+            for (const s of [-1, 1]) {
+              const railX = box(2.6, 0.09, 0.06, fenceColor); railX.position.set(0, y, s * 1.25); g.add(railX);
+              const railZ = box(0.06, 0.09, 2.6, fenceColor); railZ.position.set(s * 1.25, y, 0); g.add(railZ);
+            }
+          }
+          if (!a.unlocked) {
+            const lock = emojiSprite("🔒", 0.75);
+            lock.position.y = 1.1;
+            g.add(lock);
+          } else if (a.animalId) {
+            const mesh = buildAnimalMesh(a.animalId);
+            mesh.position.set(0, 0.14, 0);
+            mesh.rotation.y = a.slot * 0.9;
+            g.add(mesh);
+            const ready = !!a.readyAt && a.readyAt <= Date.now();
+            let productSprite: THREE.Sprite | null = null;
+            if (ready) {
+              productSprite = emojiSprite(ANIMALS[a.animalId]?.productEmoji ?? "✨", 0.7);
+              productSprite.position.set(0, 1.55, 0);
+              (productSprite as any).userData.baseY = 1.55;
+              g.add(productSprite);
+              bobSprites.push(productSprite);
+            }
+            animalAnims.push({ group: mesh, base: new THREE.Vector3(0, 0.14, 0), phase: a.slot * 1.7 + 0.6, product: ready });
+          }
+          farmGroup.add(g);
+          clickTargets.push(g);
+        }
+        // Decorations along the back edge.
+        const order = ["tree", "flowers", "fence", "pond", "statue"];
+        let slotIdx = 0;
+        for (const id of order) {
+          const count = Math.min(4, Math.max(0, Number(f.decorations?.[id] ?? 0)));
+          for (let k = 0; k < count; k++) {
+            const row = Math.floor(slotIdx / 7), col = slotIdx % 7;
+            const deco = buildDecoration(id);
+            deco.position.set(-5.6 + col * 2.25 + row * 0.8, 0.05, -5.3 - row * 1.5);
+            deco.rotation.y = slotIdx * 0.7;
+            farmGroup.add(deco);
+            slotIdx++;
+          }
+        }
+      }
+      scene.add(farmGroup);
+    };
+    rebuildRef.current = rebuild;
+    rebuild();
+
+    // Pointer controls: drag orbit, wheel/pinch zoom, click (no drag) to interact.
+    const raycaster = new THREE.Raycaster();
+    const pointers = new Map<number, { x: number; y: number }>();
+    let lastPinch = 0;
+    let downAt: { x: number; y: number } | null = null;
+    let dragged = false;
+    const clampGoal = () => {
+      goal.phi = Math.min(1.32, Math.max(0.28, goal.phi));
+      goal.radius = Math.min(30, Math.max(7.5, goal.radius));
+    };
+    const handleClick = (clientX: number, clientY: number) => {
+      const f = farmRef.current;
+      if (!f) return;
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(clickTargets, true);
+      if (!hits.length) return;
+      let node: THREE.Object3D | null = hits[0].object;
+      while (node && !node.userData?.kind) node = node.parent;
+      if (!node) return;
+      const send = sendWSRef.current;
+      const mine = f.ownerId === meRef.current;
+      if (node.userData.kind === "plot") {
+        const p = f.plots.find((pp: any) => pp.index === node!.userData.index);
+        if (!p) return;
+        if (!p.unlocked) {
+          if (mine && p.index === f.unlockedPlots) send({ type: "farm_unlock_plot", plotIndex: p.index });
+          return;
+        }
+        if (!p.cropId) {
+          if (mine) send({ type: "farm_plant", plotIndex: p.index, cropId: selectedCropRef.current });
+          return;
+        }
+        const ready = !!p.readyAt && p.readyAt <= Date.now();
+        if (ready) {
+          if (mine) send({ type: "farm_harvest", plotIndex: p.index });
+        } else if (!p.watered) {
+          send({ type: "farm_water", ownerId: f.ownerId, plotIndex: p.index });
+        }
+      } else if (node.userData.kind === "pen") {
+        const a = f.animals.find((aa: any) => aa.slot === node!.userData.slot);
+        if (!a || !mine) return;
+        if (!a.unlocked) {
+          if (a.slot === f.unlockedAnimalSlots) send({ type: "farm_unlock_animal_slot", slotIndex: a.slot });
+          return;
+        }
+        if (a.animalId && a.readyAt && a.readyAt <= Date.now()) send({ type: "farm_collect", slotIndex: a.slot });
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) { downAt = { x: e.clientX, y: e.clientY }; dragged = false; }
+      canvas.style.cursor = "grabbing";
+    };
+    const onMove = (e: PointerEvent) => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) dragged = true;
+        goal.theta -= dx * 0.005;
+        goal.phi -= dy * 0.005;
+      } else if (pointers.size === 2) {
+        dragged = true;
+        const pts = [...pointers.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (lastPinch > 0) goal.radius *= lastPinch / Math.max(1, dist);
+        lastPinch = dist;
+      }
+      clampGoal();
+    };
+    const onUp = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) lastPinch = 0;
+      if (!dragged && downAt && pointers.size === 0) handleClick(e.clientX, e.clientY);
+      if (pointers.size === 0) { downAt = null; canvas.style.cursor = "grab"; }
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      goal.radius *= Math.exp(e.deltaY * 0.0012);
+      clampGoal();
+    };
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMove);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onUp);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+
+    const resize = () => {
+      const w = mount.clientWidth || 600, h = mount.clientHeight || 440;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(mount);
+
+    const clock = new THREE.Clock();
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+      const nowMs = Date.now();
+      cur.theta += (goal.theta - cur.theta) * 0.14;
+      cur.phi += (goal.phi - cur.phi) * 0.14;
+      cur.radius += (goal.radius - cur.radius) * 0.16;
+      applyCam();
+      plotAnims.forEach((pa, idx) => {
+        const span = Math.max(1, pa.readyAt - pa.plantedAt);
+        const p = pa.plantedAt ? Math.min(1, Math.max(0, (nowMs - pa.plantedAt) / span)) : 1;
+        const ready = p >= 1;
+        const fruitP = Math.min(1, Math.max(0, (p - 0.45) / 0.55));
+        for (const s of pa.sprouts) s.scale.set(0.45 + 0.55 * p, 0.14 + 0.86 * p, 0.45 + 0.55 * p);
+        const pulse = ready ? 1 + 0.07 * Math.sin(t * 3 + idx * 1.3) : 1;
+        for (const fr of pa.fruits) {
+          fr.visible = fruitP > 0.02;
+          fr.scale.setScalar(Math.max(0.001, fruitP * pulse));
+        }
+      });
+      bobSprites.forEach((s, i) => {
+        s.position.y = ((s as any).userData.baseY ?? s.position.y) + Math.sin(t * 2.2 + i * 1.1) * 0.06;
+      });
+      for (const m of sparkleMats) m.rotation = Math.sin(t * 1.8) * 0.5;
+      for (const m of pulseMats) m.emissiveIntensity = 0.3 + 0.22 * Math.sin(t * 3);
+      for (const a of animalAnims) {
+        const ph = a.phase;
+        a.group.position.set(
+          a.base.x + Math.sin(t * 0.35 + ph) * 0.32,
+          a.base.y + Math.abs(Math.sin(t * 2.4 + ph)) * 0.045,
+          a.base.z + Math.cos(t * 0.27 + ph) * 0.3,
+        );
+        a.group.rotation.y = Math.sin(t * 0.35 + ph) * 0.55 + ph;
+      }
+      for (let i = 0; i < clouds.length; i++) {
+        clouds[i].position.x += dt * (0.25 + i * 0.06);
+        if (clouds[i].position.x > 28) clouds[i].position.x = -28;
+      }
+      renderer.render(scene, camera);
+    };
+    tick();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onUp);
+      canvas.removeEventListener("wheel", onWheel);
+      rebuildRef.current = null;
+      if (farmGroup) disposeObject(farmGroup);
+      disposeObject(env);
+      renderer.dispose();
+      mount.removeChild(canvas);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { rebuildRef.current?.(); }, [farm]);
+
+  /* ----- DOM chrome ----- */
   const viewFarm = (ownerId: string) => {
     setViewingId(ownerId);
     setFarm(null);
@@ -83,21 +720,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   };
 
   const isMine = !!farm && farm.ownerId === me.id;
-
-  const plotProgress = (p: any): number => {
-    if (!p.plantedAt || !p.readyAt || p.readyAt <= p.plantedAt) return p.cropId ? 1 : 0;
-    return Math.min(1, Math.max(0, (now - p.plantedAt) / (p.readyAt - p.plantedAt)));
-  };
-
-  const onPlotClick = (p: any) => {
-    if (!farm || !isMine) return;
-    if (!p.unlocked) {
-      if (p.index === farm.unlockedPlots) sendWS({ type: "farm_unlock_plot", plotIndex: p.index });
-      return;
-    }
-    if (!p.cropId) sendWS({ type: "farm_plant", plotIndex: p.index, cropId: selectedCrop });
-    else if (p.readyAt && p.readyAt <= now) sendWS({ type: "farm_harvest", plotIndex: p.index });
-  };
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -118,95 +740,42 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 ))}
               </select>
             </label>
-            {!isMine && <span className="farm-hint">💧 Water growing crops to earn +2 EXP</span>}
+            <span className="farm-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots & animals</span>
           </div>
 
-          {notice && <div className="notice error farm-notice">{notice}</div>}
+          {notice && <div className="farm-notice">{notice}</div>}
+
+          {isMine && (
+            <div className="farm-shop">
+              <div className="farm-shop-title">Seeds — pick one, then click a plot</div>
+              <div className="farm-seeds">
+                {Object.entries(CROPS).map(([id, c]) => (
+                  <button key={id} className={`farm-seed${selectedCrop === id ? " sel" : ""}`} onClick={() => setSelectedCrop(id)}>
+                    <span className="farm-seed-emoji">{c.emoji}</span>
+                    <span className="farm-seed-name">{c.name}</span>
+                    <span className="farm-seed-meta">{c.seedCost} → {c.yieldExp} EXP · {fmtDuration(c.growMs)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div ref={mountRef} className="farm-3d-wrap" />
 
           {!farm ? (
             <div className="farm-loading">Loading farm…</div>
           ) : (
             <>
-              {isMine && (
-                <div className="farm-shop">
-                  <div className="farm-shop-title">Seeds — pick one, then click a plot</div>
-                  <div className="farm-seeds">
-                    {Object.entries(CROPS).map(([id, c]) => (
-                      <button
-                        key={id}
-                        className={`farm-seed${selectedCrop === id ? " sel" : ""}`}
-                        onClick={() => setSelectedCrop(id)}
-                      >
-                        <span className="farm-seed-emoji">{c.emoji}</span>
-                        <span className="farm-seed-name">{c.name}</span>
-                        <span className="farm-seed-meta">{c.seedCost} → {c.yieldExp} EXP · {fmtDuration(c.growMs)}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="farm-plots">
-                {farm.plots.map((p: any) => {
-                  const crop = p.cropId ? CROPS[p.cropId] : null;
-                  const ready = !!p.cropId && !!p.readyAt && p.readyAt <= now;
-                  const prog = plotProgress(p);
-                  const stage = !p.cropId ? "" : ready ? crop!.emoji : prog < 0.34 ? "🌱" : prog < 0.75 ? "🌿" : crop!.emoji;
-                  return (
-                    <div
-                      key={p.index}
-                      className={`farm-plot${ready ? " ready" : ""}${!p.unlocked ? " locked" : ""}`}
-                      onClick={() => onPlotClick(p)}
-                      title={!p.unlocked ? "Locked" : !p.cropId ? (isMine ? `Plant ${CROPS[selectedCrop].name}` : "Empty plot") : ready ? (isMine ? "Harvest!" : "Ready!") : `${crop!.name} growing`}
-                    >
-                      {!p.unlocked ? (
-                        <>
-                          <span className="farm-plot-emoji">🔒</span>
-                          {isMine && p.index === farm.unlockedPlots && (
-                            <span className="farm-plot-cost">Buy {PLOT_UNLOCK_COSTS[p.index - START_PLOTS] ?? ""} EXP</span>
-                          )}
-                        </>
-                      ) : !p.cropId ? (
-                        <>
-                          <span className="farm-plot-emoji soil">🟫</span>
-                          {isMine && <span className="farm-plot-sub">Plant</span>}
-                        </>
-                      ) : (
-                        <>
-                          <span className="farm-plot-emoji">{stage}</span>
-                          {ready ? (
-                            <span className="farm-plot-sub ready-txt">{isMine ? "Harvest!" : "Ready!"}</span>
-                          ) : (
-                            <>
-                              <span className="farm-bar"><span className="farm-bar-fill" style={{ width: `${Math.round(prog * 100)}%` }} /></span>
-                              <span className="farm-plot-sub">{fmtDuration((p.readyAt ?? now) - now)}{p.watered ? " 💧" : ""}</span>
-                            </>
-                          )}
-                          {!ready && !p.watered && (
-                            <button
-                              className="farm-water-btn"
-                              onClick={(e) => { e.stopPropagation(); sendWS({ type: "farm_water", ownerId: farm.ownerId, plotIndex: p.index }); }}
-                            >
-                              💧 Water
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
               <div className="farm-section-title">🐄 Animal pens</div>
-              <div className="farm-animals">
+              <div className="farm-animal-bar">
                 {farm.animals.map((a: any) => {
                   const animal = a.animalId ? ANIMALS[a.animalId] : null;
                   const ready = !!animal && !!a.readyAt && a.readyAt <= now;
                   return (
-                    <div key={a.slot} className={`farm-animal${ready ? " ready" : ""}${!a.unlocked ? " locked" : ""}`}>
+                    <div key={a.slot} className={`farm-animal-chip${ready ? " ready" : ""}`}>
                       {!a.unlocked ? (
                         <>
-                          <span className="farm-plot-emoji">🔒</span>
+                          <span>🔒</span>
                           {isMine && a.slot === farm.unlockedAnimalSlots && (
                             <button className="farm-mini-btn" onClick={() => sendWS({ type: "farm_unlock_animal_slot", slotIndex: a.slot })}>
                               Buy {ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS]} EXP
@@ -216,25 +785,23 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                       ) : !animal ? (
                         isMine ? (
                           <>
-                            <span className="farm-plot-emoji">🛖</span>
-                            <span className="farm-animal-buy">
-                              {Object.entries(ANIMALS).map(([id, an]) => (
-                                <button key={id} className="farm-mini-btn" onClick={() => sendWS({ type: "farm_buy_animal", slotIndex: a.slot, animalId: id })}>
-                                  {an.emoji} {an.cost}
-                                </button>
-                              ))}
-                            </span>
+                            <span>🛖</span>
+                            {Object.entries(ANIMALS).map(([id, an]) => (
+                              <button key={id} className="farm-mini-btn" onClick={() => sendWS({ type: "farm_buy_animal", slotIndex: a.slot, animalId: id })}>
+                                {an.emoji} {an.cost}
+                              </button>
+                            ))}
                           </>
                         ) : (
-                          <span className="farm-plot-emoji">🛖</span>
+                          <span>🛖 Empty</span>
                         )
                       ) : (
                         <>
-                          <span className="farm-plot-emoji">{animal.emoji}</span>
+                          <span>{animal.emoji} {animal.name}</span>
                           {ready ? (
                             isMine ? (
                               <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_collect", slotIndex: a.slot })}>
-                                {animal.productEmoji} Collect +{animal.productValue}
+                                {animal.productEmoji} +{animal.productValue}
                               </button>
                             ) : (
                               <span className="farm-plot-sub ready-txt">Ready!</span>

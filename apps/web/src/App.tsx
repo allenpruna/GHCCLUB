@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import { api, resolveWsUrl, type Channel, type Message, type MusicState, type Notif, type Settings, type Tournament, type User, type VoicePeer, type Member } from "./lib/api";
 import { VoiceManager } from "./lib/voice";
 import AuthModal from "./components/AuthModal";
@@ -9,7 +9,9 @@ import SettingsModal from "./components/SettingsModal";
 import HomePage from "./components/HomePage";
 import TypingGame, { type DuelSignal } from "./components/TypingGame";
 import ColorGame, { type ColorGameSignal } from "./components/ColorGame";
-import FarmGame, { type FarmSignal } from "./components/FarmGame";
+import { type FarmSignal } from "./components/FarmGame";
+// Three.js-backed farm view loads on demand so the main bundle stays lean.
+const FarmGame = lazy(() => import("./components/FarmGame"));
 import { TopPlayerContext, TopGamblerContext } from "./components/Avatar";
 
 export interface DuelInvite { duelId: string; fromUserId: string; fromUsername: string; wager: number; difficulty: string; expiresAt: number }
@@ -624,9 +626,11 @@ export default function App() {
       onClose={() => { setShowColorGame(false); setColorGameSignal(null); setAcceptedGameId(null); }} />
   ) : null;
   const farm = showFarm ? (
-    <FarmGame key="farm" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
-      farmSignal={farmSignal} users={allUsers}
-      onClose={() => { setShowFarm(false); setFarmSignal(null); }} />
+    <Suspense fallback={null}>
+      <FarmGame key="farm" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
+        farmSignal={farmSignal} users={allUsers}
+        onClose={() => { setShowFarm(false); setFarmSignal(null); }} />
+    </Suspense>
   ) : null;
 
   // Current #1 player by EXP (creator excluded) — their avatar gets the crown/gold treatment site-wide.
