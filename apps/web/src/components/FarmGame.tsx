@@ -74,11 +74,11 @@ const SEEDS: Record<string, { name: string; emoji: string; shopPrice: number; sp
   pea: { name: "Pea", emoji: "🫛", shopPrice: 200, spawnLabel: "5%", minSeeds: 1, maxSeeds: 2, rarityId: "ethereal" },
   cocoa: { name: "Cocoa Bean", emoji: "🫘", shopPrice: 400, spawnLabel: "2%", minSeeds: 1, maxSeeds: 1, rarityId: "godsent" },
 };
-const LANDSCAPES: Record<string, { name: string; emoji: string; price: number; color: number; roughness?: number; metalness?: number }> = {
-  dirt: { name: "Dirt", emoji: "🟤", price: 0, color: 0x8b6b42, roughness: 0.95 },
-  grass: { name: "Grass", emoji: "🟢", price: 500, color: 0x4cb85c, roughness: 0.9 },
-  cement: { name: "Cement", emoji: "⬜", price: 500, color: 0x9aa0a3, roughness: 0.85, metalness: 0.15 },
-  barn: { name: "Barn Floor", emoji: "🪵", price: 500, color: 0x5d3a1a, roughness: 0.98 },
+const LANDSCAPES: Record<string, { name: string; emoji: string; price: number; color: number; roughness?: number; metalness?: number; desc: string }> = {
+  dirt: { name: "Dirt", emoji: "🟤", price: 0, color: 0x8b6b42, roughness: 0.95, desc: "Default ground. Grasses grow on the edges." },
+  grass: { name: "Grass", emoji: "🟢", price: 500, color: 0x4cb85c, roughness: 0.9, desc: "Bushes on the edges, minor grasses inside." },
+  cement: { name: "Cement", emoji: "⬜", price: 500, color: 0x9aa0a3, roughness: 0.85, metalness: 0.15, desc: "Stones on the edges, tile markings inside." },
+  barn: { name: "Barn Floor", emoji: "🪵", price: 1000, color: 0x5d3a1a, roughness: 0.98, desc: "Barn house at the edge, hay on the edges." },
 };
 const RARITIES = [
   { id: "default", suffix: "", label: "Normal", priceMult: 1, chance: "76.99%" },
@@ -444,6 +444,77 @@ function grayify(root: THREE.Object3D) {
   });
 }
 
+function buildLandscapeDecorations(landscapeId: string): THREE.Group {
+  const g = new THREE.Group();
+  if (landscapeId === "dirt") {
+    // Grasses on edges of the map
+    const edgeSpots: Array<[number, number]> = [];
+    for (let i = 0; i < 16; i++) edgeSpots.push([-12 + i * 1.8, i % 2 ? -8.4 : 8.4]);
+    for (let i = 0; i < 10; i++) { edgeSpots.push([-12.45, -7 + i * 1.7]); edgeSpots.push([15.45, -7 + i * 1.7]); }
+    edgeSpots.forEach(([bx, bz], i) => {
+      const tuft = buildGrassTuft(0.7 + (i % 3) * 0.2);
+      tuft.position.set(bx, 0.02, bz);
+      tuft.rotation.y = Math.random() * Math.PI * 2;
+      g.add(tuft);
+    });
+  } else if (landscapeId === "grass") {
+    // Bushes on edges + minor grasses inside fields
+    const edgeSpots: Array<[number, number]> = [];
+    for (let i = 0; i < 14; i++) edgeSpots.push([-12.2 + i * 1.8, i % 2 ? -8.3 : 8.3]);
+    for (let i = 0; i < 9; i++) { edgeSpots.push([-12.35, -7 + i * 1.75]); edgeSpots.push([15.35, -7 + i * 1.75]); }
+    edgeSpots.forEach(([bx, bz], i) => {
+      const bush = buildBush(0.7 + (i % 2) * 0.3);
+      bush.position.set(bx, 0.02, bz);
+      bush.rotation.y = Math.random() * Math.PI * 2;
+      g.add(bush);
+    });
+    // Minor grasses inside fields (between plots)
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 3; c++) {
+        const { x, z } = PLOT_POS(r * 3 + c);
+        const tuft = buildGrassTuft(0.35);
+        tuft.position.set(x + (c % 2 ? 0.8 : -0.8), 0.02, z + (r % 2 ? 0.8 : -0.8));
+        tuft.rotation.y = Math.random() * Math.PI * 2;
+        g.add(tuft);
+      }
+    }
+  } else if (landscapeId === "cement") {
+    // Stones on edges + tile markings on fields
+    const edgeSpots: Array<[number, number]> = [];
+    for (let i = 0; i < 14; i++) edgeSpots.push([-12.1 + i * 1.8, i % 2 ? -8.2 : 8.2]);
+    for (let i = 0; i < 9; i++) { edgeSpots.push([-12.25, -7 + i * 1.75]); edgeSpots.push([15.25, -7 + i * 1.75]); }
+    edgeSpots.forEach(([bx, bz], i) => {
+      const stone = ball(0.22 + (i % 2) * 0.1, 0x7a7a7a, 1, 0.5, 1);
+      stone.position.set(bx, 0.03, bz);
+      stone.rotation.set(Math.random(), Math.random(), Math.random());
+      g.add(stone);
+    });
+    // Tile markings: grid lines on each plot
+    for (let i = 0; i < 9; i++) {
+      const { x, z } = PLOT_POS(i);
+      const lineX = box(1.9, 0.04, 0.06, 0x5a5a5a); lineX.position.set(x, 0.08, z); g.add(lineX);
+      const lineZ = box(0.06, 0.04, 1.9, 0x5a5a5a); lineZ.position.set(x, 0.08, z); g.add(lineZ);
+      const center = box(0.1, 0.04, 0.1, 0x4a4a4a); center.position.set(x, 0.09, z); g.add(center);
+    }
+  } else if (landscapeId === "barn") {
+    // Barn house at edge + hay on edges
+    const barn = buildTree(1.6);
+    barn.position.set(-12.5, 0, 0);
+    barn.rotation.y = 0.4;
+    g.add(barn);
+    const haySpots: Array<[number, number]> = [];
+    for (let i = 0; i < 10; i++) haySpots.push([-11.5 + i * 2.2, -8.2]);
+    for (let i = 0; i < 10; i++) haySpots.push([-11.5 + i * 2.2, 8.2]);
+    haySpots.forEach(([bx, bz], i) => {
+      const hay = ball(0.18 + (i % 2) * 0.08, 0xe8c07a, 1, 0.5, 1);
+      hay.position.set(bx, 0.04, bz);
+      hay.rotation.set(Math.random(), Math.random(), Math.random());
+      g.add(hay);
+    });
+  }
+  return g;
+}
+
 /* ---------------- component ---------------- */
 
 export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClose }: Props) {
@@ -612,6 +683,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         patch.material = patchMat;
         patch.position.set(1.5, 0.02, 0); patch.castShadow = false; patch.receiveShadow = true;
         farmGroup.add(patch);
+        const landscapeDecos = buildLandscapeDecorations(currentLandscape);
+        farmGroup.add(landscapeDecos);
         const mine = f.ownerId === meRef.current;
 
         // Plots
@@ -1332,33 +1405,49 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           )}
 
           {isMine && panel === "landscapeshop" && farm && (
-            <div className="farm-panel farm-bag-panel">
-              <div className="farm-panel-head">
-                <div className="farm-shop-title">🏗️ Ground Shop — click a skin to buy (500 EXP) or select (owned).</div>
-                <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
+            <div style={{
+              position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
+              width: "min(520px, 92vw)", background: "rgba(13,17,13,.96)", border: "1px solid var(--border)",
+              borderRadius: "14px", padding: "16px", zIndex: 13, backdropFilter: "blur(6px)",
+              boxShadow: "0 0 30px rgba(0,0,0,0.5)", display: "flex", flexDirection: "column", gap: "12px",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text)" }}>🏗️ Ground Shop</div>
+                <button className="farm-mini-btn" onClick={() => setPanel(null)} style={{ flex: "none" }}>✕ Close</button>
               </div>
-              <div className="farm-bag-scroll">
-                <div className="farm-landscape-grid">
-                  {Object.entries(LANDSCAPES).map(([id, l]) => {
-                    const owned = farm.ownedLandscapes?.includes(id) ?? id === "dirt";
-                    const current = farm.currentLandscape === id;
-                    return (
-                      <div key={id} className={`farm-landscape-card${owned ? " owned" : ""}${current ? " current" : ""}`}>
-                        <span className="farm-landscape-emoji">{l.emoji}</span>
-                        <span className="farm-landscape-name">{l.name}</span>
-                        {owned ? (
-                          current ? (
-                            <span className="farm-landscape-status">✓ Active</span>
-                          ) : (
-                            <button className="farm-mini-btn farm-landscape-select" onClick={() => sendWS({ type: "farm_select_landscape", landscapeId: id })}>Select</button>
-                          )
-                        ) : (
-                          <button className="farm-mini-btn collect farm-landscape-buy" onClick={() => sendWS({ type: "farm_buy_landscape", landscapeId: id })}>Buy · {l.price} EXP</button>
-                        )}
+              <div style={{ maxHeight: "420px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
+                {Object.entries(LANDSCAPES).map(([id, l]) => {
+                  const owned = farm.ownedLandscapes?.includes(id) ?? id === "dirt";
+                  const current = farm.currentLandscape === id;
+                  return (
+                    <div key={id} style={{
+                      display: "flex", alignItems: "center", gap: "10px", padding: "10px",
+                      background: (owned && !current) ? "#171310" : current ? "#142014" : "#0f0c0a",
+                      border: `1px solid ${current ? "#4ade80" : owned ? "var(--border)" : "#333"}`,
+                      borderRadius: "10px", opacity: owned ? 1 : 0.5,
+                    }}>
+                      <span style={{ fontSize: 26 }}>{l.emoji}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
+                          <span style={{ fontWeight: 700, color: "var(--text)" }}>{l.name}</span>
+                          {id === "dirt" && <span style={{ fontSize: 10, fontWeight: 800, color: "#4ade80", textTransform: "uppercase", letterSpacing: "0.05em" }}>Default</span>}
+                        </div>
+                        <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{l.desc}</span>
                       </div>
-                    );
-                  })}
-                </div>
+                      {id === "dirt" ? (
+                        <span style={{ fontSize: 13, fontWeight: 800, color: "#4ade80" }}>✓ Active</span>
+                      ) : owned ? (
+                        current ? (
+                          <span style={{ fontSize: 13, fontWeight: 800, color: "#4ade80" }}>✓ Active</span>
+                        ) : (
+                          <button className="farm-mini-btn" onClick={() => sendWS({ type: "farm_select_landscape", landscapeId: id })}>Select</button>
+                        )
+                      ) : (
+                        <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_buy_landscape", landscapeId: id })}>Buy · {l.price} EXP</button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
