@@ -32,7 +32,9 @@ export default function App() {
   const [members, setMembers] = useState<Member[]>([]);
   const [channelUsers, setChannelUsers] = useState<Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>>({});
   const [allUsers, setAllUsers] = useState<any[]>([]);
-  const [voicePeers, setVoicePeers] = useState<VoicePeer[]>([]);
+  const [voicePeers, setVoicePeers] = useState<VoicePeer[]>([]); // peers in MY voice room (mesh sync + call UI)
+  const [channelVoicePeers, setChannelVoicePeers] = useState<VoicePeer[]>([]); // peers in the viewed text channel's voice room
+  const [voiceChannelId, setVoiceChannelId] = useState<string | null>(null); // room I'm connected to, wherever I navigate
   const [speakingIds, setSpeakingIds] = useState<string[]>([]);
   const [inVoice, setInVoice] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -68,6 +70,9 @@ export default function App() {
   const wsRef = useRef<WebSocket | null>(null);
   const wsAttemptRef = useRef(0);
   const voiceRef = useRef<VoiceManager | null>(null);
+  const voiceChannelRef = useRef<string | null>(null); // mirror of voiceChannelId for the WS handler closure
+  const voiceStartingRef = useRef(false); // ignore toggle clicks while a mic prompt/join is in flight
+  const channelVoiceForRef = useRef<string | null>(null); // channel channelVoicePeers belongs to
   const voiceContainerRef = useRef<HTMLDivElement | null>(null);
   const activeIdRef = useRef(activeId); activeIdRef.current = activeId;
   const viewRef = useRef(view); viewRef.current = view;
@@ -122,6 +127,9 @@ export default function App() {
       setConnState("ok");
       // Only join a channel while actually inside its chatbox — Home means no membership.
       if (viewRef.current === "chat") ws.send(JSON.stringify({ type: "join_channel", channelId: activeIdRef.current }));
+      // Voice persists across navigation (and socket reconnects) until explicit leave:
+      // re-join the room on the fresh socket; the mic stream is reused by VoiceManager.
+      if (voiceChannelRef.current) void voiceRef.current?.start(voiceChannelRef.current, settingsRef.current.micDeviceId).catch(() => {});
     };
     ws.onmessage = async (ev) => {
       let msg: any; try { msg = JSON.parse(ev.data); } catch { return; }
@@ -145,7 +153,13 @@ export default function App() {
         }
         case "presence": if (msg.channelId === activeIdRef.current) setMembers(msg.members); break;
         case "channel_presence": setChannelUsers(msg.channels ?? {}); break;
-        case "voice_peers": if (msg.channelId === activeIdRef.current) { setVoicePeers(msg.peers); voiceRef.current?.syncPeers(msg.peers); } break;
+        case "voice_peers": {
+          // My room's list drives mesh sync wherever I am (Home included); the viewed
+          // channel's list only drives that channel's sidebar voice section.
+          if (msg.channelId === voiceChannelRef.current) { setVoicePeers(msg.peers); voiceRef.current?.syncPeers(msg.peers); }
+          if (msg.channelId === activeIdRef.current) { channelVoiceForRef.current = msg.channelId; setChannelVoicePeers(msg.peers); }
+          break;
+        }
         case "signal": void voiceRef.current?.handleSignal(msg.fromUserId, msg); break;
         case "notify": pushToast(msg.text, msg.kind, `${msg.kind}:${msg.userId}`); if (msg.kind.startsWith("voice")) refreshUsers(); break;
         case "music": if (msg.channelId === activeIdRef.current) setMusic({ nowPlaying: msg.nowPlaying, queue: msg.queue, poll: msg.poll ?? null }); break;
@@ -347,6 +361,7 @@ export default function App() {
     if (!me || view !== "chat" || lockedView) return;
     const cached = msgCacheRef.current.get(activeId);
     if (cached) { setMessages(cached.messages); setHasMore(cached.hasMore); }
+    if (channelVoiceForRef.current !== activeId) setChannelVoicePeers([]); // stale sidebar list from another channel; join_channel reply refills it
     sendWS({ type: "join_channel", channelId: activeId });
     void refreshMusic(activeId);
     void refreshUsers();
@@ -386,7 +401,7 @@ export default function App() {
     setView("chat");
   }
   function goHome() {
-    if (inVoice) leaveVoice();
+    // Voice is app-level: navigating Home leaves the text channel, not the call.
     if (viewRef.current === "chat") sendWS({ type: "leave_channel", channelId: activeIdRef.current });
     setLockedView(null);
     setView("home");
@@ -404,14 +419,29 @@ export default function App() {
 
   async function toggleVoice() {
     setVoiceError("");
-    if (inVoice) { leaveVoice(); return; }
-    const vm = await ensureVoice();
+    const targetId = activeIdRef.current;
+    // Clicking the room I'm already in leaves it; clicking another channel's room
+    // moves the call there (mic/peers are re-synced by the voice_peers handler).
+    if (voiceStartingRef.current) return;
+    if (voiceChannelRef.current === targetId) { leaveVoice(); return; }
+    const prevVoiceId = voiceChannelRef.current;
+    voiceStartingRef.current = true;
     try {
-      await vm.start(activeId, settingsRef.current.micDeviceId);
+      const vm = await ensureVoice();
+      // Record the target room before starting so the server's voice_peers reply is
+      // accepted as mine even if the viewed channel changes during mic capture.
+      voiceChannelRef.current = targetId; setVoiceChannelId(targetId);
+      await vm.start(targetId, settingsRef.current.micDeviceId);
       setInVoice(true);
-      if (settingsRef.current.micMutedByDefault) { vm.setMuted(true); setMuted(true); }
+      if (!prevVoiceId) {
+        if (settingsRef.current.micMutedByDefault) { vm.setMuted(true); setMuted(true); }
+      } else {
+        // Server resets mute/deafen on (re)join — re-assert the call's current state.
+        vm.setDeafened(deafened); vm.setMuted(deafened ? true : muted);
+      }
       if (settingsRef.current.speakerDeviceId) await vm.setSpeaker(settingsRef.current.speakerDeviceId);
     } catch (e: any) {
+      if (voiceChannelRef.current === targetId) { voiceChannelRef.current = prevVoiceId; setVoiceChannelId(prevVoiceId); }
       const name = e?.name ?? "";
       setVoiceError(
         name === "NotAllowedError" ? "Microphone access was blocked. Allow microphone permission in your browser's site settings, then try again."
@@ -421,9 +451,9 @@ export default function App() {
         : name === "NotSupportedError" ? "Microphone access isn't available here. Open the site over HTTPS (or on localhost) in a current browser."
         : `Failed to access the microphone${name ? ` (${name})` : ""}. Please try again.`,
       );
-    }
+    } finally { voiceStartingRef.current = false; }
   }
-  function leaveVoice() { voiceRef.current?.stop(); setInVoice(false); setMuted(false); setDeafened(false); setVoicePeers([]); setSpeakingIds([]); sendWS({ type: "voice_leave" }); }
+  function leaveVoice() { voiceRef.current?.stop(); voiceChannelRef.current = null; setVoiceChannelId(null); setInVoice(false); setMuted(false); setDeafened(false); setVoicePeers([]); setSpeakingIds([]); sendWS({ type: "voice_leave" }); }
   function toggleMute() { const n = !muted; setMuted(n); voiceRef.current?.setMuted(n); }
   function toggleDeafen() { const n = !deafened; setDeafened(n); voiceRef.current?.setDeafened(n); }
 
@@ -527,6 +557,14 @@ export default function App() {
             onWordsmith={() => openWordsmith(null)}
             notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
         )}
+        {inVoice && (
+          <div className="home-voice-bar" aria-label="Voice controls">
+            <span className="vc-status"><span className="dot" />🎙 Voice — {channels.find((c) => c.id === voiceChannelId)?.display_name ?? "connected"} · {voicePeers.length} connected</span>
+            <button className={`voice-btn${muted ? " muted" : ""}`} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"}>{muted ? "🔇" : "🎤"}</button>
+            <button className={`voice-btn${deafened ? " deafened" : ""}`} onClick={toggleDeafen} aria-label={deafened ? "Undeafen" : "Deafen"} title={deafened ? "Undeafen" : "Deafen"}>{deafened ? "🔇" : "🔊"}</button>
+            <button className="voice-btn leave" onClick={leaveVoice} aria-label="Leave call" title="Leave call">📞</button>
+          </div>
+        )}
         <div className="toasts" aria-live="polite">
           {toasts.map((t) => <div key={t.id} className="toast"><span className="ticon">{t.icon}</span><span>{t.text}</span></div>)}
         </div>
@@ -601,7 +639,7 @@ export default function App() {
           <button className="icon-btn mobile-only" aria-label="Close panel" onClick={() => setRightOpen(false)}>✕</button>
         </div>
         <RightSidebar channelId={activeId} channelName={activeChannel?.display_name ?? ""} me={me}
-          members={members} allUsers={allUsers} voicePeers={voicePeers} speakingIds={speakingIds} inVoice={inVoice}
+          members={members} allUsers={allUsers} voicePeers={channelVoicePeers} speakingIds={speakingIds} inVoice={voiceChannelId === activeId}
           onToggleVoice={() => void toggleVoice()} onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
           voiceError={voiceError} muted={muted} deafened={deafened}
           music={music} refreshMusic={() => void refreshMusic(activeId)} onLightbox={(src, name) => setLightbox({ src, name })} />

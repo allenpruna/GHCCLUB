@@ -44,6 +44,12 @@ class Hub {
     for (const c of this.conns.values()) if (c.channels.has(channelId) && c.userId !== exceptUserId) this.send(c, data);
   }
   broadcastUser(userId: string, data: any) { for (const c of this.byUser.get(userId) ?? []) this.send(c, data); }
+  /** voice_peers goes to text-channel members AND voice-room participants — the
+   *  latter may have navigated Home / to another channel without leaving the call. */
+  broadcastVoicePeers(channelId: string) {
+    const data = { type: "voice_peers", channelId, peers: this.voicePeers(channelId) };
+    for (const c of this.conns.values()) if (c.channels.has(channelId) || c.voiceChannel === channelId) this.send(c, data);
+  }
   broadcastAll(data: any, exceptUserId?: string) { for (const c of this.conns.values()) if (c.userId !== exceptUserId) this.send(c, data); }
 
   channelMembers(channelId: string) {
@@ -100,8 +106,7 @@ class Hub {
       this.broadcastChannel(channelId, { type: "notify", kind: "voice_join", channelId, userId: conn.userId, username: conn.username, text: `${conn.username} joined voice chat` });
       q(`INSERT INTO system_events(channel_id,user_id,kind,payload) VALUES($1,$2,'voice_join','{}')`, [channelId, conn.userId]).catch(() => {});
     }
-    this.broadcastChannel(channelId, { type: "voice_peers", channelId, peers: this.voicePeers(channelId) });
-    this.send(conn, { type: "voice_peers", channelId, peers: this.voicePeers(channelId) });
+    this.broadcastVoicePeers(channelId);
     this.broadcastChannelPresence();
     return this.voicePeers(channelId);
   }
@@ -112,7 +117,7 @@ class Hub {
     conn.voiceChannel = null; conn.muted = false; conn.deafened = false;
     q(`UPDATE voice_sessions SET left_at=now() WHERE channel_id=$1 AND user_id=$2 AND left_at IS NULL`, [ch, conn.userId]).catch(() => {});
     if (wasFirst && notify) this.broadcastChannel(ch, { type: "notify", kind: "voice_leave", channelId: ch, userId: conn.userId, username: conn.username, text: `${conn.username} left voice chat` });
-    this.broadcastChannel(ch, { type: "voice_peers", channelId: ch, peers: this.voicePeers(ch) });
+    this.broadcastVoicePeers(ch);
     this.broadcastChannelPresence();
   }
   setVoiceState(conn: Conn, muted?: boolean, deafened?: boolean) {
@@ -121,7 +126,7 @@ class Hub {
     if (deafened !== undefined) conn.deafened = deafened;
     const room = this.voice.get(conn.voiceChannel);
     if (room?.has(conn.userId)) room.set(conn.userId, { ...room.get(conn.userId)!, muted: conn.muted, deafened: conn.deafened });
-    this.broadcastChannel(conn.voiceChannel, { type: "voice_peers", channelId: conn.voiceChannel, peers: this.voicePeers(conn.voiceChannel) });
+    this.broadcastVoicePeers(conn.voiceChannel);
     this.broadcastChannelPresence();
   }
   /** Forward WebRTC signaling (offer/answer/ice) to the target peer only. */
