@@ -179,7 +179,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
           // Also update acceptedGameId via a callback or by dispatching to parent
           // For now, we'll rely on gameIdRef.current for mine checks
           setTimeLeft(s.timeLeft ?? 0);
-          setPhase(s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : "idle");
+          setPhase(s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : s.status === "results" ? "result" : "idle");
           setShowStartButton(false);
           setIsCollapsed(false);
           

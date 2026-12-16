@@ -236,6 +236,8 @@ async function startSpinning(gameId: string) {
     await new Promise(r => setTimeout(r, SPIN_DELAY_MS));
   }
 
+  // Mark as finished before broadcasting results
+  game.status = "finished";
   await finishGame(game);
 }
 
@@ -363,7 +365,7 @@ export function getGame(gameId: string) { return games.get(gameId); }
 
 export function activeGameForChannel(channelId: string): ColorGame | undefined {
   for (const g of games.values()) {
-    if (g.channelId === channelId && (g.status === "betting" || g.status === "spinning")) {
+    if (g.channelId === channelId && (g.status === "betting" || g.status === "spinning" || g.status === "finished")) {
       return g;
     }
   }
@@ -377,10 +379,13 @@ export function getGameStateForChannel(channelId: string) {
   // Calculate time left for betting phase
   const timeLeft = game.status === "betting" ? Math.max(0, Math.ceil((game.bettingEndsAt - Date.now()) / 1000)) : 0;
 
+  // For "finished" status, send "results" to client so it shows results view
+  const clientStatus = game.status === "finished" ? "results" : game.status;
+
   return {
     gameId: game.id,
     channelId: game.channelId,
-    status: game.status,
+    status: clientStatus,
     timeLeft,
     diceResults: game.diceResults,
     bets: Object.fromEntries(game.bets.entries()),
