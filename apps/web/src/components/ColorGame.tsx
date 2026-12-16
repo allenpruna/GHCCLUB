@@ -47,6 +47,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
   const [gameId, setGameId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [result, setResult] = useState<GameResult | null>(null);
+  const [playerResults, setPlayerResults] = useState<any[]>([]);
   const [betInput, setBetInput] = useState<BetInputState>(null);
   const [emptyBetRounds, setEmptyBetRounds] = useState(0);
   const [totalWinnings, setTotalWinnings] = useState(0);
@@ -120,26 +121,58 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
       }
       case "color_game_finish": {
         const diceResults = s.diceResults as ColorId[] ?? [];
+        const playerResults = s.playerResults ?? [];
+        
         if (isMyGame) {
-          // Player who bet - full results
-          setPhase("result");
-          setResult({ 
-            matches: s.matches ?? 0, 
-            winnings: s.winnings ?? 0, 
-            totalBet: s.totalBet ?? 0,
-            diceResults
-          });
-          setTotalWinnings(prev => prev + (s.winnings ?? 0) - (s.totalBet ?? 0));
+          // Player who bet - full results with EXP update
+          const myResult = playerResults.find((r: any) => r.userId === me.id);
+          if (myResult) {
+            setPhase("result");
+            setResult({ 
+              matches: myResult.matches ?? 0, 
+              winnings: myResult.winnings ?? 0, 
+              totalBet: myResult.totalBet ?? 0,
+              diceResults
+            });
+            setPlayerResults(playerResults);
+            setTotalWinnings(prev => prev + (myResult.winnings ?? 0) - (myResult.totalBet ?? 0));
+            if ((myResult.totalBet ?? 0) === 0) {
+              setEmptyBetRounds(prev => prev + 1);
+            } else {
+              setEmptyBetRounds(0);
+            }
+          } else if (s.matches !== undefined) {
+            // Fallback to individual result
+            setPhase("result");
+            setResult({ 
+              matches: s.matches ?? 0, 
+              winnings: s.winnings ?? 0, 
+              totalBet: s.totalBet ?? 0,
+              diceResults
+            });
+            setTotalWinnings(prev => prev + (s.winnings ?? 0) - (s.totalBet ?? 0));
+            if ((s.totalBet ?? 0) === 0) {
+              setEmptyBetRounds(prev => prev + 1);
+            } else {
+              setEmptyBetRounds(0);
+            }
+          }
           if (typeof s.exp === "number" && typeof s.level === "number") {
             onExpChangeRef.current?.(s.exp, s.level);
           }
-          if ((s.totalBet ?? 0) === 0) {
-            setEmptyBetRounds(prev => prev + 1);
-          } else {
-            setEmptyBetRounds(0);
-          }
+        } else if (playerResults.length > 0) {
+          // Channel broadcast with all player results - show shared view
+          setPhase("result");
+          setResult({ 
+            matches: 0, 
+            winnings: 0, 
+            totalBet: 0,
+            diceResults
+          });
+          setPlayerResults(playerResults);
+          setDiceResults(diceResults);
         } else if (diceResults.length > 0) {
-          // Spectator - just show dice results
+          // Fallback: spectator - just show dice results
           setPhase("result");
           setResult({ 
             matches: 0, 
@@ -193,6 +226,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         setDiceResults([null, null, null]);
         setSpinningIndex(-1);
         setResult(null);
+        setPlayerResults([]);
         setBetInput(null);
         setIsCollapsed(false);
         if (s.gameId) { setGameId(s.gameId); gameIdRef.current = s.gameId; }
@@ -609,38 +643,86 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
                 );
               })}
             </div>
-            <div style={{
-              fontSize: 18, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em",
-              background: `linear-gradient(90deg,${winColor},${winColorDim})`,
-              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text",
-            }}>
-              {result.winnings > 0 ? "VICTORY" : result.matches > 0 ? "PARTIAL MATCH" : "NO MATCH"}
-            </div>
-            <div style={{display: "flex", gap: 16, fontSize: 11, color: "#6a8a82"}}>
-              <div style={{display: "flex", flexDirection: "column", gap: 2}}>
-                <span style={{textTransform:"uppercase",letterSpacing:"0.05em",fontSize:9}}>Matches</span>
-                <span style={{fontWeight:600,color:"#e8f4f0"}}>{result.matches} / 3</span>
+            
+            {playerResults.length > 0 ? (
+              // Shared results view - all players
+              <div style={{width: "100%", maxWidth: 400}}>
+                <div style={{
+                  fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em",
+                  color: "#00ffc8", marginBottom: 10,
+                }}>Round Results</div>
+                <div style={{
+                  maxHeight: 200, overflowY: "auto",
+                  border: "1px solid #00ffc844", borderRadius: 8,
+                  background: "rgba(0,0,0,0.3)",
+                }}>
+                  {playerResults.map((pr, idx) => {
+                    const net = (pr.winnings ?? 0) - (pr.totalBet ?? 0);
+                    const userBetColors = (pr.bets ?? []).map((b: any) => b.color).join(", ").toUpperCase() || "No bet";
+                    return (
+                      <div key={idx} style={{
+                        display: "flex", alignItems: "center", justifyContent: "space-between",
+                        padding: "8px 12px", borderBottom: `1px solid ${idx < playerResults.length - 1 ? "#00ffc844" : "transparent"}`,
+                        fontSize: 11,
+                      }}>
+                        <div style={{display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2}}>
+                          <span style={{fontWeight: 600, color: "#e8f4f0"}}>{pr.username || `Player ${idx + 1}`}</span>
+                          <span style={{color: "#6a8a82", fontSize: 9}}>Bet: {userBetColors} · Total: {pr.totalBet?.toLocaleString() || 0} EXP</span>
+                        </div>
+                        <div style={{textAlign: "right"}}>
+                          <span style={{
+                            fontWeight: 600,
+                            color: net > 0 ? "#00ffc8" : net < 0 ? "#ff3366" : "#ffaa00"
+                          }}>
+                            {net > 0 ? "+" : ""}{net.toLocaleString()} EXP
+                          </span>
+                          <div style={{fontSize: 9, color: "#6a8a82"}}>
+                            {pr.matches ?? 0} match{pr.matches === 1 ? "" : "es"} · ×{getMultiplier(pr.matches ?? 0)}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              <div style={{display: "flex", flexDirection: "column", gap: 2}}>
-                <span style={{textTransform:"uppercase",letterSpacing:"0.05em",fontSize:9}}>Multiplier</span>
-                <span style={{fontWeight:600,color:"#e8f4f0"}}>×{getMultiplier(result.matches)}</span>
+            ) : (
+              // Individual result view
+              <div style={{display: "flex", flexDirection: "column", alignItems: "center", gap: 12}}>
+                <div style={{
+                  fontSize: 18, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em",
+                  background: `linear-gradient(90deg,${winColor},${winColorDim})`,
+                  WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text",
+                }}>
+                  {result.winnings > 0 ? "VICTORY" : result.matches > 0 ? "PARTIAL MATCH" : "NO MATCH"}
+                </div>
+                <div style={{display: "flex", gap: 16, fontSize: 11, color: "#6a8a82"}}>
+                  <div style={{display: "flex", flexDirection: "column", gap: 2}}>
+                    <span style={{textTransform:"uppercase",letterSpacing:"0.05em",fontSize:9}}>Matches</span>
+                    <span style={{fontWeight:600,color:"#e8f4f0"}}>{result.matches} / 3</span>
+                  </div>
+                  <div style={{display: "flex", flexDirection: "column", gap: 2}}>
+                    <span style={{textTransform:"uppercase",letterSpacing:"0.05em",fontSize:9}}>Multiplier</span>
+                    <span style={{fontWeight:600,color:"#e8f4f0"}}>×{getMultiplier(result.matches)}</span>
+                  </div>
+                  <div style={{display: "flex", flexDirection: "column", gap: 2}}>
+                    <span style={{textTransform:"uppercase",letterSpacing:"0.05em",fontSize:9}}>Bet</span>
+                    <span style={{fontWeight:600,color:"#e8f4f0"}}>{result.totalBet.toLocaleString()} EXP</span>
+                  </div>
+                  <div style={{display: "flex", flexDirection: "column", gap: 2}}>
+                    <span style={{textTransform:"uppercase",letterSpacing:"0.05em",fontSize:9}}>Net</span>
+                    <span style={{fontWeight:600,color:result.winnings>0?"#00ffc8":"#ff3366"}}>{result.winnings>0?"+":""}{(result.winnings - result.totalBet).toLocaleString()} EXP</span>
+                  </div>
+                </div>
+                {totalWinnings !== 0 && (
+                  <div style={{
+                    fontSize: 11, fontWeight: 600, padding: "6px 12px", borderRadius: 6,
+                    background: "linear-gradient(90deg,rgba(0,255,200,0.15),rgba(0,200,255,0.1))",
+                    border: "1px solid #00ffc844", color: "#00ffc8",
+                  }}>Session: {totalWinnings >= 0 ? "+" : ""}{totalWinnings.toLocaleString()} EXP</div>
+                )}
               </div>
-              <div style={{display: "flex", flexDirection: "column", gap: 2}}>
-                <span style={{textTransform:"uppercase",letterSpacing:"0.05em",fontSize:9}}>Bet</span>
-                <span style={{fontWeight:600,color:"#e8f4f0"}}>{result.totalBet.toLocaleString()} EXP</span>
-              </div>
-              <div style={{display: "flex", flexDirection: "column", gap: 2}}>
-                <span style={{textTransform:"uppercase",letterSpacing:"0.05em",fontSize:9}}>Net</span>
-                <span style={{fontWeight:600,color:result.winnings>0?"#00ffc8":"#ff3366"}}>{result.winnings>0?"+":""}{(result.winnings - result.totalBet).toLocaleString()} EXP</span>
-              </div>
-            </div>
-            {totalWinnings !== 0 && (
-              <div style={{
-                fontSize: 11, fontWeight: 600, padding: "6px 12px", borderRadius: 6,
-                background: "linear-gradient(90deg,rgba(0,255,200,0.15),rgba(0,200,255,0.1))",
-                border: "1px solid #00ffc844", color: "#00ffc8",
-              }}>Session: {totalWinnings >= 0 ? "+" : ""}{totalWinnings.toLocaleString()} EXP</div>
             )}
+            
             <div style={{fontSize: 11, color: "#ffaa00", marginTop: 8}}>
               Next round starting…
             </div>

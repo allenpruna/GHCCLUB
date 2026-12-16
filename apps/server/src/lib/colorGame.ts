@@ -317,7 +317,34 @@ async function finishGame(game: ColorGame) {
     }
   }
 
-  // Send results to each player
+  // Broadcast dice results + all bets to channel for shared result view
+  const playerResults = Object.entries(results).map(([userId, result]) => {
+    const userBets = game.bets.get(userId) ?? [];
+    // Get username from hub
+    const conns = hub.byUser.get(userId);
+    let username = `User ${userId.slice(0, 6)}`;
+    if (conns && conns.size > 0) {
+      const firstConn = conns.values().next().value;
+      if (firstConn) username = firstConn.username;
+    }
+    return {
+      userId,
+      username,
+      bets: userBets,
+      matches: result.matches,
+      winnings: result.winnings,
+      totalBet: result.totalBet,
+    };
+  });
+
+  broadcastToChannel(game.channelId, {
+    type: "color_game_finish",
+    gameId: game.id,
+    diceResults: game.diceResults,
+    playerResults,
+  });
+
+  // Also send individual results with EXP updates to each player
   for (const [userId, result] of Object.entries(results)) {
     broadcastToUser(userId, {
       type: "color_game_finish",
@@ -330,13 +357,6 @@ async function finishGame(game: ColorGame) {
       diceResults: game.diceResults,
     });
   }
-
-  // Broadcast dice results to channel for spectators
-  broadcastToChannel(game.channelId, {
-    type: "color_game_finish",
-    gameId: game.id,
-    diceResults: game.diceResults,
-  });
 
   // Start next betting round after 7 seconds
   game.timer = setTimeout(() => {
