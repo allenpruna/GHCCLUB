@@ -449,7 +449,7 @@ function grayify(root: THREE.Object3D) {
 export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClose }: Props) {
   const [farm, setFarm] = useState<any | null>(null);
   const [viewingId, setViewingId] = useState<string>(me.id);
-  const [panel, setPanel] = useState<null | "shop" | "bag" | "decorations" | "seedshop" | "landscapeshop">(null);
+  const [panel, setPanel] = useState<null | "shop" | "bag" | "decorations" | "seedshop" | "eggshop" | "landscapeshop">(null);
   const [bagSelected, setBagSelected] = useState<string | null>(null);
   const [placingEggId, setPlacingEggId] = useState<string | null>(null);
   const [shopTab, setShopTab] = useState<"eggs" | "seeds" | "decor">("eggs");
@@ -841,9 +841,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           send({ type: "farm_water", ownerId: f.ownerId, plotIndex: p.index });
         }
       } else if (node.userData.kind === "shopkeeper") {
-        setPanel("shop");
+        setPanel("seedshop");
       } else if (node.userData.kind === "egg_dealer") {
-        setPanel("shop");
+        setPanel("eggshop");
       } else if (node.userData.kind === "landscape_architect") {
         setPanel("landscapeshop");
       } else if (node.userData.kind === "egg") {
@@ -1042,7 +1042,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const seedResetsAt: number | null = farm?.seedShop?.resetsAt ?? null;
 
   useEffect(() => {
-    if (panel === "shop" && eggResetsAt && now >= eggResetsAt && wsOpen) sendWS({ type: "farm_get_state", ownerId: me.id });
+    if (panel === "eggshop" && eggResetsAt && now >= eggResetsAt && wsOpen) sendWS({ type: "farm_get_state", ownerId: me.id });
     if (panel === "seedshop" && seedResetsAt && now >= seedResetsAt && wsOpen) sendWS({ type: "farm_get_state", ownerId: me.id });
   }, [now, panel, eggResetsAt, seedResetsAt]);
 
@@ -1096,132 +1096,124 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             </div>
           )}
 
-          {isMine && panel === "shop" && (
-            <div className="farm-panel">
-              <div className="farm-tabs">
-                <button className={`farm-tab${shopTab === "eggs" ? " sel" : ""}`} onClick={() => setShopTab("eggs")}>🥚 Egg Dealer</button>
-                <button className={`farm-tab${shopTab === "seeds" ? " sel" : ""}`} onClick={() => setShopTab("seeds")}>🌱 Seeds</button>
-                <button className={`farm-tab${shopTab === "decor" ? " sel" : ""}`} onClick={() => setShopTab("decor")}>🏗️ Decorations</button>
-                <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
+          {isMine && panel === "seedshop" && farm && (
+            <div style={{
+              position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
+              width: "min(600px, 92vw)", background: "rgba(13,17,13,.96)", border: "1px solid var(--border)",
+              borderRadius: "14px", padding: "16px", zIndex: 13, backdropFilter: "blur(6px)",
+              boxShadow: "0 0 30px rgba(0,0,0,0.5)", display: "flex", flexDirection: "column", gap: "12px",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text)" }}>🌱 Seed Dealer</div>
+                <div style={{ fontSize: 13, color: "var(--muted)", flex: 1, textAlign: "center" }}>
+                  ⏳ Restocks in <span style={{ fontWeight: 800, color: "#ffd94d" }}>{fmtDuration(Math.max(0, (farm.seedShop?.resetsAt ?? now) - now))}</span>
+                </div>
+                <button className="farm-mini-btn" onClick={() => setPanel(null)} style={{ flex: "none" }}>✕ Close</button>
               </div>
-
-              {shopTab === "eggs" && (
-                <>
-                  <div className="farm-shop-title">Eggs — buy from the Egg Dealer, then place on your farm. One per rarity at a time.</div>
-                  <div className="farm-seed-timer">⏳ Restocks in <span className="farm-timer-value">{fmtDuration(Math.max(0, (farm.eggShop?.resetsAt ?? now) - now))}</span></div>
-                  <div className="farm-seeds">
-                    {(farm.eggShop?.listings ?? []).length === 0 ? (
-                      <div className="farm-hint">Nothing on the shelf right now — check back after the restock.</div>
-                    ) : (
-                      (farm.eggShop?.listings ?? []).map((l: any) => {
-                        const e = EGGS[l.eggId];
-                        if (!e) return null;
-                        return (
-                          <div key={l.eggId} className="farm-seed-row">
-                            <span className="farm-seed-emoji">{e.emoji}</span>
-                            <div className="farm-seed-row-info">
-                              <span className="farm-seed-row-name">{e.name}</span>
-                              <span className="farm-seed-row-meta">×{l.qty} · {l.pricePerEgg} EXP/egg</span>
-                              <span className="farm-hint">hatches in {fmtDuration(e.hatchMs)}</span>
-                            </div>
+              <div style={{ maxHeight: "420px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
+                {(farm.seedShop?.listings ?? []).length === 0 ? (
+                  <div className="farm-hint">Nothing on the shelf right now — check back after the restock.</div>
+                ) : (
+                  (farm.seedShop?.listings ?? []).map((l: any) => {
+                    const s = SEEDS[l.seedId];
+                    if (!s) return null;
+                    const inStock = !!l.qty && !l.bought;
+                    const alreadyBought = !!l.bought;
+                    const qty = Math.min(Math.max(seedQuantities[l.seedId] ?? 1, 1), l.qty);
+                    const rarity = RARITIES.find((r) => r.id === s.rarityId) ?? RARITIES[0];
+                    const totalPrice = l.totalPrice * qty;
+                    return (
+                      <div key={l.seedId} style={{
+                        display: "flex", alignItems: "center", gap: "10px", padding: "8px 10px",
+                        background: (inStock || alreadyBought) ? "#171310" : "#0f0c0a",
+                        border: `1px solid ${inStock ? "var(--border)" : "#333"}`,
+                        borderRadius: "10px", opacity: (inStock || alreadyBought) ? 1 : 0.5,
+                      }}>
+                        <span style={{ fontSize: 24 }}>{s.emoji}</span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
+                            <span style={{ fontWeight: 700, color: "var(--text)" }}>{s.name}</span>
+                            <span style={{ fontSize: 10, fontWeight: 800, color: rarity.id === "default" ? "var(--muted)" : rarity.id === "gold" ? "#fbbf24" : rarity.id === "ethereal" ? "#a78bfa" : "#f59e0b", textTransform: "uppercase", letterSpacing: "0.05em" }}>{rarity.label}</span>
+                          </div>
+                          <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{s.spawnLabel} spawn · {l.pricePerSeed} EXP/seed · ×{l.qty} stock</span>
+                        </div>
+                        {alreadyBought ? (
+                          <button className="farm-mini-btn" disabled style={{ opacity: 0.5 }}>✓ Bought</button>
+                        ) : inStock ? (
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                             <button
-                              className={`farm-mini-btn collect farm-seed-buy${l.bought ? " bought" : ""}`}
-                              disabled={!!l.bought}
-                              onClick={() => sendWS({ type: "farm_buy_egg", eggId: l.eggId })}
+                              onClick={() => setSeedQuantities({ ...seedQuantities, [l.seedId]: Math.max(1, qty - 1) })}
+                              disabled={qty <= 1}
+                              style={{ width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", opacity: qty <= 1 ? 0.4 : 1, borderRadius: 6 }}
+                            >−</button>
+                            <span style={{ minWidth: 20, textAlign: "center", fontWeight: 700 }}>{qty}</span>
+                            <button
+                              onClick={() => setSeedQuantities({ ...seedQuantities, [l.seedId]: Math.min(l.qty, qty + 1) })}
+                              disabled={qty >= l.qty}
+                              className="farm-mini-btn"
+                              style={{ width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", opacity: qty >= l.qty ? 0.4 : 1, borderRadius: 6 }}
+                            >+</button>
+                            <button
+                              className="farm-mini-btn collect"
+                              onClick={() => sendWS({ type: "farm_buy_seed", seedId: l.seedId, qty })}
+                              style={{ flex: 1 }}
+                              disabled={!inStock}
                             >
-                              {l.bought ? "✓ Bought" : `Buy · ${l.totalPrice} EXP`}
+                              Buy · {totalPrice} EXP
                             </button>
                           </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </>
-              )}
+                        ) : (
+                          <span style={{ fontSize: 11.5, color: "#666" }}>Out of stock</span>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
 
-              {shopTab === "seeds" && (
-                <div style={{
-                  position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
-                  width: "min(600px, 92vw)", background: "rgba(13,17,13,.96)", border: "1px solid var(--border)",
-                  borderRadius: "14px", padding: "16px", zIndex: 13, backdropFilter: "blur(6px)",
-                  boxShadow: "0 0 30px rgba(0,0,0,0.5)", display: "flex", flexDirection: "column", gap: "12px",
-                }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
-                    <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text)" }}>🌱 Seed Dealer</div>
-                    <div style={{ fontSize: 13, color: "var(--muted)", flex: 1, textAlign: "center" }}>
-                      ⏳ Restocks in <span style={{ fontWeight: 800, color: "#ffd94d" }}>{fmtDuration(Math.max(0, (farm.seedShop?.resetsAt ?? now) - now))}</span>
-                    </div>
-                    <button className="farm-mini-btn" onClick={() => setPanel(null)} style={{ flex: "none" }}>✕ Close</button>
-                  </div>
-                  <div style={{ maxHeight: "420px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {Object.entries(SEEDS).map(([seedId, s]) => {
-                      const listing = (farm.seedShop?.listings ?? []).find((l: any) => l.seedId === seedId);
-                      const inStock = !!listing && !listing.bought;
-                      const alreadyBought = !!listing?.bought;
-                      const qty = seedQuantities[seedId] ?? 1;
-                      const rarity = RARITIES.find((r) => r.id === s.rarityId) ?? RARITIES[0];
-                      const totalPrice = (listing?.totalPrice ?? s.shopPrice) * qty;
-                      return (
-                        <div key={seedId} style={{
-                          display: "flex", alignItems: "center", gap: "10px", padding: "8px 10px",
-                          background: (inStock || alreadyBought) ? "#171310" : "#0f0c0a",
-                          border: `1px solid ${inStock ? "var(--border)" : "#333"}`,
-                          borderRadius: "10px", opacity: (inStock || alreadyBought) ? 1 : 0.5,
-                        }}>
-                          <span style={{ fontSize: 24 }}>{s.emoji}</span>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
-                              <span style={{ fontWeight: 700, color: "var(--text)" }}>{s.name}</span>
-                              <span style={{ fontSize: 10, fontWeight: 800, color: rarity.id === "default" ? "var(--muted)" : rarity.id === "gold" ? "#fbbf24" : rarity.id === "ethereal" ? "#a78bfa" : "#f59e0b", textTransform: "uppercase", letterSpacing: "0.05em" }}>{rarity.label}</span>
-                            </div>
-                            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{s.spawnLabel} spawn · {s.shopPrice} EXP/seed</span>
-                          </div>
-                          {alreadyBought ? (
-                            <button className="farm-mini-btn" disabled style={{ opacity: 0.5 }}>✓ Bought</button>
-                          ) : inStock ? (
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                              <button
-                                onClick={() => setSeedQuantities({ ...seedQuantities, [seedId]: Math.max(1, qty - 1) })}
-                                disabled={qty <= 1}
-                                style={{ width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", opacity: qty <= 1 ? 0.4 : 1 }}
-                              >−</button>
-                              <span style={{ minWidth: 20, textAlign: "center", fontWeight: 700 }}>{qty}</span>
-                              <button
-                                onClick={() => setSeedQuantities({ ...seedQuantities, [seedId]: qty + 1 })}
-                                style={{ width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center" }}
-                              >+</button>
-                              <button
-                                className="farm-mini-btn collect"
-                                onClick={() => sendWS({ type: "farm_buy_seed", seedId, qty })}
-                                style={{ flex: 1 }}
-                              >
-                                Buy · {totalPrice} EXP
-                              </button>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: 11.5, color: "#666" }}>Out of stock</span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+          {isMine && panel === "eggshop" && farm && (
+            <div style={{
+              position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
+              width: "min(520px, 92vw)", background: "rgba(13,17,13,.96)", border: "1px solid var(--border)",
+              borderRadius: "14px", padding: "16px", zIndex: 13, backdropFilter: "blur(6px)",
+              boxShadow: "0 0 30px rgba(0,0,0,0.5)", display: "flex", flexDirection: "column", gap: "12px",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+                <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text)" }}>🥚 Egg Dealer</div>
+                <div style={{ fontSize: 13, color: "var(--muted)", flex: 1, textAlign: "center" }}>
+                  ⏳ Restocks in <span style={{ fontWeight: 800, color: "#ffd94d" }}>{fmtDuration(Math.max(0, (farm.eggShop?.resetsAt ?? now) - now))}</span>
                 </div>
-              )}
-
-              {shopTab === "decor" && farm && (
-                <>
-                  <div className="farm-shop-title">Decorations — bought items appear on the farm; drag to place them.</div>
-                  <div className="farm-seeds">
-                    {Object.entries(DECORATIONS).map(([id, d]) => (
-                      <button key={id} className="farm-seed" onClick={() => sendWS({ type: "farm_buy_decoration", decorationId: id })}>
-                        <span className="farm-seed-emoji">{d.emoji}</span>
-                        <span className="farm-seed-name">{d.name}</span>
-                        <span className="farm-seed-meta">{d.cost} EXP</span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
+                <button className="farm-mini-btn" onClick={() => setPanel(null)} style={{ flex: "none" }}>✕ Close</button>
+              </div>
+              <div style={{ maxHeight: "420px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
+                {(farm.eggShop?.listings ?? []).length === 0 ? (
+                  <div className="farm-hint">Nothing on the shelf right now — check back after the restock.</div>
+                ) : (
+                  (farm.eggShop?.listings ?? []).map((l: any) => {
+                    const e = EGGS[l.eggId];
+                    if (!e) return null;
+                    return (
+                      <div key={l.eggId} className="farm-seed-row">
+                        <span className="farm-seed-emoji">{e.emoji}</span>
+                        <div className="farm-seed-row-info">
+                          <span className="farm-seed-row-name">{e.name}</span>
+                          <span className="farm-seed-row-meta">×{l.qty} · {l.pricePerEgg} EXP/egg</span>
+                          <span className="farm-hint">hatches in {fmtDuration(e.hatchMs)}</span>
+                        </div>
+                        <button
+                          className={`farm-mini-btn collect farm-seed-buy${l.bought ? " bought" : ""}`}
+                          disabled={!!l.bought}
+                          onClick={() => sendWS({ type: "farm_buy_egg", eggId: l.eggId })}
+                        >
+                          {l.bought ? "✓ Bought" : `Buy · ${l.totalPrice} EXP`}
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           )}
 
