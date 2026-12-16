@@ -41,25 +41,27 @@ export function rollRarity(): RarityDef {
   if (roll < 0.2301) return RARITIES[1]; // gold 20%
   return RARITIES[0]; // default 76.99%
 }
-export function parseBagItem(itemId: string): { crop: CropDef; cropId: string; rarity: RarityDef } | null {
+export function parseBagItem(itemId: string): { unitPrice: number; rarity: RarityDef } | null {
+  let base = itemId;
+  let rarity = RARITIES[0];
   for (const r of RARITIES) {
-    if (r.suffix && itemId.endsWith(r.suffix)) {
-      const cropId = itemId.slice(0, -r.suffix.length);
-      const crop = CROPS[cropId];
-      return crop ? { crop, cropId, rarity: r } : null;
-    }
+    if (r.suffix && itemId.endsWith(r.suffix)) { base = itemId.slice(0, -r.suffix.length); rarity = r; break; }
   }
-  const crop = CROPS[itemId];
-  return crop ? { crop, cropId: itemId, rarity: RARITIES[0] } : null;
+  const crop = CROPS[base];
+  if (crop) return { unitPrice: crop.unitPrice, rarity };
+  for (const a of Object.values(ANIMALS)) {
+    if (a.productId === base) return { unitPrice: a.productValue, rarity };
+  }
+  return null;
 }
 
-interface AnimalDef { name: string; emoji: string; cost: number; productName: string; productEmoji: string; productValue: number; intervalMs: number }
+interface AnimalDef { name: string; emoji: string; cost: number; productId: string; productName: string; productEmoji: string; productValue: number; intervalMs: number }
 export const ANIMALS: Record<string, AnimalDef> = {
-  chicken: { name: "Chicken", emoji: "🐔", cost: 50, productName: "Eggs", productEmoji: "🥚", productValue: 26, intervalMs: 10 * 60_000 },
-  cow: { name: "Cow", emoji: "🐄", cost: 200, productName: "Milk", productEmoji: "🥛", productValue: 95, intervalMs: 30 * 60_000 },
-  pig: { name: "Pig", emoji: "🐖", cost: 500, productName: "Truffle", productEmoji: "🍄", productValue: 270, intervalMs: 60 * 60_000 },
-  horse: { name: "Horse", emoji: "🐎", cost: 750, productName: "Lucky Horseshoe", productEmoji: "🍀", productValue: 430, intervalMs: 90 * 60_000 },
-  sheep: { name: "Sheep", emoji: "🐑", cost: 350, productName: "Wool", productEmoji: "🧶", productValue: 180, intervalMs: 45 * 60_000 },
+  chicken: { name: "Chicken", emoji: "🐔", cost: 50, productId: "eggs", productName: "Eggs", productEmoji: "🥚", productValue: 26, intervalMs: 10 * 60_000 },
+  cow: { name: "Cow", emoji: "🐄", cost: 200, productId: "milk", productName: "Milk", productEmoji: "🥛", productValue: 95, intervalMs: 30 * 60_000 },
+  pig: { name: "Pig", emoji: "🐖", cost: 500, productId: "truffle", productName: "Truffle", productEmoji: "🍄", productValue: 270, intervalMs: 60 * 60_000 },
+  horse: { name: "Horse", emoji: "🐎", cost: 750, productId: "horseshoe", productName: "Lucky Horseshoe", productEmoji: "🍀", productValue: 430, intervalMs: 90 * 60_000 },
+  sheep: { name: "Sheep", emoji: "🐑", cost: 350, productId: "wool", productName: "Wool", productEmoji: "🧶", productValue: 180, intervalMs: 45 * 60_000 },
 };
 
 interface DecoDef { name: string; emoji: string; cost: number }
@@ -387,7 +389,7 @@ export async function farmSellItem(conn: Conn, msg: any): Promise<void> {
   const parsed = parseBagItem(itemId);
   const qtyRaw = Number(msg.qty);
   if (!parsed || !Number.isInteger(qtyRaw) || qtyRaw < 1) { farmError(conn, "Pick a valid item to sell."); return; }
-  const unitPrice = parsed.crop.unitPrice * parsed.rarity.priceMult;
+  const unitPrice = parsed.unitPrice * parsed.rarity.priceMult;
   let result: { exp: number; level: number } | undefined;
   try {
     result = await withTx(async (c) => {
@@ -553,24 +555,25 @@ export async function farmCollect(conn: Conn, msg: any): Promise<void> {
   const slot = validIndex(msg.slotIndex, ANIMAL_SLOTS);
   if (slot === null) { farmError(conn, "Invalid pen."); return; }
   await ensureFarm(conn.userId).catch(() => {});
-  let result: { exp: number; level: number } | undefined;
   try {
-    result = await withTx(async (c) => {
+    await withTx(async (c) => {
       await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
       const pen = (await c.query(`SELECT animal_id, ready_at FROM farm_animals WHERE user_id = $1 AND slot_index = $2 FOR UPDATE`, [conn.userId, slot])).rows[0];
       if (!pen?.animal_id) throw new Error("No animal there.");
       const animal = ANIMALS[pen.animal_id];
       const readyMs = toMs(pen.ready_at);
       if (!animal || !readyMs || readyMs > Date.now()) throw new Error(`The ${animal?.name ?? "animal"} isn't ready yet.`);
-      const r = await adjustLocked(c, conn.userId, animal.productValue, "farm_product",
-        `farm:product:${conn.userId}:${slot}:${readyMs}`);
+      // Product goes into the bag (rarity rolled per collect); selling happens from the bag.
+      const itemId = animal.productId + rollRarity().suffix;
+      await c.query(
+        `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,1)
+         ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + 1`,
+        [conn.userId, itemId]);
       const next = Date.now() + animal.intervalMs;
       await c.query(`UPDATE farm_animals SET ready_at = to_timestamp($3::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
         [conn.userId, slot, next]);
-      return r;
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not collect."); return; }
-  pushExp(conn.userId, result);
   await publishFarm(conn.userId, conn);
 }
 

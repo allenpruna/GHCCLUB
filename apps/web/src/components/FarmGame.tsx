@@ -21,11 +21,19 @@ const CROPS: Record<string, { name: string; emoji: string; seedCost: number; qty
   melon: { name: "Golden Melon", emoji: "🍈", seedCost: 250, qty: 1, unitPrice: 920, growMs: 2 * 60 * 60_000 },
 };
 const RARITIES = [
-  { id: "default", suffix: "", label: "Default", priceMult: 1 },
-  { id: "gold", suffix: "_gold", label: "Gold", priceMult: 2 },
-  { id: "ethereal", suffix: "_ethereal", label: "Ethereal", priceMult: 10 },
-  { id: "godsent", suffix: "_godsent", label: "Godsent", priceMult: 100 },
+  { id: "default", suffix: "", label: "Normal", priceMult: 1, chance: "76.99%" },
+  { id: "gold", suffix: "_gold", label: "Gold", priceMult: 2, chance: "20%" },
+  { id: "ethereal", suffix: "_ethereal", label: "Ethereal", priceMult: 10, chance: "3%" },
+  { id: "godsent", suffix: "_godsent", label: "Godsent", priceMult: 100, chance: "0.01%" },
 ] as const;
+/** Animal -> bag product item (rarity suffixes apply, same as crops). */
+const ANIMAL_PRODUCTS: Record<string, { productId: string; productName: string }> = {
+  chicken: { productId: "eggs", productName: "Eggs" },
+  cow: { productId: "milk", productName: "Milk" },
+  pig: { productId: "truffle", productName: "Truffle" },
+  horse: { productId: "horseshoe", productName: "Lucky Horseshoe" },
+  sheep: { productId: "wool", productName: "Wool" },
+};
 const ANIMALS: Record<string, { name: string; emoji: string; cost: number; productEmoji: string; productValue: number; intervalMs: number }> = {
   chicken: { name: "Chicken", emoji: "🐔", cost: 50, productEmoji: "🥚", productValue: 26, intervalMs: 10 * 60_000 },
   cow: { name: "Cow", emoji: "🐄", cost: 200, productEmoji: "🥛", productValue: 95, intervalMs: 30 * 60_000 },
@@ -1174,44 +1182,46 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           {isMine && panel === "bag" && farm && (
             <div className="farm-panel">
               <div className="farm-panel-head">
-                <div className="farm-shop-title">🎒 Bag — crops stack separately by rarity. Click one to sell or trade.</div>
+                <div className="farm-shop-title">🎒 Bag — crops & animal products stack separately by rarity. Click one to sell or trade.</div>
                 <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
               </div>
               {bagCount === 0 ? (
                 <div className="farm-hint">Empty — harvest crops to fill your bag.</div>
               ) : (
                 <div className="farm-bag-list">
-                  {Object.entries(CROPS).flatMap(([cropId, c]) =>
-                    RARITIES.filter((r) => Number(farm.bag?.[cropId + r.suffix] ?? 0) > 0).map((r) => {
-                      const itemId = cropId + r.suffix;
-                      const n = Number(farm.bag[itemId]);
-                      const price = c.unitPrice * r.priceMult;
-                      const sel = bagSelected === itemId;
-                      return (
-                        <div key={itemId} className={`farm-bag-item${sel ? " sel" : ""}`}>
-                          <button className="farm-bag-head" onClick={() => setBagSelected(sel ? null : itemId)}>
-                            <span className={`rarity-${r.id}`}>{c.emoji} {c.name}</span>
-                            {r.id !== "default" && <span className={`farm-bag-rarity rarity-${r.id}`}>{r.label}</span>}
-                            <span className="farm-bag-qty">×{n}</span>
-                            <span className="farm-hint">{price} EXP ea</span>
-                          </button>
-                          {sel && (
-                            <div className="farm-bag-actions">
-                              <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId, qty: 1 })}>Sell 1 · +{price} EXP</button>
-                              <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId, qty: n })}>Sell all · +{n * price} EXP</button>
-                              <button
-                                className="farm-mini-btn"
-                                title="Trading coming soon"
-                                onClick={() => setNotice("🚧 Trading is coming soon — for now, sell your crops for EXP.")}
-                              >
-                                ⇄ Trade
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
+                  {[
+                    ...Object.entries(CROPS).flatMap(([cropId, c]) => RARITIES.map((r) => ({ itemId: cropId + r.suffix, emoji: c.emoji, name: c.name, rarity: r, price: c.unitPrice * r.priceMult }))),
+                    ...Object.entries(ANIMALS).flatMap(([animalId, an]) => RARITIES.map((r) => ({ itemId: ANIMAL_PRODUCTS[animalId].productId + r.suffix, emoji: an.productEmoji, name: ANIMAL_PRODUCTS[animalId].productName, rarity: r, price: an.productValue * r.priceMult }))),
+                  ].filter((e) => Number(farm.bag?.[e.itemId] ?? 0) > 0).map((e) => {
+                    const n = Number(farm.bag[e.itemId]);
+                    const sel = bagSelected === e.itemId;
+                    const r = e.rarity;
+                    return (
+                      <div key={e.itemId} className={`farm-bag-item${sel ? " sel" : ""}`}>
+                        <button className="farm-bag-head" onClick={() => setBagSelected(sel ? null : e.itemId)}>
+                          <span className={`rarity-${r.id}`}>{e.name}</span>
+                          <span className={`farm-bag-rarity rarity-${r.id}`}>{r.label}</span>
+                          <span className="farm-bag-emoji">{e.emoji}</span>
+                          <span className="farm-bag-qty">×{n}</span>
+                          <span className="farm-hint">{r.chance} roll</span>
+                          <span className="farm-hint">{e.price} EXP ea</span>
+                        </button>
+                        {sel && (
+                          <div className="farm-bag-actions">
+                            <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId: e.itemId, qty: 1 })}>Sell 1 · +{e.price} EXP</button>
+                            <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId: e.itemId, qty: n })}>Sell all · +{n * e.price} EXP</button>
+                            <button
+                              className="farm-mini-btn"
+                              title="Trading coming soon"
+                              onClick={() => setNotice("🚧 Trading is coming soon — for now, sell for EXP.")}
+                            >
+                              ⇄ Trade
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1244,7 +1254,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                     <div
                       key={a.slot}
                       className={`farm-animal-chip${ready ? " ready" : ""}${isMine ? " clickable" : ""}`}
-                      title={canCollect ? `Collect ${animal.productEmoji} +${animal.productValue} EXP` : isMine ? `Show ${HOME_LABELS[a.slot]} on the farm` : HOME_LABELS[a.slot]}
+                      title={canCollect ? `Collect ${animal.productEmoji} into your Bag` : isMine ? `Show ${HOME_LABELS[a.slot]} on the farm` : HOME_LABELS[a.slot]}
                       onClick={() => {
                         if (!isMine) return;
                         if (canCollect) sendWS({ type: "farm_collect", slotIndex: a.slot });
@@ -1262,7 +1272,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                           {ready ? (
                             isMine ? (
                               <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_collect", slotIndex: a.slot })}>
-                                {animal.productEmoji} +{animal.productValue} · Collect!
+                                {animal.productEmoji} Collect!
                               </button>
                             ) : (
                               <span className="farm-plot-sub ready-txt">Ready!</span>
