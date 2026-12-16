@@ -498,9 +498,19 @@ function buildLandscapeDecorations(landscapeId: string): THREE.Group {
     }
   } else if (landscapeId === "barn") {
     // Barn house at edge + hay on edges
-    const barn = buildTree(1.6);
-    barn.position.set(-12.5, 0, 0);
-    barn.rotation.y = 0.4;
+    const barn = new THREE.Group();
+    // Main barn building
+    const walls = box(4.2, 2.2, 2.6, 0x6b4a2f); walls.position.y = 1.1; walls.castShadow = true; walls.receiveShadow = true;
+    barn.add(walls);
+    const roof = cone(0, 3.2, 0x4a2f1e); roof.rotation.x = -Math.PI / 2 + 0.1;
+    roof.scale.set(1.0, 0.6, 1.0); roof.position.set(0, 2.4, 0);
+    roof.castShadow = true; barn.add(roof);
+    const door = box(1.0, 1.4, 0.08, 0x3a2a18); door.position.set(0, 0.7, 1.32);
+    barn.add(door);
+    const windowL = box(0.5, 0.5, 0.08, 0x5a3a20); windowL.position.set(-1.4, 1.1, 1.32); barn.add(windowL);
+    const windowR = box(0.5, 0.5, 0.08, 0x5a3a20); windowR.position.set(1.4, 1.1, 1.32); barn.add(windowR);
+    barn.position.set(-12.8, 0, 0.5);
+    barn.rotation.y = 0.3;
     g.add(barn);
     const haySpots: Array<[number, number]> = [];
     for (let i = 0; i < 10; i++) haySpots.push([-11.5 + i * 2.2, -8.2]);
@@ -1424,7 +1434,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                       display: "flex", alignItems: "center", gap: "10px", padding: "10px",
                       background: (owned && !current) ? "#171310" : current ? "#142014" : "#0f0c0a",
                       border: `1px solid ${current ? "#4ade80" : owned ? "var(--border)" : "#333"}`,
-                      borderRadius: "10px", opacity: owned ? 1 : 0.5,
+                      borderRadius: "10px", opacity: 1,
                     }}>
                       <span style={{ fontSize: 26 }}>{l.emoji}</span>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -1440,7 +1450,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                         current ? (
                           <span style={{ fontSize: 13, fontWeight: 800, color: "#4ade80" }}>✓ Active</span>
                         ) : (
-                          <button className="farm-mini-btn" onClick={() => sendWS({ type: "farm_select_landscape", landscapeId: id })}>Select</button>
+                          <button className="farm-mini-btn" onClick={() => { sendWS({ type: "farm_select_landscape", landscapeId: id }); viewFarm(me.id); }}>Select</button>
                         )
                       ) : (
                         <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_buy_landscape", landscapeId: id })}>Buy · {l.price} EXP</button>
