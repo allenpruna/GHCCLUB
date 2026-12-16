@@ -299,6 +299,16 @@ async function finishGame(game: ColorGame) {
       try {
         expResults = await applyExpDeltas(game, refundDeltas);
       } catch {}
+      const refundResults = Object.entries(results).map(([userId, result]) => {
+        const conns = hub.byUser.get(userId);
+        let username = `User ${userId.slice(0, 6)}`;
+        if (conns && conns.size > 0) {
+          const firstConn = conns.values().next().value;
+          if (firstConn) username = firstConn.username;
+        }
+        return { userId, username, bets: game.bets.get(userId) ?? [], matches: 0, winnings: 0, totalBet: result.totalBet };
+      });
+      game.lastPlayerResults = refundResults;
       for (const [userId] of game.bets.entries()) {
         broadcastToUser(userId, {
           type: "color_game_finish",
@@ -310,6 +320,7 @@ async function finishGame(game: ColorGame) {
           level: expResults[userId]?.level,
           error: "Insufficient EXP — bets refunded",
           diceResults: game.diceResults,
+          playerResults: refundResults,
         });
       }
       // Players vote on whether to continue (same as the normal finish path)
@@ -347,7 +358,9 @@ async function finishGame(game: ColorGame) {
     playerResults,
   });
 
-  // Also send individual results with EXP updates to each player
+  // Also send individual results with EXP updates to each player.
+  // playerResults rides along so the shared standings survive whichever of the
+  // two finish messages the client ends up processing (signal batching race).
   for (const [userId, result] of Object.entries(results)) {
     broadcastToUser(userId, {
       type: "color_game_finish",
@@ -358,6 +371,7 @@ async function finishGame(game: ColorGame) {
       exp: expResults[userId]?.exp,
       level: expResults[userId]?.level,
       diceResults: game.diceResults,
+      playerResults,
     });
   }
 

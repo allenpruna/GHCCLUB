@@ -57,6 +57,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
   const endedNoticeRef = useRef<string | null>(null); // detailed vote-end notice, preferred over generic auto-stop text
 
   const handledNonceRef = useRef<number>(0);
+  const handledFinishRef = useRef<string | null>(null); // gameId+dice key of last applied finish (channel+individual msgs dedupe)
   const gameIdRef = useRef<string | null>(null);
   const bettingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const spinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -123,55 +124,50 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
       case "color_game_finish": {
         const diceResults = s.diceResults as ColorId[] ?? [];
         const playerResults = s.playerResults ?? [];
-        
-        if (isMyGame) {
-          // Player who bet - full results with EXP update
+        // Shared standings from whichever finish message carries them.
+        if (playerResults.length > 0) {
+          setPlayerResults(playerResults);
+          setDiceResults(diceResults);
+        }
+        // The server sends a channel + an individual finish per round; apply
+        // the result/session-winnings only once per round.
+        const finishKey = `${s.gameId ?? ""}:${diceResults.join(",")}`;
+        if (handledFinishRef.current !== finishKey) {
+          handledFinishRef.current = finishKey;
           const myResult = playerResults.find((r: any) => r.userId === me.id);
           if (myResult) {
             setPhase("result");
-            setResult({ 
-              matches: myResult.matches ?? 0, 
-              winnings: myResult.winnings ?? 0, 
+            setResult({
+              matches: myResult.matches ?? 0,
+              winnings: myResult.winnings ?? 0,
               totalBet: myResult.totalBet ?? 0,
               diceResults
             });
-            setPlayerResults(playerResults);
             setTotalWinnings(prev => prev + (myResult.winnings ?? 0) - (myResult.totalBet ?? 0));
           } else if (s.matches !== undefined) {
-            // Fallback to individual result
+            // Individual result (fallback when shared standings are absent)
             setPhase("result");
-            setResult({ 
-              matches: s.matches ?? 0, 
-              winnings: s.winnings ?? 0, 
+            setResult({
+              matches: s.matches ?? 0,
+              winnings: s.winnings ?? 0,
               totalBet: s.totalBet ?? 0,
               diceResults
             });
             setTotalWinnings(prev => prev + (s.winnings ?? 0) - (s.totalBet ?? 0));
+          } else if (diceResults.length > 0) {
+            // Spectator — just show dice results
+            setPhase("result");
+            setResult({
+              matches: 0,
+              winnings: 0,
+              totalBet: 0,
+              diceResults
+            });
+            setDiceResults(diceResults);
           }
-          if (typeof s.exp === "number" && typeof s.level === "number") {
-            onExpChangeRef.current?.(s.exp, s.level);
-          }
-        } else if (playerResults.length > 0) {
-          // Channel broadcast with all player results - show shared view
-          setPhase("result");
-          setResult({ 
-            matches: 0, 
-            winnings: 0, 
-            totalBet: 0,
-            diceResults
-          });
-          setPlayerResults(playerResults);
-          setDiceResults(diceResults);
-        } else if (diceResults.length > 0) {
-          // Fallback: spectator - just show dice results
-          setPhase("result");
-          setResult({ 
-            matches: 0, 
-            winnings: 0, 
-            totalBet: 0,
-            diceResults
-          });
-          setDiceResults(diceResults);
+        }
+        if (typeof s.exp === "number" && typeof s.level === "number") {
+          onExpChangeRef.current?.(s.exp, s.level);
         }
         break;
       }
@@ -229,7 +225,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
             }
             const maxMatches = Math.max(...dice.map((c) => dice.filter((x) => x === c).length), 0);
             setResult({ matches: maxMatches, winnings, totalBet: myBets.reduce((a: number, b: any) => a + (b.amount ?? 0), 0), diceResults: dice });
-            if (Array.isArray(s.playerResults)) setPlayerResults(s.playerResults);
+            if (Array.isArray(s.playerResults) && s.playerResults.length) setPlayerResults(s.playerResults);
           }
 
           // Handle voting state for late joiners
@@ -252,6 +248,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         setSpinningIndex(-1);
         setResult(null);
         setPlayerResults([]);
+        handledFinishRef.current = null;
         setVoteState(null);
         setBetInput(null);
         setIsCollapsed(false);
