@@ -55,16 +55,16 @@ interface Props {
             </button>
             );
           })}
-          {p.onWordsmith && (
-            <>
-              <div className="section-label">Games</div>
-              <button className="channel-row" onClick={p.onWordsmith} aria-label="Play Wordsmith">
-                <span className="cicon" aria-hidden>⌨️</span>
-                <span className="cmeta"><span className="cname">Wordsmith</span><span className="csub">Challenge others in a fast typing race.</span></span>
-              </button>
-            </>
-          )}
       </div>
+      {p.onWordsmith && (
+        <div className="games-section">
+          <div className="section-label">Games</div>
+          <button className="channel-row games-row" onClick={p.onWordsmith} aria-label="Play Wordsmith">
+            <span className="cicon" aria-hidden>⌨️</span>
+            <span className="cmeta"><span className="cname">Wordsmith</span><span className="csub">Challenge others in a fast typing race.</span></span>
+          </button>
+        </div>
+      )}
       <div style={{ flex: 1 }} />
       {p.inVoice && (
         <div className="voice-controls" aria-label="Voice controls">
