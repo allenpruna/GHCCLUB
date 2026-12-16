@@ -49,7 +49,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
   const [result, setResult] = useState<GameResult | null>(null);
   const [playerResults, setPlayerResults] = useState<any[]>([]);
   const [betInput, setBetInput] = useState<BetInputState>(null);
-  const [emptyBetRounds, setEmptyBetRounds] = useState(0);
   const [totalWinnings, setTotalWinnings] = useState(0);
   const [showStartButton, setShowStartButton] = useState(true);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -62,7 +61,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
   phaseRef.current = phase;
   gameIdRef.current = gameId;
   const onExpChangeRef = useRef(onExpChange); onExpChangeRef.current = onExpChange;
-  const emptyBetRoundsRef = useRef(0); emptyBetRoundsRef.current = emptyBetRounds;
   const totalBetRef = useRef(0);
   totalBetRef.current = Object.values(bets).reduce((a, b) => a + b, 0);
 
@@ -136,11 +134,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
             });
             setPlayerResults(playerResults);
             setTotalWinnings(prev => prev + (myResult.winnings ?? 0) - (myResult.totalBet ?? 0));
-            if ((myResult.totalBet ?? 0) === 0) {
-              setEmptyBetRounds(prev => prev + 1);
-            } else {
-              setEmptyBetRounds(0);
-            }
           } else if (s.matches !== undefined) {
             // Fallback to individual result
             setPhase("result");
@@ -151,11 +144,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
               diceResults
             });
             setTotalWinnings(prev => prev + (s.winnings ?? 0) - (s.totalBet ?? 0));
-            if ((s.totalBet ?? 0) === 0) {
-              setEmptyBetRounds(prev => prev + 1);
-            } else {
-              setEmptyBetRounds(0);
-            }
           }
           if (typeof s.exp === "number" && typeof s.level === "number") {
             onExpChangeRef.current?.(s.exp, s.level);
@@ -193,7 +181,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
           setTimeLeft(s.timeLeft ?? 0);
           setPhase(s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : "idle");
           setShowStartButton(false);
-          setEmptyBetRounds(s.emptyBetRounds ?? 0);
           setIsCollapsed(false);
           
           // Convert bets from Map-like object to Record
@@ -315,7 +302,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
 
   function startGame() {
     setNotice(null);
-    setEmptyBetRounds(0);
     setTotalWinnings(0);
     sendWS({ type: "color_game_create", channelId });
   }
@@ -356,7 +342,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
     setShowStartButton(true);
     setGameId(null);
     gameIdRef.current = null;
-    setEmptyBetRounds(0);
     setTotalWinnings(0);
     setNotice(null);
     setIsCollapsed(false);
@@ -488,7 +473,6 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
           Color Game
         </div>
         <div style={{display: "flex", alignItems: "center", gap: 12, fontSize: 10, color: "#6a8a82"}}>
-          {gameId && <span style={{display:"flex",alignItems:"center",gap:4,textTransform:"uppercase",letterSpacing:"0.05em"}}>Round <span style={{color:"#00ffc8",fontWeight:600}}>{emptyBetRoundsRef.current < 2 ? "Active" : "Ended"}</span></span>}
           <span style={{display:"flex",alignItems:"center",gap:4,textTransform:"uppercase",letterSpacing:"0.05em"}}>Balance <span style={{color:"#00ffc8",fontWeight:600}}>{me.exp.toLocaleString()}</span> EXP</span>
           {totalWinnings !== 0 && <span style={{display:"flex",alignItems:"center",gap:4,textTransform:"uppercase",letterSpacing:"0.05em"}}>Session <span style={{color:totalWinnings>=0?"#00ffc8":"#ff3366",fontWeight:600}}>{totalWinnings>=0?"+":""}{totalWinnings.toLocaleString()}</span> EXP</span>}
         </div>
