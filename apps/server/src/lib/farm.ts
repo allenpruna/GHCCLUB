@@ -71,7 +71,7 @@ export const EGGS: Record<string, EggDef> = {
   },
   exotic: {
     id: "exotic", name: "Exotic Egg", emoji: "🥚", price: 100, hatchMs: 4 * 60 * 60_000,
-    spawnRate: 0.35, qty3Chance: 0.35,
+    spawnRate: 0.15, qty3Chance: 0.20,
     hatchTable: [
       { petId: "pig", chance: 0.87 },
       { petId: "sheep", chance: 0.10 },
@@ -80,7 +80,7 @@ export const EGGS: Record<string, EggDef> = {
   },
   mystic: {
     id: "mystic", name: "Mystic Egg", emoji: "🥚", price: 500, hatchMs: 24 * 60 * 60_000,
-    spawnRate: 0.25, qty3Chance: 0.25,
+    spawnRate: 0.08, qty3Chance: 0.10,
     hatchTable: [
       { petId: "turkey", chance: 0.87 },
       { petId: "alpaca", chance: 0.10 },
@@ -759,6 +759,8 @@ export async function farmUnlockPlot(conn: Conn, msg: any): Promise<void> {
 export async function farmBuyEgg(conn: Conn, msg: any): Promise<void> {
   const eggId = String(msg.eggId ?? "");
   const egg = EGGS[eggId];
+  const qtyRaw = Number(msg.qty);
+  const qty = Number.isInteger(qtyRaw) && qtyRaw >= 1 ? qtyRaw : 1;
   if (!egg) { farmError(conn, "Pick a valid egg."); return; }
   await ensureFarm(conn.userId).catch(() => {});
   let result: { exp: number; level: number } | undefined;
@@ -769,16 +771,18 @@ export async function farmBuyEgg(conn: Conn, msg: any): Promise<void> {
       const windowStart = eggShopWindowStart();
       const listing = eggShopListings(windowStart).find((l) => l.eggId === eggId);
       if (!listing) throw new Error("The egg dealer just restocked — take another look.");
-      if (locked.exp < listing.totalPrice) throw new Error(`Not enough EXP (need ${listing.totalPrice}, you have ${locked.exp}).`);
+      if (qty > listing.qty) throw new Error(`Only ${listing.qty} ${egg.name} in stock.`);
+      const totalPrice = listing.pricePerEgg * qty;
+      if (locked.exp < totalPrice) throw new Error(`Not enough EXP (need ${totalPrice}, you have ${locked.exp}).`);
       const ins = await c.query(
         `INSERT INTO farm_egg_shop_buys(user_id,window_start,egg_type,qty) VALUES($1,$2,$3,$4) ON CONFLICT (user_id,window_start,egg_type) DO UPDATE SET qty = farm_egg_shop_buys.qty + EXCLUDED.qty RETURNING user_id`,
-        [conn.userId, windowStart, eggId, listing.qty]);
+        [conn.userId, windowStart, eggId, qty]);
       if (!ins.rows[0]) throw new Error(`Failed to buy ${egg.name}.`);
-      const r = await adjustLocked(c, conn.userId, -listing.totalPrice, "farm_egg_shop", `farm:eggshop:${conn.userId}:${windowStart}:${eggId}`);
+      const r = await adjustLocked(c, conn.userId, -totalPrice, "farm_egg_shop", `farm:eggshop:${conn.userId}:${windowStart}:${eggId}:${qty}`);
       await c.query(
         `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,$3)
          ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
-        [conn.userId, `egg_${eggId}`, listing.qty]);
+        [conn.userId, `egg_${eggId}`, qty]);
       return r;
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not buy egg."); return; }

@@ -13,10 +13,10 @@ interface Props {
 }
 
 /* ---------------- Eggs ---------------- */
-const EGGS: Record<string, { name: string; emoji: string; price: number; hatchMs: number }> = {
-  basic: { name: "Basic Egg", emoji: "🥚", price: 25, hatchMs: 30 * 60_000 },
-  exotic: { name: "Exotic Egg", emoji: "🥚", price: 100, hatchMs: 4 * 60 * 60_000 },
-  mystic: { name: "Mystic Egg", emoji: "🥚", price: 500, hatchMs: 24 * 60 * 60_000 },
+const EGGS: Record<string, { name: string; emoji: string; price: number; hatchMs: number; rarityId: string }> = {
+  basic: { name: "Basic Egg", emoji: "🥚", price: 25, hatchMs: 30 * 60_000, rarityId: "default" },
+  exotic: { name: "Exotic Egg", emoji: "🥚", price: 100, hatchMs: 4 * 60 * 60_000, rarityId: "gold" },
+  mystic: { name: "Mystic Egg", emoji: "🥚", price: 500, hatchMs: 24 * 60 * 60_000, rarityId: "ethereal" },
 };
 const EGG_SHOP_WINDOW_MS = 30 * 60_000;
 
@@ -535,6 +535,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const [placingEggId, setPlacingEggId] = useState<string | null>(null);
   const [shopTab, setShopTab] = useState<"eggs" | "seeds" | "decor">("eggs");
   const [seedQuantities, setSeedQuantities] = useState<Record<string, number>>({});
+  const [eggQuantities, setEggQuantities] = useState<Record<string, number>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingUnlock, setPendingUnlock] = useState<null | { kind: "plot"; index: number; cost: number; buildMs: number }>(null);
   const [now, setNow] = useState(Date.now());
@@ -1275,31 +1276,69 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 <button className="farm-mini-btn" onClick={() => setPanel(null)} style={{ flex: "none" }}>✕ Close</button>
               </div>
               <div style={{ maxHeight: "420px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
-                {(farm.eggShop?.listings ?? []).length === 0 ? (
-                  <div className="farm-hint">Nothing on the shelf right now — check back after the restock.</div>
-                ) : (
-                  (farm.eggShop?.listings ?? []).map((l: any) => {
-                    const e = EGGS[l.eggId];
-                    if (!e) return null;
-                    return (
-                      <div key={l.eggId} className="farm-seed-row">
-                        <span className="farm-seed-emoji">{e.emoji}</span>
-                        <div className="farm-seed-row-info">
-                          <span className="farm-seed-row-name">{e.name}</span>
-                          <span className="farm-seed-row-meta">×{l.qty} · {l.pricePerEgg} EXP/egg</span>
-                          <span className="farm-hint">hatches in {fmtDuration(e.hatchMs)}</span>
+                {Object.entries(EGGS).sort((a, b) => a[1].price - b[1].price).map(([eggId, e]) => {
+                  const listing = (farm.eggShop?.listings ?? []).find((l: any) => l.eggId === eggId);
+                  const alreadyBought = !!listing?.bought;
+                  const inStock = !!listing && !alreadyBought;
+                  const stock = listing?.qty ?? 0;
+                  const qty = Math.min(Math.max(eggQuantities[eggId] ?? 1, 1), Math.max(stock, 1));
+                  const rarity = RARITIES.find((r) => r.id === e.rarityId) ?? RARITIES[0];
+                  const totalPrice = (listing?.pricePerEgg ?? e.price) * qty;
+                  const unavailable = !listing || alreadyBought;
+                  const hatchText = e.hatchMs >= 60 * 60_000 ? `${e.hatchMs / (60 * 60_000)}h` : `${e.hatchMs / 60_000}m`;
+                  return (
+                    <div key={eggId} style={{
+                      display: "flex", alignItems: "center", gap: "10px", padding: "10px",
+                      background: (inStock || alreadyBought) ? "#171310" : "#0f0c0a",
+                      border: `1px solid ${inStock ? "var(--border)" : unavailable ? "#444" : "#333"}`,
+                      borderRadius: "10px", opacity: unavailable ? 0.5 : 1,
+                    }}>
+                      <span style={{ fontSize: 26 }}>{e.emoji}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
+                          <span style={{ fontWeight: 700, color: "var(--text)" }}>{e.name}</span>
+                          <span style={{ fontSize: 10, fontWeight: 800, color: rarity.id === "default" ? "var(--muted)" : rarity.id === "gold" ? "#fbbf24" : rarity.id === "ethereal" ? "#a78bfa" : "#f59e0b", textTransform: "uppercase", letterSpacing: "0.05em" }}>{rarity.label}</span>
                         </div>
-                        <button
-                          className={`farm-mini-btn collect farm-seed-buy${l.bought ? " bought" : ""}`}
-                          disabled={!!l.bought}
-                          onClick={() => sendWS({ type: "farm_buy_egg", eggId: l.eggId })}
-                        >
-                          {l.bought ? "✓ Bought" : `Buy · ${l.totalPrice} EXP`}
-                        </button>
+                        {listing ? (
+                          <span style={{ fontSize: 14, fontWeight: 700, color: inStock ? "#4ade80" : "#666" }}>
+                            {inStock ? `×${stock} stock · hatches in ${hatchText}` : "✓ Bought"}
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: 14, fontWeight: 700, color: "#666" }}>Not available this restock</span>
+                        )}
                       </div>
-                    );
-                  })
-                )}
+                      {alreadyBought ? (
+                        <button className="farm-mini-btn" disabled style={{ opacity: 0.5 }}>✓ Bought</button>
+                      ) : inStock ? (
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          <button
+                            className="farm-mini-btn"
+                            onClick={() => setEggQuantities({ ...eggQuantities, [eggId]: Math.max(1, qty - 1) })}
+                            disabled={qty <= 1}
+                            style={{ width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", opacity: qty <= 1 ? 0.4 : 1, borderRadius: 6 }}
+                          >−</button>
+                          <span style={{ minWidth: 22, textAlign: "center", fontWeight: 700, fontSize: 14 }}>{qty}</span>
+                          <button
+                            className="farm-mini-btn"
+                            onClick={() => setEggQuantities({ ...eggQuantities, [eggId]: Math.min(stock, qty + 1) })}
+                            disabled={qty >= stock}
+                            style={{ width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", opacity: qty >= stock ? 0.4 : 1, borderRadius: 6 }}
+                          >+</button>
+                          <button
+                            className="farm-mini-btn collect"
+                            onClick={() => sendWS({ type: "farm_buy_egg", eggId, qty })}
+                            style={{ flex: 1 }}
+                            disabled={!inStock}
+                          >
+                            Buy · {totalPrice} EXP
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: 12.5, color: "#666" }}>Unavailable</span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
