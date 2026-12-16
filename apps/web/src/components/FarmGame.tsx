@@ -808,6 +808,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         for (const [eggId, e] of Object.entries((f.eggs ?? {}) as Record<string, any>)) {
           const def = EGGS[eggId];
           if (!def) continue;
+          // Collected eggs are removed from the farm visually
+          if (e.collected) continue;
           const g = new THREE.Group();
           g.position.set(e.x, 0, e.z);
           g.userData = { kind: "egg", eggId };
@@ -818,9 +820,14 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             const rarity = PET_RARITIES.find((r) => r.id === e.petRarity) ?? PET_RARITIES[0];
             const sizeDef = PET_SIZES.find((s) => s.id === e.petSize) ?? PET_SIZES[2];
             const pet = buildPet(e.petType ?? "cat", e.petSize ?? "normal");
-            pet.position.set(0, 0.55, 0);
+            pet.position.set(0, 1.0, 0);
             pet.scale.setScalar(sizeDef.scale);
             g.add(pet);
+            const petLabel = emojiSprite(PETS[e.petType ?? "cat"]?.emoji ?? "🐾", 0.9);
+            petLabel.position.set(0, 1.8, 0);
+            (petLabel as any).userData.baseY = 1.8;
+            g.add(petLabel);
+            bobSprites.push(petLabel);
             const label = emojiSprite("🥚", 0.7);
             label.position.set(0, 1.6, 0);
             (label as any).userData.baseY = 1.6;
