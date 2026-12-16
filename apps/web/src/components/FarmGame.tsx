@@ -1357,25 +1357,44 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               </div>
               <div className="farm-bag-scroll">
                 {bagTab === "seeds" && (
-                  <>
-                    {(farm.seedShop?.listings ?? []).filter((l: any) => l.qty && !l.bought).map((l: any) => {
-                      const s = SEEDS[l.seedId];
-                      if (!s) return null;
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px" }}>
+                    {Object.entries(SEEDS).map(([seedId, s]) => {
+                      const qty = Number(farm.bag?.[`${seedId}_seed`] ?? 0);
                       const rarity = RARITIES.find((r) => r.id === s.rarityId) ?? RARITIES[0];
-                      const qty = Number(farm.bag?.[`${s.name.toLowerCase().replace(" ", "_")}_seed`] ?? 0);
+                      if (qty < 1) return null;
+                      const firstEmptyPlot = farm.plots.find((p: any) => p.unlocked && !p.cropId);
                       return (
-                        <div key={l.seedId} className="farm-bag-item">
-                          <div className="farm-bag-head">
-                            <span className={`rarity-${rarity.id}`}>{s.name}</span>
-                            <span className={`farm-bag-rarity rarity-${rarity.id}`}>{rarity.label}</span>
-                            <span className="farm-bag-emoji">{s.emoji}</span>
-                            <span className="farm-bag-qty">×{qty}</span>
-                            <span className="farm-hint">{l.pricePerSeed} EXP/seed</span>
+                        <div key={seedId} style={{
+                          display: "flex", alignItems: "center", gap: "8px", padding: "10px",
+                          background: "#171310", border: "1px solid var(--border)", borderRadius: "10px",
+                        }}>
+                          <span style={{ fontSize: 26 }}>{s.emoji}</span>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
+                              <span style={{ fontWeight: 700, color: "var(--text)" }}>{s.name}</span>
+                              <span style={{ fontSize: 10, fontWeight: 800, color: rarity.id === "default" ? "var(--muted)" : rarity.id === "gold" ? "#fbbf24" : rarity.id === "ethereal" ? "#a78bfa" : "#f59e0b", textTransform: "uppercase", letterSpacing: "0.05em" }}>{rarity.label}</span>
+                            </div>
+                            <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{s.shopPrice} EXP/seed · ×{qty} in bag</span>
                           </div>
+                          <button
+                            className="farm-mini-btn collect"
+                            onClick={() => {
+                              if (!firstEmptyPlot) { setNotice("No empty unlocked plot available."); return; }
+                              sendWS({ type: "farm_plant", plotIndex: firstEmptyPlot.index, cropId: seedId });
+                              setPanel(null);
+                            }}
+                            disabled={!firstEmptyPlot}
+                            style={{ flex: "none" }}
+                          >
+                            Plant
+                          </button>
                         </div>
                       );
                     })}
-                  </>
+                    {Object.entries(SEEDS).every(([seedId]) => Number(farm.bag?.[`${seedId}_seed`] ?? 0) < 1) && (
+                      <div className="farm-hint" style={{ gridColumn: "1 / -1", textAlign: "center" }}>No seeds in bag.</div>
+                    )}
+                  </div>
                 )}
                 {bagTab === "eggs" && (
                   <>
