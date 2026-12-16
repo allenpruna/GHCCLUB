@@ -344,6 +344,45 @@ function buildGrassTuft(scale = 1): THREE.Group {
   return g;
 }
 
+/** Shop keeper NPC: straw-hat farmer behind a market counter. Clicking opens the Shop. */
+function buildShopKeeper(): THREE.Group {
+  const g = new THREE.Group();
+  // Counter
+  const counter = box(1.7, 0.55, 0.7, 0x8a5f3c); counter.position.set(0, 0.28, 0.85); g.add(counter);
+  const counterTop = box(1.85, 0.08, 0.85, 0xa84a38); counterTop.position.set(0, 0.59, 0.85); g.add(counterTop);
+  for (const sx of [-0.55, 0, 0.55]) {
+    const veg = ball(0.13, sx === 0 ? 0xe87b2e : 0x4cb85c, 1, 0.85, 1);
+    veg.position.set(sx, 0.72, 0.85); g.add(veg);
+  }
+  // Legs & boots
+  for (const sx of [-1, 1]) {
+    const leg = cyl(0.09, 0.1, 0.55, 0x4a5a7a, 6); leg.position.set(sx * 0.16, 0.28, 0); g.add(leg);
+    const boot = box(0.16, 0.1, 0.28, 0x4a3520); boot.position.set(sx * 0.16, 0.05, 0.06); g.add(boot);
+  }
+  // Body (shirt + apron)
+  const torso = cyl(0.3, 0.36, 0.75, 0x3a9e8f, 10); torso.position.y = 0.92; g.add(torso);
+  const apron = box(0.5, 0.6, 0.08, 0xf3ead9); apron.position.set(0, 0.88, 0.3); g.add(apron);
+  // Arms resting toward the counter
+  for (const sx of [-1, 1]) {
+    const arm = cyl(0.075, 0.085, 0.62, 0x3a9e8f, 6);
+    arm.position.set(sx * 0.4, 0.98, 0.18); arm.rotation.x = -0.85; arm.rotation.z = sx * 0.25;
+    g.add(arm);
+    const hand = ball(0.09, 0xf2c49b); hand.position.set(sx * 0.48, 0.8, 0.42); g.add(hand);
+  }
+  // Head + straw hat + smile eyes
+  const head = ball(0.27, 0xf2c49b); head.position.y = 1.52; g.add(head);
+  for (const sx of [-1, 1]) {
+    const eye = ball(0.035, 0x1a1a1a); eye.castShadow = false;
+    eye.position.set(sx * 0.1, 1.56, 0.24); g.add(eye);
+    const cheek = ball(0.06, 0xf0a78b, 1, 0.7, 0.5); cheek.castShadow = false;
+    cheek.position.set(sx * 0.17, 1.44, 0.2); g.add(cheek);
+  }
+  const brim = cyl(0.46, 0.46, 0.05, 0xe8cf7a, 12); brim.position.y = 1.72; g.add(brim);
+  const crown = cyl(0.22, 0.27, 0.2, 0xe8cf7a, 10); crown.position.y = 1.84; g.add(crown);
+  const band = cyl(0.28, 0.28, 0.07, 0xa84a38, 10); band.position.y = 1.76; g.add(band);
+  return g;
+}
+
 function buildDecoration(id: string): THREE.Group {
   const g = new THREE.Group();
   if (id === "tree") {
@@ -503,6 +542,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   selectedCropRef.current = selectedCrop;
   const wateringModeRef = useRef(false);
   wateringModeRef.current = wateringMode;
+  const openShopRef = useRef<(() => void) | null>(null);
   const sendWSRef = useRef(sendWS);
   sendWSRef.current = sendWS;
 
@@ -796,6 +836,21 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           homeTargets.push(g);
           homeGroups.set(a.slot, g);
         }
+        // Shop keeper NPC (east of the plots): click to open the Shop.
+        {
+          const keeper = new THREE.Group();
+          keeper.position.set(5.9, 0, -3.1);
+          keeper.rotation.y = 0.7;
+          keeper.userData = { kind: "shopkeeper" };
+          keeper.add(buildShopKeeper());
+          const tag = emojiSprite("🛍️", 0.8);
+          tag.position.set(0, 2.65, 0);
+          (tag as any).userData.baseY = 2.65;
+          keeper.add(tag);
+          bobSprites.push(tag);
+          farmGroup.add(keeper);
+          clickTargets.push(keeper);
+        }
         // Decorations: placed instances at server-stored positions (draggable in own farm).
         const order = ["tree", "flowers", "fence", "pond", "statue"];
         const defaultPos = (slot: number) => ({ x: -5.6 + (slot % 7) * 2.25 + Math.floor(slot / 7) * 0.8, z: -5.0 - Math.floor(slot / 7) * 1.4 });
@@ -897,6 +952,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         } else if (!p.watered) {
           send({ type: "farm_water", ownerId: f.ownerId, plotIndex: p.index });
         }
+      } else if (node.userData.kind === "shopkeeper") {
+        openShopRef.current?.();
       } else if (node.userData.kind === "pen") {
         const a = f.animals.find((aa: any) => aa.slot === node!.userData.slot);
         if (!a || !a.unlocked || !mine) return;
@@ -1115,6 +1172,10 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     setBagSelected(null);
     setWateringMode(false);
     if (wsOpen) sendWS({ type: "farm_get_state", ownerId });
+  };
+  openShopRef.current = () => {
+    if (viewingId !== me.id) viewFarm(me.id);
+    setPanel("shop");
   };
 
   const isMine = !!farm && farm.ownerId === me.id;
