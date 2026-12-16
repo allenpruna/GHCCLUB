@@ -63,16 +63,16 @@ const CROPS: Record<string, { name: string; emoji: string; seedCost: number; qty
   cocoa: { name: "Cocoa Bean", emoji: "🫘", seedCost: 400, qty: 1, unitPrice: 750, growMs: 30 * 60_000 },
 };
 const SEEDS: Record<string, { name: string; emoji: string; shopPrice: number; spawnLabel: string; minSeeds: number; maxSeeds: number; rarityId: string }> = {
-  sprout: { name: "Sprout", emoji: "🌱", shopPrice: 5, spawnLabel: "100%", minSeeds: 1, maxSeeds: 5, rarityId: "default" },
-  cabbage: { name: "Cabbage", emoji: "🥬", shopPrice: 12, spawnLabel: "75%", minSeeds: 1, maxSeeds: 5, rarityId: "default" },
-  eggplant: { name: "Eggplant", emoji: "🍆", shopPrice: 25, spawnLabel: "55%", minSeeds: 1, maxSeeds: 4, rarityId: "default" },
-  lemon: { name: "Lemon", emoji: "🍋", shopPrice: 45, spawnLabel: "40%", minSeeds: 1, maxSeeds: 4, rarityId: "default" },
-  carrot: { name: "Carrot", emoji: "🥕", shopPrice: 8, spawnLabel: "30%", minSeeds: 1, maxSeeds: 3, rarityId: "default" },
-  corn: { name: "Corn", emoji: "🌽", shopPrice: 55, spawnLabel: "22%", minSeeds: 1, maxSeeds: 3, rarityId: "default" },
-  tomato: { name: "Tomato", emoji: "🍅", shopPrice: 80, spawnLabel: "15%", minSeeds: 1, maxSeeds: 2, rarityId: "gold" },
-  chili: { name: "Chili Pepper", emoji: "🌶️", shopPrice: 120, spawnLabel: "10%", minSeeds: 1, maxSeeds: 2, rarityId: "gold" },
-  pea: { name: "Pea", emoji: "🫛", shopPrice: 200, spawnLabel: "5%", minSeeds: 1, maxSeeds: 2, rarityId: "ethereal" },
-  cocoa: { name: "Cocoa Bean", emoji: "🫘", shopPrice: 400, spawnLabel: "2%", minSeeds: 1, maxSeeds: 1, rarityId: "godsent" },
+  sprout: { name: "Sprout", emoji: "🌱", shopPrice: 3, spawnLabel: "100%", minSeeds: 1, maxSeeds: 5, rarityId: "default" },
+  cabbage: { name: "Cabbage", emoji: "🥬", shopPrice: 4, spawnLabel: "75%", minSeeds: 1, maxSeeds: 5, rarityId: "default" },
+  eggplant: { name: "Eggplant", emoji: "🍆", shopPrice: 9, spawnLabel: "55%", minSeeds: 1, maxSeeds: 4, rarityId: "default" },
+  lemon: { name: "Lemon", emoji: "🍋", shopPrice: 20, spawnLabel: "40%", minSeeds: 1, maxSeeds: 4, rarityId: "default" },
+  carrot: { name: "Carrot", emoji: "🥕", shopPrice: 2, spawnLabel: "30%", minSeeds: 1, maxSeeds: 3, rarityId: "default" },
+  corn: { name: "Corn", emoji: "🌽", shopPrice: 20, spawnLabel: "22%", minSeeds: 1, maxSeeds: 3, rarityId: "default" },
+  tomato: { name: "Tomato", emoji: "🍅", shopPrice: 35, spawnLabel: "15%", minSeeds: 1, maxSeeds: 2, rarityId: "gold" },
+  chili: { name: "Chili Pepper", emoji: "🌶️", shopPrice: 55, spawnLabel: "10%", minSeeds: 1, maxSeeds: 2, rarityId: "gold" },
+  pea: { name: "Pea", emoji: "🫛", shopPrice: 95, spawnLabel: "5%", minSeeds: 1, maxSeeds: 2, rarityId: "ethereal" },
+  cocoa: { name: "Cocoa Bean", emoji: "🫘", shopPrice: 375, spawnLabel: "2%", minSeeds: 1, maxSeeds: 1, rarityId: "godsent" },
 };
 const LANDSCAPES: Record<string, { name: string; emoji: string; price: number; color: number; roughness?: number; metalness?: number; desc: string }> = {
   dirt: { name: "Dirt", emoji: "🟤", price: 0, color: 0x8b6b42, roughness: 0.95, desc: "Default ground. Grasses grow on the edges." },
