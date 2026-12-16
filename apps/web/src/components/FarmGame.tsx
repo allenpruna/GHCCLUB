@@ -129,12 +129,14 @@ function textSprite(text: string, scale: number): THREE.Sprite {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 64;
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#000000";
-  ctx.fillRect(0, 0, 256, 64);
+  ctx.clearRect(0, 0, 256, 64);
   ctx.fillStyle = "#ffd94d";
+  ctx.strokeStyle = "#000000";
+  ctx.lineWidth = 5;
   ctx.font = "bold 36px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.strokeText(text, 128, 32);
   ctx.fillText(text, 128, 32);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -813,8 +815,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             const remaining = Math.max(0, e.readyAt - now);
             if (remaining > 0) {
               const timerLabel = textSprite(fmtDuration(remaining), 0.45);
-              timerLabel.position.set(0, 0.6, 0);
-              (timerLabel as any).userData.baseY = 0.6;
+              timerLabel.position.set(0, 2.2, 0);
+              (timerLabel as any).userData.baseY = 2.2;
               g.add(timerLabel);
               bobSprites.push(timerLabel);
             }
