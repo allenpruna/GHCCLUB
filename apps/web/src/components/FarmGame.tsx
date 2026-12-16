@@ -857,11 +857,11 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           homeTargets.push(g);
           homeGroups.set(a.slot, g);
         }
-        // Shop keeper NPC (east of the plots): click to open the Shop.
+        // Shop keeper NPC at the east edge of the map: click to open the Seed Shop.
         {
           const keeper = new THREE.Group();
-          keeper.position.set(5.9, 0, -3.1);
-          keeper.rotation.y = 0.7;
+          keeper.position.set(13.7, 0, 0);
+          keeper.rotation.y = -Math.PI / 2 + 0.35;
           keeper.userData = { kind: "shopkeeper" };
           keeper.add(buildShopKeeper());
           const tag = emojiSprite("🛍️", 0.8);
