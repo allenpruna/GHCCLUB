@@ -401,6 +401,12 @@ button{cursor:pointer}
 .home-placeholder h3{margin:0;font-size:20.5px}
 .home-placeholder p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.55;max-width:320px}
 .home-ph-icon{font-size:40px;line-height:1}
+.lb-placeholder{gap:14px}
+.lb-tabs{display:flex;gap:6px;background:var(--chat);border:1px solid var(--border);border-radius:99px;padding:4px}
+.lb-tab{background:transparent;border:0;border-radius:99px;padding:7px 14px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;transition:all .2s}
+.lb-tab:hover{color:var(--text)}
+.lb-tab.active{background:var(--accent);color:#06281b;font-weight:700}
+.lb-body{display:flex;flex-direction:column;align-items:center;gap:8px;animation:msgin .3s ease both}
 .channel-card{position:relative;overflow:hidden;text-align:left;background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px 18px 16px 20px;display:flex;flex-direction:row;align-items:center;gap:16px;width:100%;color:var(--text);transition:border-color .15s,transform .15s,box-shadow .15s}
 .channel-card:hover{border-color:#3a4556;transform:translateY(-2px)}
 .channel-card:not(.locked){border-color:#2f6b4a;box-shadow:0 0 0 1px #2f6b4a33,0 0 14px #22c55e22}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type Channel, type Notif } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
@@ -27,6 +27,12 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
 
 export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
+  const [lbTab, setLbTab] = useState(0); // 0 = Top Players, 1 = Top Gamblers
+  // Auto-switch leaderboard tabs every 10s (manual click restarts the countdown).
+  useEffect(() => {
+    const t = setInterval(() => setLbTab((v) => (v === 0 ? 1 : 0)), 10_000);
+    return () => clearInterval(t);
+  }, [lbTab]);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const sorted = [...channels].sort((a, b) => a.required_exp - b.required_exp);
@@ -145,10 +151,16 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
 
           <aside className="home-side" aria-label="Leaderboards">
             <div className="home-sec-title">LEADERBOARDS</div>
-            <div className="home-placeholder">
-              <div className="home-ph-icon" aria-hidden>🏆</div>
-              <h3>Feature coming soon</h3>
-              <p>Leaderboards are on the way.</p>
+            <div className="home-placeholder lb-placeholder">
+              <div className="lb-tabs" role="tablist" aria-label="Leaderboard categories">
+                <button type="button" role="tab" aria-selected={lbTab === 0} className={`lb-tab${lbTab === 0 ? " active" : ""}`} onClick={() => setLbTab(0)}>Top Players</button>
+                <button type="button" role="tab" aria-selected={lbTab === 1} className={`lb-tab${lbTab === 1 ? " active" : ""}`} onClick={() => setLbTab(1)}>Top Gamblers</button>
+              </div>
+              <div className="lb-body" role="tabpanel" key={lbTab}>
+                <div className="home-ph-icon" aria-hidden>🏆</div>
+                <h3>Feature coming soon</h3>
+                <p>Leaderboards are on the way.</p>
+              </div>
             </div>
           </aside>
         </div>
