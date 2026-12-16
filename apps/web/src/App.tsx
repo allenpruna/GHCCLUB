@@ -608,8 +608,6 @@ export default function App() {
           <HomePage me={me} channels={channels} channelUsers={channelUsers}
             onEnter={(c) => selectChannel(c)} onLocked={(c) => setLockedView(c)}
             onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onLogout={() => void handleLogout()}
-            onWordsmith={() => openWordsmith(null)}
-            onColorGame={() => openColorGame(null)}
             notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
         )}
         {inVoice && (

@@ -9,8 +9,6 @@ interface Props {
   onEnter: (c: Channel) => void; onLocked: (c: Channel) => void;
   onProfile: () => void; onSettings: () => void; onLogout: () => void;
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
-  onWordsmith?: () => void;
-  onColorGame?: () => void;
 }
 
 export function AvatarStack({ users, max = 5 }: { users: { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]; max?: number }) {
@@ -27,7 +25,7 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
   );
 }
 
-export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications, onWordsmith, onColorGame }: Props) {
+export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
   const [showNotifs, setShowNotifs] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
@@ -145,27 +143,12 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
             </div>
           </section>
 
-          <aside className="home-side" aria-label="Games">
-            <div className="home-sec-title">GAMES</div>
-            <div className="home-placeholder" style={{ minHeight: "auto", padding: "20px 24px" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                <button className="mini-btn" style={{ width: "100%", textAlign: "left", padding: "16px", display: "flex", alignItems: "center", gap: 12, background: "var(--panel)", border: "1px solid var(--border)" }} onClick={onWordsmith}>
-                  <span className="home-ph-icon" aria-hidden>⌨️</span>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: "16px" }}>Wordsmith</h3>
-                    <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: "13px" }}>Challenge others in a fast typing race.</p>
-                  </div>
-                </button>
-                {onColorGame && (
-                  <button className="mini-btn" style={{ width: "100%", textAlign: "left", padding: "16px", display: "flex", alignItems: "center", gap: 12, background: "var(--panel)", border: "1px solid var(--border)" }} onClick={onColorGame}>
-                    <span className="home-ph-icon" aria-hidden>🎨</span>
-                    <div>
-                      <h3 style={{ margin: 0, fontSize: "16px" }}>Color Game</h3>
-                      <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: "13px" }}>Bet on colors, roll 3 dice, win EXP!</p>
-                    </div>
-                  </button>
-                )}
-              </div>
+          <aside className="home-side" aria-label="Leaderboards">
+            <div className="home-sec-title">LEADERBOARDS</div>
+            <div className="home-placeholder">
+              <div className="home-ph-icon" aria-hidden>🏆</div>
+              <h3>Feature coming soon</h3>
+              <p>Leaderboards are on the way.</p>
             </div>
           </aside>
         </div>
