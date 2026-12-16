@@ -449,9 +449,10 @@ function grayify(root: THREE.Object3D) {
 export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClose }: Props) {
   const [farm, setFarm] = useState<any | null>(null);
   const [viewingId, setViewingId] = useState<string>(me.id);
-  const [panel, setPanel] = useState<null | "shop" | "bag" | "decorations">(null);
+  const [panel, setPanel] = useState<null | "shop" | "bag" | "decorations" | "seedshop" | "landscapeshop">(null);
   const [bagSelected, setBagSelected] = useState<string | null>(null);
   const [placingEggId, setPlacingEggId] = useState<string | null>(null);
+  const [shopTab, setShopTab] = useState<"eggs" | "seeds" | "decor">("eggs");
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingUnlock, setPendingUnlock] = useState<null | { kind: "plot"; index: number; cost: number; buildMs: number }>(null);
   const [now, setNow] = useState(Date.now());
@@ -843,7 +844,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       } else if (node.userData.kind === "egg_dealer") {
         setPanel("shop");
       } else if (node.userData.kind === "landscape_architect") {
-        setPanel("decorations");
+        setPanel("landscapeshop");
       } else if (node.userData.kind === "egg") {
         const e = (f.eggs ?? {})[node.userData.eggId];
         if (!e || !mine) return;
@@ -1037,10 +1038,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     : [];
   const bagTotal = farm ? bagEntries.reduce((s, e) => s + e.price * Number(farm.bag?.[e.itemId] ?? 0), 0) : 0;
   const eggResetsAt: number | null = farm?.eggShop?.resetsAt ?? null;
+  const seedResetsAt: number | null = farm?.seedShop?.resetsAt ?? null;
 
   useEffect(() => {
     if (panel === "shop" && eggResetsAt && now >= eggResetsAt && wsOpen) sendWS({ type: "farm_get_state", ownerId: me.id });
-  }, [now, panel, eggResetsAt]);
+    if (panel === "seedshop" && seedResetsAt && now >= seedResetsAt && wsOpen) sendWS({ type: "farm_get_state", ownerId: me.id });
+  }, [now, panel, eggResetsAt, seedResetsAt]);
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -1095,39 +1098,93 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           {isMine && panel === "shop" && (
             <div className="farm-panel">
               <div className="farm-tabs">
-                <button className="farm-tab sel">🥚 Egg Dealer</button>
+                <button className={`farm-tab${shopTab === "eggs" ? " sel" : ""}`} onClick={() => setShopTab("eggs")}>🥚 Egg Dealer</button>
+                <button className={`farm-tab${shopTab === "seeds" ? " sel" : ""}`} onClick={() => setShopTab("seeds")}>🌱 Seeds</button>
+                <button className={`farm-tab${shopTab === "decor" ? " sel" : ""}`} onClick={() => setShopTab("decor")}>🏗️ Decorations</button>
                 <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
               </div>
 
-              <div className="farm-shop-title">Eggs — buy from the Egg Dealer, then place on your farm. One per rarity at a time.</div>
-              <div className="farm-seed-timer">⏳ Restocks in <span className="farm-timer-value">{fmtDuration(Math.max(0, (farm.eggShop?.resetsAt ?? now) - now))}</span></div>
-              <div className="farm-seeds">
-                {(farm.eggShop?.listings ?? []).length === 0 ? (
-                  <div className="farm-hint">Nothing on the shelf right now — check back after the restock.</div>
-                ) : (
-                  (farm.eggShop?.listings ?? []).map((l: any) => {
-                    const e = EGGS[l.eggId];
-                    if (!e) return null;
-                    return (
-                      <div key={l.eggId} className="farm-seed-row">
-                        <span className="farm-seed-emoji">{e.emoji}</span>
-                        <div className="farm-seed-row-info">
-                          <span className="farm-seed-row-name">{e.name}</span>
-                          <span className="farm-seed-row-meta">×{l.qty} · {l.pricePerEgg} EXP/egg</span>
-                          <span className="farm-hint">hatches in {fmtDuration(e.hatchMs)}</span>
-                        </div>
-                        <button
-                          className={`farm-mini-btn collect farm-seed-buy${l.bought ? " bought" : ""}`}
-                          disabled={!!l.bought}
-                          onClick={() => sendWS({ type: "farm_buy_egg", eggId: l.eggId })}
-                        >
-                          {l.bought ? "✓ Bought" : `Buy · ${l.totalPrice} EXP`}
-                        </button>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+              {shopTab === "eggs" && (
+                <>
+                  <div className="farm-shop-title">Eggs — buy from the Egg Dealer, then place on your farm. One per rarity at a time.</div>
+                  <div className="farm-seed-timer">⏳ Restocks in <span className="farm-timer-value">{fmtDuration(Math.max(0, (farm.eggShop?.resetsAt ?? now) - now))}</span></div>
+                  <div className="farm-seeds">
+                    {(farm.eggShop?.listings ?? []).length === 0 ? (
+                      <div className="farm-hint">Nothing on the shelf right now — check back after the restock.</div>
+                    ) : (
+                      (farm.eggShop?.listings ?? []).map((l: any) => {
+                        const e = EGGS[l.eggId];
+                        if (!e) return null;
+                        return (
+                          <div key={l.eggId} className="farm-seed-row">
+                            <span className="farm-seed-emoji">{e.emoji}</span>
+                            <div className="farm-seed-row-info">
+                              <span className="farm-seed-row-name">{e.name}</span>
+                              <span className="farm-seed-row-meta">×{l.qty} · {l.pricePerEgg} EXP/egg</span>
+                              <span className="farm-hint">hatches in {fmtDuration(e.hatchMs)}</span>
+                            </div>
+                            <button
+                              className={`farm-mini-btn collect farm-seed-buy${l.bought ? " bought" : ""}`}
+                              disabled={!!l.bought}
+                              onClick={() => sendWS({ type: "farm_buy_egg", eggId: l.eggId })}
+                            >
+                              {l.bought ? "✓ Bought" : `Buy · ${l.totalPrice} EXP`}
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+
+              {shopTab === "seeds" && (
+                <>
+                  <div className="farm-shop-title">Seeds — bought seeds go to your 🎒 Bag.</div>
+                  <div className="farm-seed-timer">⏳ Restocks in <span className="farm-timer-value">{fmtDuration(Math.max(0, (farm.seedShop?.resetsAt ?? now) - now))}</span></div>
+                  <div className="farm-seed-shop-list">
+                    {(farm.seedShop?.listings ?? []).length === 0 ? (
+                      <div className="farm-hint">Nothing on the shelf right now — check back after the restock.</div>
+                    ) : (
+                      (farm.seedShop?.listings ?? []).map((l: any) => {
+                        const s = SEEDS[l.seedId];
+                        if (!s) return null;
+                        return (
+                          <div key={l.seedId} className="farm-seed-row">
+                            <span className="farm-seed-emoji">{s.emoji}</span>
+                            <div className="farm-seed-row-info">
+                              <span className="farm-seed-row-name">{s.name}</span>
+                              <span className="farm-seed-row-meta">{s.spawnLabel} spawn · ×{l.qty} seeds · {l.pricePerSeed} EXP/seed</span>
+                            </div>
+                            <button
+                              className={`farm-mini-btn collect farm-seed-buy${l.bought ? " bought" : ""}`}
+                              disabled={!!l.bought}
+                              onClick={() => sendWS({ type: "farm_buy_seed", seedId: l.seedId })}
+                            >
+                              {l.bought ? "✓ Bought" : `Buy · ${l.totalPrice} EXP`}
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+
+              {shopTab === "decor" && farm && (
+                <>
+                  <div className="farm-shop-title">Decorations — bought items appear on the farm; drag to place them.</div>
+                  <div className="farm-seeds">
+                    {Object.entries(DECORATIONS).map(([id, d]) => (
+                      <button key={id} className="farm-seed" onClick={() => sendWS({ type: "farm_buy_decoration", decorationId: id })}>
+                        <span className="farm-seed-emoji">{d.emoji}</span>
+                        <span className="farm-seed-name">{d.name}</span>
+                        <span className="farm-seed-meta">{d.cost} EXP</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -1236,6 +1293,38 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                       <span className="farm-seed-meta">{d.cost} EXP</span>
                     </button>
                   ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isMine && panel === "landscapeshop" && farm && (
+            <div className="farm-panel farm-bag-panel">
+              <div className="farm-panel-head">
+                <div className="farm-shop-title">🏗️ Ground Shop — click a skin to buy (500 EXP) or select (owned).</div>
+                <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
+              </div>
+              <div className="farm-bag-scroll">
+                <div className="farm-landscape-grid">
+                  {Object.entries(LANDSCAPES).map(([id, l]) => {
+                    const owned = farm.ownedLandscapes?.includes(id) ?? id === "dirt";
+                    const current = farm.currentLandscape === id;
+                    return (
+                      <div key={id} className={`farm-landscape-card${owned ? " owned" : ""}${current ? " current" : ""}`}>
+                        <span className="farm-landscape-emoji">{l.emoji}</span>
+                        <span className="farm-landscape-name">{l.name}</span>
+                        {owned ? (
+                          current ? (
+                            <span className="farm-landscape-status">✓ Active</span>
+                          ) : (
+                            <button className="farm-mini-btn farm-landscape-select" onClick={() => sendWS({ type: "farm_select_landscape", landscapeId: id })}>Select</button>
+                          )
+                        ) : (
+                          <button className="farm-mini-btn collect farm-landscape-buy" onClick={() => sendWS({ type: "farm_buy_landscape", landscapeId: id })}>Buy · {l.price} EXP</button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
