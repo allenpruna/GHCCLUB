@@ -6,15 +6,12 @@ import { awardExp } from "./exp.js";
 /**
  * Farmville-lite farming (server-authoritative, DB-backed).
  *
- * One global farm per user. Seeds, animals, decorations and expansions cost
- * EXP. Harvested crops go into the bag (stacked per type) and are sold from
- * there for EXP; animal products pay EXP directly on collect. All movements
- * use own `farm_*` ledger reasons so the game leaderboards are unaffected.
- * Growth is lazy: crops/animals store a ready-at timestamp and maturity is
- * computed on read, so restarts and deploys never disturb a growing farm.
- * Watering halves the remaining grow time; visitors can water another
- * player's crops (once per planting) for a small EXP reward. Every EXP
- * movement carries a dedupe key.
+ * Crops, seeds, decorations, landscapes: as before.
+ * Pets/pens are REMOVED. Replaced by an Egg Dealer: buy eggs (basic/exotic/mystic),
+ * place one egg per rarity on the farm, wait for it to hatch, then collect the pet
+ * for EXP. Pets generate EXP per minute; uncollected EXP decays 1% per minute.
+ * Growth is lazy: eggs store a ready-at timestamp; maturity is computed on read.
+ * Every EXP movement carries a dedupe key.
  */
 
 interface CropDef { name: string; emoji: string; seedCost: number; qty: number; unitPrice: number; growMs: number }
@@ -34,7 +31,7 @@ export const CROPS: Record<string, CropDef> = {
   cocoa: { name: "Cocoa Bean", emoji: "🫘", seedCost: 400, qty: 1, unitPrice: 750, growMs: 30 * 60_000 },
 };
 
-/** Seed-shop catalog (Shop Keeper): each type spawns per 5-min restock at its rate with a rolled seed count. Bought seeds sit in the bag as `<cropId>_seed` and are consumed on plant. */
+/** Seed-shop catalog (Shop Keeper): each type spawns per 5-min restock at its rate with a rolled seed count. */
 export interface SeedDef { name: string; emoji: string; shopPrice: number; spawnRate: number; minSeeds: number; maxSeeds: number }
 export const SEEDS: Record<string, SeedDef> = {
   sprout: { name: "Sprout", emoji: "🌱", shopPrice: 5, spawnRate: 1, minSeeds: 1, maxSeeds: 5 },
@@ -49,6 +46,7 @@ export const SEEDS: Record<string, SeedDef> = {
   cocoa: { name: "Cocoa Bean", emoji: "🫘", shopPrice: 400, spawnRate: 0.02, minSeeds: 1, maxSeeds: 1 },
 };
 export const SEED_SHOP_WINDOW_MS = 5 * 60_000;
+
 /** Landscape/ground skins: default dirt is free; others purchasable. */
 export interface LandscapeDef { id: string; name: string; emoji: string; price: number; color: number; roughness?: number; metalness?: number }
 export const LANDSCAPES: Record<string, LandscapeDef> = {
@@ -57,6 +55,70 @@ export const LANDSCAPES: Record<string, LandscapeDef> = {
   cement: { id: "cement", name: "Cement", emoji: "⬜", price: 500, color: 0x9aa0a3, roughness: 0.85, metalness: 0.15 },
   barn: { id: "barn", name: "Barn Floor", emoji: "🪵", price: 500, color: 0x8a5f3c, roughness: 0.98 },
 };
+
+/** ============ EGG DEALER ============ */
+
+export interface EggDef { id: string; name: string; emoji: string; price: number; hatchMs: number; spawnRate: number; hatchTable: Array<{ petId: string; chance: number }>; qty3Chance: number }
+export const EGGS: Record<string, EggDef> = {
+  basic: {
+    id: "basic", name: "Basic Egg", emoji: "🥚", price: 25, hatchMs: 30 * 60_000,
+    spawnRate: 0.80, qty3Chance: 0,
+    hatchTable: [
+      { petId: "cat", chance: 0.03 },
+      { petId: "dog", chance: 0.10 },
+      { petId: "chicken", chance: 0.87 },
+    ],
+  },
+  exotic: {
+    id: "exotic", name: "Exotic Egg", emoji: "🥚", price: 100, hatchMs: 4 * 60 * 60_000,
+    spawnRate: 0.35, qty3Chance: 0.35,
+    hatchTable: [
+      { petId: "pig", chance: 0.87 },
+      { petId: "sheep", chance: 0.10 },
+      { petId: "cow", chance: 0.03 },
+    ],
+  },
+  mystic: {
+    id: "mystic", name: "Mystic Egg", emoji: "🥚", price: 500, hatchMs: 24 * 60 * 60_000,
+    spawnRate: 0.25, qty3Chance: 0.25,
+    hatchTable: [
+      { petId: "turkey", chance: 0.87 },
+      { petId: "alpaca", chance: 0.10 },
+      { petId: "peacock", chance: 0.03 },
+    ],
+  },
+};
+export const EGG_SHOP_WINDOW_MS = 30 * 60_000;
+
+export interface PetDef { id: string; name: string; emoji: string; baseExpPerMin: number }
+export const PETS: Record<string, PetDef> = {
+  cat: { id: "cat", name: "Cat", emoji: "🐱", baseExpPerMin: 5 },
+  dog: { id: "dog", name: "Dog", emoji: "🐶", baseExpPerMin: 6 },
+  chicken: { id: "chicken", name: "Chicken", emoji: "🐔", baseExpPerMin: 5 },
+  pig: { id: "pig", name: "Pig", emoji: "🐖", baseExpPerMin: 8 },
+  sheep: { id: "sheep", name: "Sheep", emoji: "🐑", baseExpPerMin: 7 },
+  cow: { id: "cow", name: "Cow", emoji: "🐄", baseExpPerMin: 10 },
+  turkey: { id: "turkey", name: "Turkey", emoji: "🦃", baseExpPerMin: 6 },
+  alpaca: { id: "alpaca", name: "Alpaca", emoji: "🦙", baseExpPerMin: 8 },
+  peacock: { id: "peacock", name: "Peacock", emoji: "🦚", baseExpPerMin: 12 },
+};
+
+export const PET_SIZES: Array<{ id: string; label: string; chance: number }> = [
+  { id: "very_small", label: "Very Small", chance: 0.15 },
+  { id: "small", label: "Small", chance: 0.25 },
+  { id: "normal", label: "Normal", chance: 0.40 },
+  { id: "large", label: "Large", chance: 0.15 },
+  { id: "extra_large", label: "Extra Large", chance: 0.05 },
+];
+
+export interface PetRarityDef { id: string; suffix: string; label: string; chance: number; expMult: number }
+export const PET_RARITIES: PetRarityDef[] = [
+  { id: "normal", suffix: "", label: "Normal", chance: 0.929, expMult: 1.00 },
+  { id: "gold", suffix: "_gold", label: "Gold", chance: 0.05, expMult: 1.25 },
+  { id: "ethereal", suffix: "_ethereal", label: "Ethereal", chance: 0.02, expMult: 1.50 },
+  { id: "godsent", suffix: "_godsent", label: "Godsent", chance: 0.001, expMult: 2.00 },
+];
+
 function seededRand(str: string): () => number {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -68,9 +130,11 @@ function seededRand(str: string): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
 export function seedShopWindowStart(now = Date.now()): number {
   return Math.floor(now / SEED_SHOP_WINDOW_MS) * SEED_SHOP_WINDOW_MS;
 }
+
 /** Deterministic listings for a restock window — same for everyone, recomputed to validate buys. */
 export function seedShopListings(windowStart: number): Array<{ seedId: string; qty: number; pricePerSeed: number; totalPrice: number }> {
   const out: Array<{ seedId: string; qty: number; pricePerSeed: number; totalPrice: number }> = [];
@@ -83,6 +147,71 @@ export function seedShopListings(windowStart: number): Array<{ seedId: string; q
   return out;
 }
 
+export function eggShopWindowStart(now = Date.now()): number {
+  return Math.floor(now / EGG_SHOP_WINDOW_MS) * EGG_SHOP_WINDOW_MS;
+}
+
+/** Deterministic egg listings for a restock window. */
+export function eggShopListings(windowStart: number): Array<{ eggId: string; qty: number; pricePerEgg: number; totalPrice: number }> {
+  const out: Array<{ eggId: string; qty: number; pricePerEgg: number; totalPrice: number }> = [];
+  for (const [eggId, e] of Object.entries(EGGS)) {
+    const rnd = seededRand(`${windowStart}:egg:${eggId}`);
+    if (rnd() > e.spawnRate) continue;
+    let qty: number;
+    if (e.qty3Chance > 0 && rnd() < e.qty3Chance) {
+      qty = 3;
+    } else {
+      qty = 1 + Math.floor(rnd() * 2);
+    }
+    out.push({ eggId, qty, pricePerEgg: e.price, totalPrice: e.price * qty });
+  }
+  return out;
+}
+
+/** Roll which pet hatches from an egg type, per its hatch table. */
+export function rollPet(eggId: string): string {
+  const egg = EGGS[eggId];
+  if (!egg) throw new Error("Unknown egg type.");
+  const rnd = Math.random();
+  let cum = 0;
+  for (const entry of egg.hatchTable) {
+    cum += entry.chance;
+    if (rnd < cum) return entry.petId;
+  }
+  return egg.hatchTable[egg.hatchTable.length - 1].petId;
+}
+
+/** Roll a pet size. Normal has the highest rate; very small / extra large diminish. */
+export function rollPetSize(): string {
+  const rnd = Math.random();
+  let cum = 0;
+  for (const s of PET_SIZES) {
+    cum += s.chance;
+    if (rnd < cum) return s.id;
+  }
+  return "normal";
+}
+
+/** Roll pet rarity. Normal default; gold/ethereal/godsent boost EXP per minute. */
+export function rollPetRarity(): PetRarityDef {
+  const rnd = Math.random();
+  let cum = 0;
+  for (const r of PET_RARITIES) {
+    cum += r.chance;
+    if (rnd < cum) return r;
+  }
+  return PET_RARITIES[0];
+}
+
+/** Compute collectable EXP for a hatched pet: base * minutes * rarityMult * 0.99^minutes (1% decay/min). */
+export function computePetExp(baseExpPerMin: number, rarityMult: number, minutesSinceHatch: number): number {
+  const m = Math.max(0, Math.floor(minutesSinceHatch));
+  if (m < 1) return 0;
+  const raw = m * baseExpPerMin * rarityMult;
+  const decay = Math.pow(0.99, m);
+  return Math.floor(raw * decay);
+}
+
 /** Harvest rarity rolls (per unit): default 76.99% ×1, gold 20% ×2, ethereal 3% ×10, godsent 0.01% ×100. Bag stacks are keyed by crop + rarity suffix. */
 export interface RarityDef { id: string; suffix: string; priceMult: number }
 export const RARITIES: RarityDef[] = [
@@ -91,17 +220,19 @@ export const RARITIES: RarityDef[] = [
   { id: "ethereal", suffix: "_ethereal", priceMult: 10 },
   { id: "godsent", suffix: "_godsent", priceMult: 100 },
 ];
-export const WATER_BOOST_COST = 5; // EXP per boost watering
-export const WATER_BOOST_MAX = 1; // one boost watering per crop (+0.01% rarity shift)
+export const WATER_BOOST_COST = 5;
+export const WATER_BOOST_MAX = 1;
 export function rollRarity(boost = 0): RarityDef {
-  const shift = Math.min(Math.max(boost, 0), WATER_BOOST_MAX) * 0.0001; // +0.01% per watering
+  const shift = Math.min(Math.max(boost, 0), WATER_BOOST_MAX) * 0.0001;
   const roll = Math.random();
-  if (roll < 0.0001 + shift) return RARITIES[3]; // godsent 0.01%
-  if (roll < 0.0301 + shift) return RARITIES[2]; // ethereal 3%
-  if (roll < 0.2301 + shift) return RARITIES[1]; // gold 20%
-  return RARITIES[0]; // default 76.99%
+  if (roll < 0.0001 + shift) return RARITIES[3];
+  if (roll < 0.0301 + shift) return RARITIES[2];
+  if (roll < 0.2301 + shift) return RARITIES[1];
+  return RARITIES[0];
 }
 export function parseBagItem(itemId: string): { unitPrice: number; rarity: RarityDef } | null {
+  // Eggs are placed, not sold.
+  if (itemId.startsWith("egg_")) return null;
   let base = itemId;
   let rarity = RARITIES[0];
   for (const r of RARITIES) {
@@ -109,20 +240,8 @@ export function parseBagItem(itemId: string): { unitPrice: number; rarity: Rarit
   }
   const crop = CROPS[base];
   if (crop) return { unitPrice: crop.unitPrice, rarity };
-  for (const a of Object.values(ANIMALS)) {
-    if (a.productId === base) return { unitPrice: a.productValue, rarity };
-  }
   return null;
 }
-
-interface AnimalDef { name: string; emoji: string; cost: number; productId: string; productName: string; productEmoji: string; productValue: number; intervalMs: number }
-export const ANIMALS: Record<string, AnimalDef> = {
-  chicken: { name: "Chicken", emoji: "🐔", cost: 50, productId: "eggs", productName: "Eggs", productEmoji: "🥚", productValue: 26, intervalMs: 10 * 60_000 },
-  cow: { name: "Cow", emoji: "🐄", cost: 200, productId: "milk", productName: "Milk", productEmoji: "🥛", productValue: 95, intervalMs: 30 * 60_000 },
-  pig: { name: "Pig", emoji: "🐖", cost: 500, productId: "truffle", productName: "Truffle", productEmoji: "🍄", productValue: 270, intervalMs: 60 * 60_000 },
-  horse: { name: "Horse", emoji: "🐎", cost: 750, productId: "horseshoe", productName: "Lucky Horseshoe", productEmoji: "🍀", productValue: 430, intervalMs: 90 * 60_000 },
-  sheep: { name: "Sheep", emoji: "🐑", cost: 350, productId: "wool", productName: "Wool", productEmoji: "🧶", productValue: 180, intervalMs: 45 * 60_000 },
-};
 
 interface DecoDef { name: string; emoji: string; cost: number }
 export const DECORATIONS: Record<string, DecoDef> = {
@@ -133,9 +252,7 @@ export const DECORATIONS: Record<string, DecoDef> = {
   statue: { name: "Golden Statue", emoji: "🗿", cost: 300 },
 };
 
-/** Decorations are placed instances the owner can drag around the farm. */
 export interface DecoInstance { x: number; z: number }
-/** Bounds of the (extended) dirt farm patch decorations can be placed on. */
 const DECO_BOUNDS = { minX: -11.5, maxX: 14.5, minZ: -7.4, maxZ: 7.4 };
 function defaultDecoPos(slot: number): DecoInstance {
   const row = Math.floor(slot / 4), col = slot % 4;
@@ -148,7 +265,6 @@ function clampDecoPos(x: number, z: number): DecoInstance {
     z: r2(Math.min(DECO_BOUNDS.maxZ, Math.max(DECO_BOUNDS.minZ, z))),
   };
 }
-/** Normalize stored decorations to instance arrays (legacy shape was {id: count}). */
 function normalizeDecorations(raw: any): Record<string, DecoInstance[]> {
   const out: Record<string, DecoInstance[]> = {};
   let slot = 0;
@@ -170,52 +286,11 @@ function normalizeDecorations(raw: any): Record<string, DecoInstance[]> {
   return out;
 }
 
-export interface HomePlacement { x: number; z: number; rot: number }
-/** Default placements mirror the client's west-side homes strip, facing the field. */
-const DEFAULT_HOME_LAYOUT: HomePlacement[] = Array.from({ length: 6 }, (_, s) => ({
-  x: s % 2 === 0 ? -8.6 : -5.3,
-  z: -4.7 + Math.floor(s / 2) * 3.7,
-  rot: Math.PI / 2,
-}));
-function normalizeRot(v: any): number {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return Math.PI / 2;
-  const twoPi = Math.PI * 2;
-  return Math.round((((n % twoPi) + twoPi) % twoPi) * 100) / 100;
-}
-/** Per-slot home placements (position + rotation), defaults merged under stored values. */
-function normalizeHomeLayout(raw: any): Record<string, HomePlacement> {
-  const out: Record<string, HomePlacement> = {};
-  for (let s = 0; s < ANIMAL_SLOTS; s++) {
-    const v = raw?.[String(s)];
-    const x = Number(v?.x), z = Number(v?.z);
-    out[String(s)] = Number.isFinite(x) && Number.isFinite(z)
-      ? { ...clampDecoPos(x, z), rot: normalizeRot(v?.rot) }
-      : { ...DEFAULT_HOME_LAYOUT[s] };
-  }
-  return out;
-}
-
 export const PLOT_COUNT = 9;
 export const START_PLOTS = 2;
-const PLOT_UNLOCK_COSTS = [40, 80, 120, 160, 200, 240, 280]; // plots 2..8 (+40 EXP each)
-const OLD_PLOT_UNLOCK_COSTS = [25, 50, 85, 130, 190, 270, 380, 520, 700, 950]; // legacy plots 6..15 (reconcile refunds)
-export const ANIMAL_SLOTS = 7;
-export const START_ANIMAL_SLOTS = 1;
-const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900, 1400, 2000]; // slots 1..6
-/** Construction time after paying an unlock: plot 30m; pens by slot — pig pen 5h, coop 1h, horse den 12h, pig pen 5h, cow pasture 8h, sheep pen 10h. */
+const PLOT_UNLOCK_COSTS = [40, 80, 120, 160, 200, 240, 280];
+const OLD_PLOT_UNLOCK_COSTS = [25, 50, 85, 130, 190, 270, 380, 520, 700, 950];
 export const PLOT_BUILD_MS = 30 * 60_000;
-export const PEN_BUILD_MS: Record<number, number> = {
-  1: 5 * 60 * 60_000,
-  2: 1 * 60 * 60_000,
-  3: 12 * 60 * 60_000,
-  4: 5 * 60 * 60_000,
-  5: 8 * 60 * 60_000,
-  6: 10 * 60 * 60_000,
-};
-/** Which animal lives in each housing slot: coop, pig pen, coop, horse den, pig pen, cow pasture, sheep pen. */
-export const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow", "sheep"];
-export const HOME_NAMES = ["Chicken Coop", "Pig Pen", "Chicken Coop", "Horse Den", "Pig Pen", "Cow Pasture", "Sheep Pen"];
 const WATER_REWARD = 2;
 
 function toMs(v: any): number | null {
@@ -232,14 +307,13 @@ function pushExp(userId: string, r?: { exp: number; level: number }) {
   if (r) hub.broadcastUser(userId, { type: "exp", exp: r.exp, level: r.level, awarded: 0, leveledUp: false, unlocked: [] });
 }
 
-/** Apply a signed EXP delta for a user whose row the caller already locked (FOR UPDATE). */
 async function adjustLocked(c: any, userId: string, amount: number, reason: string, dedupeKey: string) {
   const locked = (await c.query(`SELECT exp, level FROM users WHERE id = $1 FOR UPDATE`, [userId])).rows[0];
   if (!locked) throw new Error("User not found.");
   const ins = await c.query(
     `INSERT INTO experience_transactions(user_id,amount,reason,dedupe_key) VALUES($1,$2,$3,$4)
      ON CONFLICT (dedupe_key) DO NOTHING`, [userId, amount, reason, dedupeKey]);
-  if ((ins.rowCount ?? 0) === 0) return { exp: locked.exp, level: locked.level }; // already applied earlier
+  if ((ins.rowCount ?? 0) === 0) return { exp: locked.exp, level: locked.level };
   const newExp = locked.exp + amount;
   if (newExp < 0) throw Object.assign(new Error("INSUFFICIENT_EXP"), { code: "INSUFFICIENT_EXP" });
   const lvl = levelForExp(newExp);
@@ -251,32 +325,19 @@ async function adjustLocked(c: any, userId: string, amount: number, reason: stri
   return { exp: newExp, level: lvl.level };
 }
 
-/** Create the user's farm rows on first use (state + all plot/pens slots). */
 async function ensureFarm(userId: string): Promise<void> {
   await q(
-    `INSERT INTO farm_state(user_id, unlocked_plots, unlocked_animal_slots, layout_v2) VALUES($1,$2,$3,true) ON CONFLICT DO NOTHING`,
-    [userId, START_PLOTS, START_ANIMAL_SLOTS]);
+    `INSERT INTO farm_state(user_id, unlocked_plots, unlocked_animal_slots, layout_v2, decorations, owned_landscapes, current_landscape) VALUES($1,$2,$3,true,'{}','{}','dirt') ON CONFLICT DO NOTHING`,
+    [userId, START_PLOTS, 1]);
   await q(`INSERT INTO farm_plots(user_id,plot_index) SELECT $1, g FROM generate_series(0,$2) g ON CONFLICT DO NOTHING`,
     [userId, PLOT_COUNT - 1]);
-  await q(`INSERT INTO farm_animals(user_id,slot_index) SELECT $1, g FROM generate_series(0,$2) g ON CONFLICT DO NOTHING`,
-    [userId, ANIMAL_SLOTS - 1]);
 }
 
-/**
- * One-time layout migration: farms briefly had 16 plots / untyped pens.
- * Cap unlocks at the new 3x3 field (refunding legacy unlocks), clear crops
- * planted beyond it (refunding seeds), and re-home animals whose type no
- * longer matches their housing slot (full refund). Idempotent: once the
- * state matches the current layout there's nothing left to reconcile.
- */
 async function reconcileFarm(userId: string): Promise<Array<{ exp: number; level: number }>> {
   const pushes: Array<{ exp: number; level: number }> = [];
   try {
     const st = (await q(
       `SELECT unlocked_plots, unlocked_animal_slots, layout_v2 FROM farm_state WHERE user_id = $1`, [userId])).rows[0];
-    // One-time layout v2: only the 2 starter plots and the single starter coop
-    // stay unlocked; anything beyond is refunded (purchases at their ledger
-    // amount, crops at seed cost, animals at full price).
     if (st && !st.layout_v2) {
       if (st.unlocked_plots > START_PLOTS) {
         for (let idx = START_PLOTS; idx < Math.min(st.unlocked_plots, 16); idx++) {
@@ -294,18 +355,6 @@ async function reconcileFarm(userId: string): Promise<Array<{ exp: number; level
         if (crop) pushes.push(await awardExp(userId, crop.seedCost, "farm_plot_refund", `farm:plotreset:v2:${userId}:${r.plot_index}:${toMs(r.planted_at) ?? 0}`));
         await q(`UPDATE farm_plots SET crop_id = NULL, planted_at = NULL, ready_at = NULL, watered = false WHERE user_id = $1 AND plot_index = $2`,
           [userId, r.plot_index]);
-      }
-      if (st.unlocked_animal_slots > START_ANIMAL_SLOTS) {
-        const extraAnimals = (await q(
-          `SELECT slot_index, animal_id FROM farm_animals WHERE user_id = $1 AND slot_index >= $2 AND animal_id IS NOT NULL`,
-          [userId, START_ANIMAL_SLOTS])).rows;
-        for (const r of extraAnimals) {
-          const def = ANIMALS[r.animal_id];
-          if (def) pushes.push(await awardExp(userId, def.cost, "farm_animal_refund", `farm:housingrefund:v2:${userId}:${r.slot_index}:${r.animal_id}`));
-          await q(`UPDATE farm_animals SET animal_id = NULL, ready_at = NULL WHERE user_id = $1 AND slot_index = $2`,
-            [userId, r.slot_index]);
-        }
-        await q(`UPDATE farm_state SET unlocked_animal_slots = $2 WHERE user_id = $1`, [userId, START_ANIMAL_SLOTS]);
       }
       await q(`UPDATE farm_state SET layout_v2 = true WHERE user_id = $1`, [userId]);
     }
@@ -325,17 +374,7 @@ async function reconcileFarm(userId: string): Promise<Array<{ exp: number; level
       await q(`UPDATE farm_plots SET crop_id = NULL, planted_at = NULL, ready_at = NULL, watered = false WHERE user_id = $1 AND plot_index = $2`,
         [userId, r.plot_index]);
     }
-    const animals = (await q(
-      `SELECT slot_index, animal_id FROM farm_animals WHERE user_id = $1 AND animal_id IS NOT NULL`, [userId])).rows;
-    for (const r of animals) {
-      if (SLOT_ANIMALS[r.slot_index] !== r.animal_id) {
-        const def = ANIMALS[r.animal_id];
-        if (def) pushes.push(await awardExp(userId, def.cost, "farm_animal_refund", `farm:housingrefund:${userId}:${r.slot_index}:${r.animal_id}`));
-        await q(`UPDATE farm_animals SET animal_id = NULL, ready_at = NULL WHERE user_id = $1 AND slot_index = $2`,
-          [userId, r.slot_index]);
-      }
-    }
-  } catch { /* reconcile is best-effort; the snapshot still renders */ }
+  } catch { /* reconcile is best-effort */ }
   return pushes;
 }
 
@@ -344,13 +383,11 @@ async function snapshot(ownerId: string) {
   const pushes = await reconcileFarm(ownerId).catch(() => [] as Array<{ exp: number; level: number }>);
   for (const p of pushes) pushExp(ownerId, p);
   const st = (await q(
-    `SELECT f.unlocked_plots, f.unlocked_animal_slots, f.decorations, f.home_layout, f.owned_landscapes, f.current_landscape, u.username
+    `SELECT f.unlocked_plots, f.decorations, f.home_layout, f.owned_landscapes, f.current_landscape, u.username
      FROM farm_state f JOIN users u ON u.id = f.user_id WHERE f.user_id = $1`, [ownerId])).rows[0];
   if (!st) return null;
   const plots = (await q(
     `SELECT plot_index, crop_id, planted_at, ready_at, watered, unlock_ready_at, water_boost FROM farm_plots WHERE user_id = $1 AND plot_index < ${PLOT_COUNT} ORDER BY plot_index ASC`, [ownerId])).rows;
-  const animals = (await q(
-    `SELECT slot_index, animal_id, ready_at, unlock_ready_at FROM farm_animals WHERE user_id = $1 ORDER BY slot_index ASC`, [ownerId])).rows;
   const bagRows = (await q(
     `SELECT item_id, qty FROM farm_inventory WHERE user_id = $1 AND qty > 0`, [ownerId])).rows;
   const bag: Record<string, number> = {};
@@ -363,29 +400,52 @@ async function snapshot(ownerId: string) {
     windowStart, resetsAt: windowStart + SEED_SHOP_WINDOW_MS,
     listings: seedShopListings(windowStart).map((l) => ({ ...l, bought: boughtSet.has(l.seedId) })),
   };
+  // Egg shop
+  const eggWindowStart = eggShopWindowStart();
+  const eggBoughtRows = (await q(
+    `SELECT egg_type, qty FROM farm_egg_shop_buys WHERE user_id = $1 AND window_start = $2`, [ownerId, eggWindowStart])).rows;
+  const eggBoughtSet = new Set(eggBoughtRows.map((r: any) => String(r.egg_type)));
+  const eggShop = {
+    windowStart: eggWindowStart, resetsAt: eggWindowStart + EGG_SHOP_WINDOW_MS,
+    listings: eggShopListings(eggWindowStart).map((l) => ({ ...l, bought: eggBoughtSet.has(l.eggId) })),
+  };
+  // Placed eggs
+  const placedEggs = (await q(
+    `SELECT egg_type, pet_type, pet_size, pet_rarity, base_exp_per_min, placed_at, ready_at, x, z, collected, collected_at
+     FROM farm_placed_eggs WHERE user_id = $1`, [ownerId])).rows;
+  const eggs: Record<string, any> = {};
+  for (const r of placedEggs) {
+    eggs[r.egg_type] = {
+      petType: r.pet_type ?? null,
+      petSize: r.pet_size ?? null,
+      petRarity: r.pet_rarity ?? "normal",
+      baseExpPerMin: Number(r.base_exp_per_min ?? 5),
+      placedAt: toMs(r.placed_at) ?? 0,
+      readyAt: toMs(r.ready_at) ?? 0,
+      x: Number(r.x ?? 0),
+      z: Number(r.z ?? 0),
+      collected: !!r.collected,
+      collectedAt: toMs(r.collected_at) ?? null,
+    };
+  }
   return {
     ownerId, ownerUsername: st.username,
-    unlockedPlots: st.unlocked_plots, unlockedAnimalSlots: st.unlocked_animal_slots,
+    unlockedPlots: st.unlocked_plots,
     plots: plots.map((p: any) => ({
       index: p.plot_index, cropId: p.crop_id ?? null,
       plantedAt: toMs(p.planted_at), readyAt: toMs(p.ready_at), unlockReadyAt: toMs(p.unlock_ready_at), waterBoost: Number(p.water_boost ?? 0),
       watered: !!p.watered, unlocked: p.plot_index < st.unlocked_plots,
     })),
-    animals: animals.map((a: any) => ({
-      slot: a.slot_index, animalId: a.animal_id ?? null, readyAt: toMs(a.ready_at), unlockReadyAt: toMs(a.unlock_ready_at),
-      unlocked: a.slot_index < st.unlocked_animal_slots,
-      allowedAnimalId: SLOT_ANIMALS[a.slot_index] ?? null,
-    })),
-    decorations: normalizeDecorations(st.decorations),
-    homeLayout: normalizeHomeLayout(st.home_layout),
     bag,
     seedShop,
+    eggShop,
+    eggs,
+    decorations: normalizeDecorations(st.decorations),
     ownedLandscapes: Array.isArray(st.owned_landscapes) ? st.owned_landscapes : [],
     currentLandscape: st.current_landscape ?? "dirt",
   };
 }
 
-/** Send a fresh snapshot to the owner (all their conns) and, for cross-farm actions, the actor. */
 async function publishFarm(ownerId: string, actor?: Conn) {
   const farm = await snapshot(ownerId).catch(() => null);
   if (!farm) return;
@@ -410,7 +470,7 @@ export async function farmPlant(conn: Conn, msg: any): Promise<void> {
   const cropId = String(msg.cropId ?? "");
   const crop = CROPS[cropId];
   if (plotIndex === null || !crop) { farmError(conn, "Pick a valid plot and seed."); return; }
-  const fromBag = !!SEEDS[cropId]; // shop seeds are consumed from the bag; legacy crops still charge EXP
+  const fromBag = !!SEEDS[cropId];
   await ensureFarm(conn.userId).catch(() => {});
   let result: { exp: number; level: number } | undefined;
   try {
@@ -456,7 +516,6 @@ export async function farmHarvest(conn: Conn, msg: any): Promise<void> {
       const crop = CROPS[plot.crop_id];
       const readyMs = toMs(plot.ready_at);
       if (!crop || !readyMs || readyMs > Date.now()) throw new Error("That crop isn't ready yet.");
-      // Harvest goes into the bag (stacked by crop + rarity, rolled per unit); selling happens from the bag.
       const rolled = new Map<string, number>();
       for (let i = 0; i < crop.qty; i++) {
         const id = plot.crop_id + rollRarity(Number(plot.water_boost ?? 0)).suffix;
@@ -475,7 +534,6 @@ export async function farmHarvest(conn: Conn, msg: any): Promise<void> {
   await publishFarm(conn.userId, conn);
 }
 
-/** Sell bagged crops for EXP (1..all). Trading is reserved for a later feature. */
 export async function farmSellItem(conn: Conn, msg: any): Promise<void> {
   const itemId = String(msg.itemId ?? "");
   const parsed = parseBagItem(itemId);
@@ -501,7 +559,37 @@ export async function farmSellItem(conn: Conn, msg: any): Promise<void> {
   await publishFarm(conn.userId, conn);
 }
 
-/** Buy one seed-shop listing from the current 5-min restock; seeds go to the bag as `<cropId>_seed`. */
+export async function farmSellAll(conn: Conn): Promise<void> {
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
+      const rows = (await c.query(
+        `SELECT item_id, qty FROM farm_inventory WHERE user_id = $1 AND qty > 0 FOR UPDATE`, [conn.userId])).rows;
+      let total = 0;
+      let count = 0;
+      const parsedIds: string[] = [];
+      for (const r of rows) {
+        const parsed = parseBagItem(r.item_id);
+        if (!parsed) continue;
+        const qty = Number(r.qty);
+        total += qty * parsed.unitPrice * parsed.rarity.priceMult;
+        count += qty;
+        parsedIds.push(r.item_id);
+      }
+      if (count < 1) throw new Error("Your bag is empty.");
+      for (const itemId of parsedIds) {
+        await c.query(`UPDATE farm_inventory SET qty = 0 WHERE user_id = $1 AND item_id = $2`, [conn.userId, itemId]);
+      }
+      return adjustLocked(c, conn.userId, total, "farm_sell_all",
+        `farm:sellall:${conn.userId}:${Date.now()}`);
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not sell all."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
 export async function farmBuySeed(conn: Conn, msg: any): Promise<void> {
   const seedId = String(msg.seedId ?? "");
   const seed = SEEDS[seedId];
@@ -532,7 +620,6 @@ export async function farmBuySeed(conn: Conn, msg: any): Promise<void> {
   await publishFarm(conn.userId, conn);
 }
 
-/** Buy a landscape skin (500 EXP each). Once owned, can be selected anytime. */
 export async function farmBuyLandscape(conn: Conn, msg: any): Promise<void> {
   const landscapeId = String(msg.landscapeId ?? "");
   const landscape = LANDSCAPES[landscapeId];
@@ -556,7 +643,6 @@ export async function farmBuyLandscape(conn: Conn, msg: any): Promise<void> {
   await publishFarm(conn.userId, conn);
 }
 
-/** Switch current landscape to one the user owns. */
 export async function farmSelectLandscape(conn: Conn, msg: any): Promise<void> {
   const landscapeId = String(msg.landscapeId ?? "");
   const landscape = LANDSCAPES[landscapeId];
@@ -573,39 +659,6 @@ export async function farmSelectLandscape(conn: Conn, msg: any): Promise<void> {
   await publishFarm(conn.userId, conn);
 }
 
-/** Sell the entire bag in one transaction (all crops & animal products, rarity-priced). */
-export async function farmSellAll(conn: Conn): Promise<void> {
-  await ensureFarm(conn.userId).catch(() => {});
-  let result: { exp: number; level: number } | undefined;
-  try {
-    result = await withTx(async (c) => {
-      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
-      const rows = (await c.query(
-        `SELECT item_id, qty FROM farm_inventory WHERE user_id = $1 AND qty > 0 FOR UPDATE`, [conn.userId])).rows;
-      let total = 0;
-      let count = 0;
-      const parsedIds: string[] = [];
-      for (const r of rows) {
-        const parsed = parseBagItem(r.item_id);
-        if (!parsed) continue; // e.g. seed items are never sold
-        const qty = Number(r.qty);
-        total += qty * parsed.unitPrice * parsed.rarity.priceMult;
-        count += qty;
-        parsedIds.push(r.item_id);
-      }
-      if (count < 1) throw new Error("Your bag is empty.");
-      for (const itemId of parsedIds) {
-        await c.query(`UPDATE farm_inventory SET qty = 0 WHERE user_id = $1 AND item_id = $2`, [conn.userId, itemId]);
-      }
-      return adjustLocked(c, conn.userId, total, "farm_sell_all",
-        `farm:sellall:${conn.userId}:${Date.now()}`);
-    });
-  } catch (e: any) { farmError(conn, e?.message ?? "Could not sell all."); return; }
-  pushExp(conn.userId, result);
-  await publishFarm(conn.userId, conn);
-}
-
-/** Paid boost watering (own crop, watering-can mode): -1 EXP, +0.01% rarity shift on harvest. */
 export async function farmWaterBoost(conn: Conn, msg: any): Promise<void> {
   const plotIndex = validIndex(msg.plotIndex, PLOT_COUNT);
   if (plotIndex === null) { farmError(conn, "Invalid plot."); return; }
@@ -687,132 +740,111 @@ export async function farmUnlockPlot(conn: Conn, msg: any): Promise<void> {
   await publishFarm(conn.userId, conn);
 }
 
-export async function farmUnlockAnimalSlot(conn: Conn, msg: any): Promise<void> {
-  const slot = validIndex(msg.slotIndex, ANIMAL_SLOTS);
-  if (slot === null || slot < START_ANIMAL_SLOTS) { farmError(conn, "Invalid pen slot."); return; }
-  const cost = ANIMAL_UNLOCK_COSTS[slot - START_ANIMAL_SLOTS];
+/** ============ EGG DEALER HANDLERS ============ */
+
+/** Buy an egg from the Egg Dealer. Goes into the bag as `egg_<type>`. */
+export async function farmBuyEgg(conn: Conn, msg: any): Promise<void> {
+  const eggId = String(msg.eggId ?? "");
+  const egg = EGGS[eggId];
+  if (!egg) { farmError(conn, "Pick a valid egg."); return; }
   await ensureFarm(conn.userId).catch(() => {});
   let result: { exp: number; level: number } | undefined;
   try {
     result = await withTx(async (c) => {
       const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
       if (!locked) throw new Error("User not found.");
-      const st = (await c.query(`SELECT unlocked_animal_slots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
-      if (!st) throw new Error("Farm not found.");
-      if (slot < st.unlocked_animal_slots) throw new Error("That pen is already unlocked.");
-      if (slot > st.unlocked_animal_slots) throw new Error("Pens unlock in order — buy the next one first.");
-      if (locked.exp < cost) throw new Error(`Not enough EXP (need ${cost}, you have ${locked.exp}).`);
-      const r = await adjustLocked(c, conn.userId, -cost, "farm_animal_slot", `farm:unlock:pen:${conn.userId}:${slot}`);
-      await c.query(`UPDATE farm_state SET unlocked_animal_slots = unlocked_animal_slots + 1 WHERE user_id = $1`, [conn.userId]);
-      await c.query(`UPDATE farm_animals SET unlock_ready_at = to_timestamp($3::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
-        [conn.userId, slot, Date.now() + (PEN_BUILD_MS[slot] ?? 0)]);
-      return r;
-    });
-  } catch (e: any) { farmError(conn, e?.message ?? "Could not unlock pen."); return; }
-  pushExp(conn.userId, result);
-  await publishFarm(conn.userId, conn);
-}
-
-export async function farmBuyAnimal(conn: Conn, msg: any): Promise<void> {
-  const slot = validIndex(msg.slotIndex, ANIMAL_SLOTS);
-  const animalId = String(msg.animalId ?? "");
-  const animal = ANIMALS[animalId];
-  if (slot === null || !animal) { farmError(conn, "Pick a valid pen and animal."); return; }
-  const expected = SLOT_ANIMALS[slot];
-  if (expected !== animalId) {
-    farmError(conn, `That home is for ${ANIMALS[expected].name}s — buy a ${ANIMALS[expected].name} instead.`);
-    return;
-  }
-  await ensureFarm(conn.userId).catch(() => {});
-  let result: { exp: number; level: number } | undefined;
-  try {
-    result = await withTx(async (c) => {
-      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
-      if (!locked) throw new Error("User not found.");
-      if (locked.exp < animal.cost) throw new Error(`Not enough EXP for a ${animal.name} (need ${animal.cost}, you have ${locked.exp}).`);
-      const st = (await c.query(`SELECT unlocked_animal_slots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
-      if (!st || slot >= st.unlocked_animal_slots) throw new Error("That pen is locked.");
-      const pen = (await c.query(`SELECT animal_id, unlock_ready_at FROM farm_animals WHERE user_id = $1 AND slot_index = $2 FOR UPDATE`, [conn.userId, slot])).rows[0];
-      if (!pen || pen.animal_id) throw new Error("That pen already has an animal.");
-      const penReadyMs = toMs(pen.unlock_ready_at);
-      if (penReadyMs && penReadyMs > Date.now()) throw new Error("That home is still being built.");
-      const r = await adjustLocked(c, conn.userId, -animal.cost, "farm_animal", `farm:animal:${conn.userId}:${slot}:${animalId}`);
-      const ready = Date.now() + animal.intervalMs;
-      await c.query(`UPDATE farm_animals SET animal_id = $3, ready_at = to_timestamp($4::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
-        [conn.userId, slot, animalId, ready]);
-      return r;
-    });
-  } catch (e: any) { farmError(conn, e?.message ?? "Could not buy animal."); return; }
-  pushExp(conn.userId, result);
-  await publishFarm(conn.userId, conn);
-}
-
-/** Buy an animal into the first empty built home of the right type (Shop › Pets). */
-export async function farmBuyAnimalAuto(conn: Conn, msg: any): Promise<void> {
-  const animalId = String(msg.animalId ?? "");
-  const animal = ANIMALS[animalId];
-  if (!animal) { farmError(conn, "Pick a valid animal."); return; }
-  await ensureFarm(conn.userId).catch(() => {});
-  let result: { exp: number; level: number } | undefined;
-  try {
-    result = await withTx(async (c) => {
-      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
-      if (!locked) throw new Error("User not found.");
-      const st = (await c.query(`SELECT unlocked_animal_slots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
-      if (!st) throw new Error("Farm not found.");
-      const pens = (await c.query(
-        `SELECT slot_index, unlock_ready_at FROM farm_animals WHERE user_id = $1 AND animal_id IS NULL ORDER BY slot_index ASC FOR UPDATE`,
-        [conn.userId])).rows;
-      const readyAtNow = Date.now();
-      const slot = pens.map((p: any) => Number(p.slot_index)).find((s: number) => {
-        if (s >= st.unlocked_animal_slots || SLOT_ANIMALS[s] !== animalId) return false;
-        const u = toMs(pens.find((p: any) => Number(p.slot_index) === s)?.unlock_ready_at);
-        return !u || u <= readyAtNow;
-      });
-      if (slot === undefined) {
-        const building = pens.some((p: any) => Number(p.slot_index) < st.unlocked_animal_slots && SLOT_ANIMALS[Number(p.slot_index)] === animalId);
-        if (building) throw new Error(`Your ${animal.name} home is still being built.`);
-        const homeName = HOME_NAMES[SLOT_ANIMALS.indexOf(animalId)] ?? "home";
-        throw new Error(`No empty ${animal.name} home — build a ${homeName} first (Shop › Pens).`);
-      }
-      if (locked.exp < animal.cost) throw new Error(`Not enough EXP for a ${animal.name} (need ${animal.cost}, you have ${locked.exp}).`);
-      const r = await adjustLocked(c, conn.userId, -animal.cost, "farm_animal", `farm:animal:${conn.userId}:${slot}:${animalId}`);
-      const ready = Date.now() + animal.intervalMs;
-      await c.query(`UPDATE farm_animals SET animal_id = $3, ready_at = to_timestamp($4::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
-        [conn.userId, slot, animalId, ready]);
-      return r;
-    });
-  } catch (e: any) { farmError(conn, e?.message ?? "Could not buy animal."); return; }
-  pushExp(conn.userId, result);
-  await publishFarm(conn.userId, conn);
-}
-
-export async function farmCollect(conn: Conn, msg: any): Promise<void> {
-  const slot = validIndex(msg.slotIndex, ANIMAL_SLOTS);
-  if (slot === null) { farmError(conn, "Invalid pen."); return; }
-  await ensureFarm(conn.userId).catch(() => {});
-  try {
-    await withTx(async (c) => {
-      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
-      const pen = (await c.query(`SELECT animal_id, ready_at FROM farm_animals WHERE user_id = $1 AND slot_index = $2 FOR UPDATE`, [conn.userId, slot])).rows[0];
-      if (!pen?.animal_id) throw new Error("No animal there.");
-      const animal = ANIMALS[pen.animal_id];
-      const readyMs = toMs(pen.ready_at);
-      if (!animal || !readyMs || readyMs > Date.now()) throw new Error(`The ${animal?.name ?? "animal"} isn't ready yet.`);
-      // Product goes into the bag (rarity rolled per collect); selling happens from the bag.
-      const itemId = animal.productId + rollRarity().suffix;
+      const windowStart = eggShopWindowStart();
+      const listing = eggShopListings(windowStart).find((l) => l.eggId === eggId);
+      if (!listing) throw new Error("The egg dealer just restocked — take another look.");
+      if (locked.exp < listing.totalPrice) throw new Error(`Not enough EXP (need ${listing.totalPrice}, you have ${locked.exp}).`);
+      const ins = await c.query(
+        `INSERT INTO farm_egg_shop_buys(user_id,window_start,egg_type,qty) VALUES($1,$2,$3,$4) ON CONFLICT (user_id,window_start,egg_type) DO UPDATE SET qty = farm_egg_shop_buys.qty + EXCLUDED.qty RETURNING user_id`,
+        [conn.userId, windowStart, eggId, listing.qty]);
+      if (!ins.rows[0]) throw new Error(`Failed to buy ${egg.name}.`);
+      const r = await adjustLocked(c, conn.userId, -listing.totalPrice, "farm_egg_shop", `farm:eggshop:${conn.userId}:${windowStart}:${eggId}`);
       await c.query(
-        `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,1)
-         ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + 1`,
-        [conn.userId, itemId]);
-      const next = Date.now() + animal.intervalMs;
-      await c.query(`UPDATE farm_animals SET ready_at = to_timestamp($3::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
-        [conn.userId, slot, next]);
+        `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,$3)
+         ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
+        [conn.userId, `egg_${eggId}`, listing.qty]);
+      return r;
     });
-  } catch (e: any) { farmError(conn, e?.message ?? "Could not collect."); return; }
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not buy egg."); return; }
+  pushExp(conn.userId, result);
   await publishFarm(conn.userId, conn);
 }
 
+/** Place a bagged egg on the farm at (x, z). One egg per rarity at a time. */
+export async function farmPlaceEgg(conn: Conn, msg: any): Promise<void> {
+  const eggId = String(msg.eggId ?? "");
+  const egg = EGGS[eggId];
+  const x = Number(msg.x), z = Number(msg.z);
+  if (!egg || !Number.isFinite(x) || !Number.isFinite(z)) { farmError(conn, "Invalid egg placement."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      // One egg per rarity at a time.
+      const existing = (await c.query(
+        `SELECT egg_type, collected FROM farm_placed_eggs WHERE user_id = $1 AND egg_type = $2`, [conn.userId, eggId])).rows[0];
+      if (existing && !existing.collected) throw new Error(`You already have a ${egg.name} placed on your farm.`);
+      const row = (await c.query(`SELECT qty FROM farm_inventory WHERE user_id = $1 AND item_id = $2 FOR UPDATE`, [conn.userId, `egg_${eggId}`])).rows[0];
+      const have = Number(row?.qty ?? 0);
+      if (have < 1) throw new Error(`You don't have a ${egg.name} in your bag.`);
+      await c.query(`UPDATE farm_inventory SET qty = qty - 1 WHERE user_id = $1 AND item_id = $2`, [conn.userId, `egg_${eggId}`]);
+      const petType = rollPet(eggId);
+      const petSize = rollPetSize();
+      const petRarity = rollPetRarity();
+      const petDef = PETS[petType];
+      const baseExpPerMin = petDef ? petDef.baseExpPerMin : 5;
+      const now = Date.now();
+      const readyAt = now + egg.hatchMs;
+      await c.query(
+        `INSERT INTO farm_placed_eggs(user_id,egg_type,pet_type,pet_size,pet_rarity,base_exp_per_min,placed_at,ready_at,x,z,collected)
+         VALUES($1,$2,$3,$4,$5,$6,to_timestamp($7::double precision / 1000),to_timestamp($8::double precision / 1000),$9,$10,false)
+         ON CONFLICT (user_id,egg_type) DO UPDATE SET
+           pet_type = EXCLUDED.pet_type, pet_size = EXCLUDED.pet_size, pet_rarity = EXCLUDED.pet_rarity,
+           base_exp_per_min = EXCLUDED.base_exp_per_min, placed_at = EXCLUDED.placed_at,
+           ready_at = EXCLUDED.ready_at, x = EXCLUDED.x, z = EXCLUDED.z, collected = false, collected_at = NULL`,
+        [conn.userId, eggId, petType, petSize, petRarity.expMult ? petRarity.id : "normal", baseExpPerMin, now, readyAt, x, z]);
+      return { exp: locked.exp, level: 0 };
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not place egg."); return; }
+  await publishFarm(conn.userId, conn);
+}
+
+/** Collect a hatched pet. Awards EXP with 1% per minute decay, frees the egg slot. */
+export async function farmCollectPet(conn: Conn, msg: any): Promise<void> {
+  const eggId = String(msg.eggId ?? "");
+  const egg = EGGS[eggId];
+  if (!egg) { farmError(conn, "Invalid egg."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
+      const placed = (await c.query(
+        `SELECT pet_type, pet_size, pet_rarity, base_exp_per_min, placed_at, ready_at, collected, collected_at
+         FROM farm_placed_eggs WHERE user_id = $1 AND egg_type = $2`, [conn.userId, eggId])).rows[0];
+      if (!placed) throw new Error(`No ${egg.name} is placed on your farm.`);
+      if (placed.collected) throw new Error("That pet was already collected.");
+      const readyMs = toMs(placed.ready_at);
+      if (!readyMs || readyMs > Date.now()) throw new Error("That egg hasn't hatched yet.");
+      const minutesSinceHatch = Math.max(0, Math.floor((Date.now() - readyMs) / 60_000));
+      const rarity = PET_RARITIES.find((r) => r.id === placed.pet_rarity) ?? PET_RARITIES[0];
+      const exp = computePetExp(Number(placed.base_exp_per_min), rarity.expMult, minutesSinceHatch);
+      if (exp < 1) throw new Error("No EXP to collect yet.");
+      await c.query(`UPDATE farm_placed_eggs SET collected = true, collected_at = to_timestamp($3::double precision / 1000) WHERE user_id = $1 AND egg_type = $2`,
+        [conn.userId, eggId, Date.now()]);
+      return adjustLocked(c, conn.userId, exp, "farm_pet_collect", `farm:pet:${conn.userId}:${eggId}:${Date.now()}`);
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not collect pet."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+/** Keep decoration buy + move (decorations are separate from eggs/pets). */
 export async function farmBuyDecoration(conn: Conn, msg: any): Promise<void> {
   const decoId = String(msg.decorationId ?? "");
   const deco = DECORATIONS[decoId];
@@ -840,7 +872,6 @@ export async function farmBuyDecoration(conn: Conn, msg: any): Promise<void> {
   await publishFarm(conn.userId, conn);
 }
 
-/** Drag-and-drop placement: move one owned decoration instance (own farm only, free). */
 export async function farmMoveDecoration(conn: Conn, msg: any): Promise<void> {
   const decoId = String(msg.decorationId ?? "");
   const instanceIndex = Number(msg.instanceIndex);
@@ -862,29 +893,5 @@ export async function farmMoveDecoration(conn: Conn, msg: any): Promise<void> {
         [conn.userId, JSON.stringify(decorations)]);
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not move decoration."); return; }
-  await publishFarm(conn.userId, conn);
-}
-
-/** Drag/rotate a built animal home: persist its slot placement (own farm only, free). */
-export async function farmPlaceHome(conn: Conn, msg: any): Promise<void> {
-  const slot = validIndex(msg.slotIndex, ANIMAL_SLOTS);
-  const x = Number(msg.x), z = Number(msg.z), rot = Number(msg.rot);
-  if (slot === null || !Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(rot)) {
-    farmError(conn, "Invalid home placement.");
-    return;
-  }
-  await ensureFarm(conn.userId).catch(() => {});
-  try {
-    await withTx(async (c) => {
-      const st = (await c.query(
-        `SELECT unlocked_animal_slots, home_layout FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
-      if (!st) throw new Error("Farm not found.");
-      if (slot >= st.unlocked_animal_slots) throw new Error("That home isn't built yet.");
-      const layout = normalizeHomeLayout(st.home_layout);
-      layout[String(slot)] = { ...clampDecoPos(x, z), rot: normalizeRot(rot) };
-      await c.query(`UPDATE farm_state SET home_layout = $2::jsonb WHERE user_id = $1`,
-        [conn.userId, JSON.stringify(layout)]);
-    });
-  } catch (e: any) { farmError(conn, e?.message ?? "Could not place home."); return; }
   await publishFarm(conn.userId, conn);
 }
