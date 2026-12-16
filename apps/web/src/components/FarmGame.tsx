@@ -48,8 +48,17 @@ const DECORATIONS: Record<string, { name: string; emoji: string; cost: number }>
   pond: { name: "Duck Pond", emoji: "🦆", cost: 120 },
   statue: { name: "Golden Statue", emoji: "🗿", cost: 300 },
 };
-const PLOT_UNLOCK_COSTS = [40, 90, 180, 320, 520, 800, 1200]; // plots 2..8
-const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900, 1400]; // pens 2..7
+const PLOT_UNLOCK_COSTS = [40, 80, 120, 160, 200, 240, 280]; // plots 2..8 (+40 EXP each)
+const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900, 1400, 2000]; // pens 2..7
+const PLOT_BUILD_MS = 30 * 60_000;
+const PEN_BUILD_MS: Record<number, number> = {
+  1: 5 * 60 * 60_000,
+  2: 1 * 60 * 60_000,
+  3: 12 * 60 * 60_000,
+  4: 5 * 60 * 60_000,
+  5: 8 * 60 * 60_000,
+  6: 10 * 60 * 60_000,
+};
 const START_PLOTS = 2;
 const START_ANIMAL_SLOTS = 1;
 /** Housing slot -> resident animal & home style: coop, pig pen, coop, horse den, pig pen, cow pasture, sheep pen. */
@@ -443,7 +452,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const [shopTab, setShopTab] = useState<"seeds" | "pets" | "pens" | "decor">("seeds");
   const [bagSelected, setBagSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [pendingUnlock, setPendingUnlock] = useState<null | { kind: "plot" | "pen"; index: number; cost: number }>(null);
+  const [pendingUnlock, setPendingUnlock] = useState<null | { kind: "plot" | "pen"; index: number; cost: number; buildMs: number }>(null);
   const [selectedHomeSlot, setSelectedHomeSlot] = useState<number | null>(null);
   const rotateHomeRef = useRef<((delta: number) => void) | null>(null);
   const selectHomeRef = useRef<((slot: number | null) => void) | null>(null);
@@ -649,6 +658,13 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             lock.position.y = 0.85;
             g.add(lock);
             if (mine && p.index === f.unlockedPlots) pulseMats.push(soilMat);
+          } else if (p.unlockReadyAt && p.unlockReadyAt > Date.now()) {
+            const cone = emojiSprite("🚧", 0.9);
+            cone.position.y = 0.95;
+            (cone as any).userData.baseY = 0.95;
+            g.add(cone);
+            bobSprites.push(cone);
+            pulseMats.push(soilMat);
           } else if (p.cropId) {
             const sprouts: THREE.Group[] = [];
             const fruits: THREE.Group[] = [];
@@ -683,6 +699,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         // Built animal homes only (west side): placed/rotated by the owner, draggable.
         for (const a of f.animals) {
           if (!a.unlocked) continue; // unbuilt homes aren't shown — buy them from the bar below
+          if (a.unlockReadyAt && a.unlockReadyAt > Date.now()) continue; // under construction — appears when the timer finishes
           const hl = f.homeLayout?.[a.slot] ?? {};
           const def = HOME_POS(a.slot);
           const hx = Number(hl.x), hz = Number(hl.z), hrot = Number(hl.rot);
@@ -798,10 +815,11 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         if (!p) return;
         if (!p.unlocked) {
           if (mine && p.index === f.unlockedPlots) {
-            setPendingUnlock({ kind: "plot", index: p.index, cost: PLOT_UNLOCK_COSTS[p.index - START_PLOTS] });
+            setPendingUnlock({ kind: "plot", index: p.index, cost: PLOT_UNLOCK_COSTS[p.index - START_PLOTS], buildMs: PLOT_BUILD_MS });
           }
           return;
         }
+        if (p.unlockReadyAt && p.unlockReadyAt > Date.now()) return; // still being built
         if (!p.cropId) {
           if (mine) send({ type: "farm_plant", plotIndex: p.index, cropId: selectedCropRef.current });
           return;
@@ -1056,7 +1074,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           {pendingUnlock && (
             <div className="farm-confirm">
               <span>
-                🔓 Unlock this {pendingUnlock.kind === "plot" ? "plot" : "pen"} for <b>{pendingUnlock.cost} EXP</b>?
+                🔓 Unlock this {pendingUnlock.kind === "plot" ? "plot" : "pen"} for <b>{pendingUnlock.cost} EXP</b>? <span className="farm-hint">(usable after {fmtDuration(pendingUnlock.buildMs)} building)</span>
                 <span className="farm-hint"> (you have {me.exp} EXP)</span>
               </span>
               <span className="farm-confirm-btns">
@@ -1133,13 +1151,17 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                           <span className="farm-seed-name">{HOME_LABELS[a.slot]}</span>
                           <span className="farm-seed-meta">for {resident?.name}s</span>
                           {a.unlocked ? (
-                            <button className="farm-mini-btn collect" onClick={() => selectHomeRef.current?.(a.slot)}>✓ On farm — locate</button>
+                            a.unlockReadyAt && a.unlockReadyAt > now ? (
+                              <span className="farm-seed-meta">🔨 building · ready in {fmtDuration(a.unlockReadyAt - now)}</span>
+                            ) : (
+                              <button className="farm-mini-btn collect" onClick={() => selectHomeRef.current?.(a.slot)}>✓ On farm — locate</button>
+                            )
                           ) : isNext ? (
                             <button
                               className="farm-mini-btn"
-                              onClick={() => setPendingUnlock({ kind: "pen", index: a.slot, cost: ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS] })}
+                              onClick={() => setPendingUnlock({ kind: "pen", index: a.slot, cost: ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS], buildMs: PEN_BUILD_MS[a.slot] ?? 0 })}
                             >
-                              Build · {ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS]} EXP
+                              Build · {ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS]} EXP · {fmtDuration(PEN_BUILD_MS[a.slot] ?? 0)}
                             </button>
                           ) : (
                             <span className="farm-seed-meta">🔒 build previous homes first</span>
@@ -1249,19 +1271,25 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 {farm.animals.filter((a: any) => a.unlocked).map((a: any) => {
                   const animal = a.animalId ? ANIMALS[a.animalId] : null;
                   const ready = !!animal && !!a.readyAt && a.readyAt <= now;
+                  const building = !!a.unlockReadyAt && a.unlockReadyAt > now;
                   const canCollect = isMine && ready;
                   return (
                     <div
                       key={a.slot}
-                      className={`farm-animal-chip${ready ? " ready" : ""}${isMine ? " clickable" : ""}`}
-                      title={canCollect ? `Collect ${animal.productEmoji} into your Bag` : isMine ? `Show ${HOME_LABELS[a.slot]} on the farm` : HOME_LABELS[a.slot]}
+                      className={`farm-animal-chip${ready ? " ready" : ""}${isMine && !building ? " clickable" : ""}`}
+                      title={building ? `${HOME_LABELS[a.slot]} is still being built` : canCollect ? `Collect ${animal.productEmoji} into your Bag` : isMine ? `Show ${HOME_LABELS[a.slot]} on the farm` : HOME_LABELS[a.slot]}
                       onClick={() => {
-                        if (!isMine) return;
+                        if (!isMine || building) return;
                         if (canCollect) sendWS({ type: "farm_collect", slotIndex: a.slot });
                         else selectHomeRef.current?.(a.slot);
                       }}
                     >
-                      {!animal ? (
+                      {building ? (
+                        <>
+                          <span>🔨 {HOME_LABELS[a.slot]}</span>
+                          <span className="farm-plot-sub">building · ready in {fmtDuration(a.unlockReadyAt - now)}</span>
+                        </>
+                      ) : !animal ? (
                         <>
                           <span>{HOME_LABELS[a.slot]}</span>
                           <span className="farm-plot-sub">{isMine ? "empty · buy a pet in Shop › Pets" : "empty"}</span>

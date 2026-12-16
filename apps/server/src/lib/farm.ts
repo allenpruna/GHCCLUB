@@ -138,11 +138,21 @@ function normalizeHomeLayout(raw: any): Record<string, HomePlacement> {
 
 export const PLOT_COUNT = 9;
 export const START_PLOTS = 2;
-const PLOT_UNLOCK_COSTS = [40, 90, 180, 320, 520, 800, 1200]; // plots 2..8
+const PLOT_UNLOCK_COSTS = [40, 80, 120, 160, 200, 240, 280]; // plots 2..8 (+40 EXP each)
 const OLD_PLOT_UNLOCK_COSTS = [25, 50, 85, 130, 190, 270, 380, 520, 700, 950]; // legacy plots 6..15 (reconcile refunds)
 export const ANIMAL_SLOTS = 7;
 export const START_ANIMAL_SLOTS = 1;
-const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900, 1400]; // slots 2..7
+const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900, 1400, 2000]; // slots 1..6
+/** Construction time after paying an unlock: plot 30m; pens by slot — pig pen 5h, coop 1h, horse den 12h, pig pen 5h, cow pasture 8h, sheep pen 10h. */
+export const PLOT_BUILD_MS = 30 * 60_000;
+export const PEN_BUILD_MS: Record<number, number> = {
+  1: 5 * 60 * 60_000,
+  2: 1 * 60 * 60_000,
+  3: 12 * 60 * 60_000,
+  4: 5 * 60 * 60_000,
+  5: 8 * 60 * 60_000,
+  6: 10 * 60 * 60_000,
+};
 /** Which animal lives in each housing slot: coop, pig pen, coop, horse den, pig pen, cow pasture, sheep pen. */
 export const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow", "sheep"];
 export const HOME_NAMES = ["Chicken Coop", "Pig Pen", "Chicken Coop", "Horse Den", "Pig Pen", "Cow Pasture", "Sheep Pen"];
@@ -278,9 +288,9 @@ async function snapshot(ownerId: string) {
      FROM farm_state f JOIN users u ON u.id = f.user_id WHERE f.user_id = $1`, [ownerId])).rows[0];
   if (!st) return null;
   const plots = (await q(
-    `SELECT plot_index, crop_id, planted_at, ready_at, watered FROM farm_plots WHERE user_id = $1 AND plot_index < ${PLOT_COUNT} ORDER BY plot_index ASC`, [ownerId])).rows;
+    `SELECT plot_index, crop_id, planted_at, ready_at, watered, unlock_ready_at FROM farm_plots WHERE user_id = $1 AND plot_index < ${PLOT_COUNT} ORDER BY plot_index ASC`, [ownerId])).rows;
   const animals = (await q(
-    `SELECT slot_index, animal_id, ready_at FROM farm_animals WHERE user_id = $1 ORDER BY slot_index ASC`, [ownerId])).rows;
+    `SELECT slot_index, animal_id, ready_at, unlock_ready_at FROM farm_animals WHERE user_id = $1 ORDER BY slot_index ASC`, [ownerId])).rows;
   const bagRows = (await q(
     `SELECT item_id, qty FROM farm_inventory WHERE user_id = $1 AND qty > 0`, [ownerId])).rows;
   const bag: Record<string, number> = {};
@@ -290,11 +300,11 @@ async function snapshot(ownerId: string) {
     unlockedPlots: st.unlocked_plots, unlockedAnimalSlots: st.unlocked_animal_slots,
     plots: plots.map((p: any) => ({
       index: p.plot_index, cropId: p.crop_id ?? null,
-      plantedAt: toMs(p.planted_at), readyAt: toMs(p.ready_at),
+      plantedAt: toMs(p.planted_at), readyAt: toMs(p.ready_at), unlockReadyAt: toMs(p.unlock_ready_at),
       watered: !!p.watered, unlocked: p.plot_index < st.unlocked_plots,
     })),
     animals: animals.map((a: any) => ({
-      slot: a.slot_index, animalId: a.animal_id ?? null, readyAt: toMs(a.ready_at),
+      slot: a.slot_index, animalId: a.animal_id ?? null, readyAt: toMs(a.ready_at), unlockReadyAt: toMs(a.unlock_ready_at),
       unlocked: a.slot_index < st.unlocked_animal_slots,
       allowedAnimalId: SLOT_ANIMALS[a.slot_index] ?? null,
     })),
@@ -338,8 +348,10 @@ export async function farmPlant(conn: Conn, msg: any): Promise<void> {
       if (locked.exp < crop.seedCost) throw new Error(`Not enough EXP for ${crop.name} seeds (need ${crop.seedCost}, you have ${locked.exp}).`);
       const st = (await c.query(`SELECT unlocked_plots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
       if (!st || plotIndex >= st.unlocked_plots) throw new Error("That plot is locked.");
-      const plot = (await c.query(`SELECT crop_id FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [conn.userId, plotIndex])).rows[0];
+      const plot = (await c.query(`SELECT crop_id, unlock_ready_at FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [conn.userId, plotIndex])).rows[0];
       if (!plot || plot.crop_id) throw new Error("That plot is already planted.");
+      const plotReadyMs = toMs(plot.unlock_ready_at);
+      if (plotReadyMs && plotReadyMs > Date.now()) throw new Error("That plot is still being unlocked.");
       const r = await adjustLocked(c, conn.userId, -crop.seedCost, "farm_seed", `farm:seed:${conn.userId}:${plotIndex}:${Date.now()}`);
       const now = Date.now();
       await c.query(
@@ -455,6 +467,8 @@ export async function farmUnlockPlot(conn: Conn, msg: any): Promise<void> {
       if (locked.exp < cost) throw new Error(`Not enough EXP (need ${cost}, you have ${locked.exp}).`);
       const r = await adjustLocked(c, conn.userId, -cost, "farm_plot", `farm:unlock:plot:${conn.userId}:${plotIndex}`);
       await c.query(`UPDATE farm_state SET unlocked_plots = unlocked_plots + 1 WHERE user_id = $1`, [conn.userId]);
+      await c.query(`UPDATE farm_plots SET unlock_ready_at = to_timestamp($3::double precision / 1000) WHERE user_id = $1 AND plot_index = $2`,
+        [conn.userId, plotIndex, Date.now() + PLOT_BUILD_MS]);
       return r;
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not unlock plot."); return; }
@@ -479,6 +493,8 @@ export async function farmUnlockAnimalSlot(conn: Conn, msg: any): Promise<void> 
       if (locked.exp < cost) throw new Error(`Not enough EXP (need ${cost}, you have ${locked.exp}).`);
       const r = await adjustLocked(c, conn.userId, -cost, "farm_animal_slot", `farm:unlock:pen:${conn.userId}:${slot}`);
       await c.query(`UPDATE farm_state SET unlocked_animal_slots = unlocked_animal_slots + 1 WHERE user_id = $1`, [conn.userId]);
+      await c.query(`UPDATE farm_animals SET unlock_ready_at = to_timestamp($3::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
+        [conn.userId, slot, Date.now() + (PEN_BUILD_MS[slot] ?? 0)]);
       return r;
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not unlock pen."); return; }
@@ -505,8 +521,10 @@ export async function farmBuyAnimal(conn: Conn, msg: any): Promise<void> {
       if (locked.exp < animal.cost) throw new Error(`Not enough EXP for a ${animal.name} (need ${animal.cost}, you have ${locked.exp}).`);
       const st = (await c.query(`SELECT unlocked_animal_slots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
       if (!st || slot >= st.unlocked_animal_slots) throw new Error("That pen is locked.");
-      const pen = (await c.query(`SELECT animal_id FROM farm_animals WHERE user_id = $1 AND slot_index = $2 FOR UPDATE`, [conn.userId, slot])).rows[0];
+      const pen = (await c.query(`SELECT animal_id, unlock_ready_at FROM farm_animals WHERE user_id = $1 AND slot_index = $2 FOR UPDATE`, [conn.userId, slot])).rows[0];
       if (!pen || pen.animal_id) throw new Error("That pen already has an animal.");
+      const penReadyMs = toMs(pen.unlock_ready_at);
+      if (penReadyMs && penReadyMs > Date.now()) throw new Error("That home is still being built.");
       const r = await adjustLocked(c, conn.userId, -animal.cost, "farm_animal", `farm:animal:${conn.userId}:${slot}:${animalId}`);
       const ready = Date.now() + animal.intervalMs;
       await c.query(`UPDATE farm_animals SET animal_id = $3, ready_at = to_timestamp($4::double precision / 1000) WHERE user_id = $1 AND slot_index = $2`,
@@ -532,10 +550,17 @@ export async function farmBuyAnimalAuto(conn: Conn, msg: any): Promise<void> {
       const st = (await c.query(`SELECT unlocked_animal_slots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
       if (!st) throw new Error("Farm not found.");
       const pens = (await c.query(
-        `SELECT slot_index FROM farm_animals WHERE user_id = $1 AND animal_id IS NULL ORDER BY slot_index ASC FOR UPDATE`,
+        `SELECT slot_index, unlock_ready_at FROM farm_animals WHERE user_id = $1 AND animal_id IS NULL ORDER BY slot_index ASC FOR UPDATE`,
         [conn.userId])).rows;
-      const slot = pens.map((p: any) => Number(p.slot_index)).find((s: number) => s < st.unlocked_animal_slots && SLOT_ANIMALS[s] === animalId);
+      const readyAtNow = Date.now();
+      const slot = pens.map((p: any) => Number(p.slot_index)).find((s: number) => {
+        if (s >= st.unlocked_animal_slots || SLOT_ANIMALS[s] !== animalId) return false;
+        const u = toMs(pens.find((p: any) => Number(p.slot_index) === s)?.unlock_ready_at);
+        return !u || u <= readyAtNow;
+      });
       if (slot === undefined) {
+        const building = pens.some((p: any) => Number(p.slot_index) < st.unlocked_animal_slots && SLOT_ANIMALS[Number(p.slot_index)] === animalId);
+        if (building) throw new Error(`Your ${animal.name} home is still being built.`);
         const homeName = HOME_NAMES[SLOT_ANIMALS.indexOf(animalId)] ?? "home";
         throw new Error(`No empty ${animal.name} home — build a ${homeName} first (Shop › Pens).`);
       }
