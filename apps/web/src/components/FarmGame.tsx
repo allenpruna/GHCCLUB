@@ -1111,64 +1111,68 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 <button className="farm-mini-btn" onClick={() => setPanel(null)} style={{ flex: "none" }}>✕ Close</button>
               </div>
               <div style={{ maxHeight: "420px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
-                {(farm.seedShop?.listings ?? []).length === 0 ? (
-                  <div className="farm-hint">Nothing on the shelf right now — check back after the restock.</div>
-                ) : (
-                  (farm.seedShop?.listings ?? []).map((l: any) => {
-                    const s = SEEDS[l.seedId];
-                    if (!s) return null;
-                    const inStock = !!l.qty && !l.bought;
-                    const alreadyBought = !!l.bought;
-                    const qty = Math.min(Math.max(seedQuantities[l.seedId] ?? 1, 1), l.qty);
-                    const rarity = RARITIES.find((r) => r.id === s.rarityId) ?? RARITIES[0];
-                    const totalPrice = l.totalPrice * qty;
-                    return (
-                      <div key={l.seedId} style={{
-                        display: "flex", alignItems: "center", gap: "10px", padding: "8px 10px",
-                        background: (inStock || alreadyBought) ? "#171310" : "#0f0c0a",
-                        border: `1px solid ${inStock ? "var(--border)" : "#333"}`,
-                        borderRadius: "10px", opacity: (inStock || alreadyBought) ? 1 : 0.5,
-                      }}>
-                        <span style={{ fontSize: 24 }}>{s.emoji}</span>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
-                            <span style={{ fontWeight: 700, color: "var(--text)" }}>{s.name}</span>
-                            <span style={{ fontSize: 10, fontWeight: 800, color: rarity.id === "default" ? "var(--muted)" : rarity.id === "gold" ? "#fbbf24" : rarity.id === "ethereal" ? "#a78bfa" : "#f59e0b", textTransform: "uppercase", letterSpacing: "0.05em" }}>{rarity.label}</span>
-                          </div>
-                          <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{s.spawnLabel} spawn · {l.pricePerSeed} EXP/seed · ×{l.qty} stock</span>
+                {Object.entries(SEEDS).map(([seedId, s]) => {
+                  const listing = (farm.seedShop?.listings ?? []).find((l: any) => l.seedId === seedId);
+                  const alreadyBought = !!listing?.bought;
+                  const inStock = !!listing && !alreadyBought;
+                  const stock = listing?.qty ?? 0;
+                  const qty = Math.min(Math.max(seedQuantities[seedId] ?? 1, 1), Math.max(stock, 1));
+                  const rarity = RARITIES.find((r) => r.id === s.rarityId) ?? RARITIES[0];
+                  const totalPrice = (listing?.totalPrice ?? s.shopPrice) * qty;
+                  const unavailable = !listing || alreadyBought;
+                  return (
+                    <div key={seedId} style={{
+                      display: "flex", alignItems: "center", gap: "10px", padding: "10px",
+                      background: (inStock || alreadyBought) ? "#171310" : "#0f0c0a",
+                      border: `1px solid ${inStock ? "var(--border)" : unavailable ? "#444" : "#333"}`,
+                      borderRadius: "10px", opacity: unavailable ? 0.5 : 1,
+                    }}>
+                      <span style={{ fontSize: 26 }}>{s.emoji}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
+                          <span style={{ fontWeight: 700, color: "var(--text)" }}>{s.name}</span>
+                          <span style={{ fontSize: 10, fontWeight: 800, color: rarity.id === "default" ? "var(--muted)" : rarity.id === "gold" ? "#fbbf24" : rarity.id === "ethereal" ? "#a78bfa" : "#f59e0b", textTransform: "uppercase", letterSpacing: "0.05em" }}>{rarity.label}</span>
                         </div>
-                        {alreadyBought ? (
-                          <button className="farm-mini-btn" disabled style={{ opacity: 0.5 }}>✓ Bought</button>
-                        ) : inStock ? (
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                            <button
-                              onClick={() => setSeedQuantities({ ...seedQuantities, [l.seedId]: Math.max(1, qty - 1) })}
-                              disabled={qty <= 1}
-                              style={{ width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", opacity: qty <= 1 ? 0.4 : 1, borderRadius: 6 }}
-                            >−</button>
-                            <span style={{ minWidth: 20, textAlign: "center", fontWeight: 700 }}>{qty}</span>
-                            <button
-                              onClick={() => setSeedQuantities({ ...seedQuantities, [l.seedId]: Math.min(l.qty, qty + 1) })}
-                              disabled={qty >= l.qty}
-                              className="farm-mini-btn"
-                              style={{ width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", opacity: qty >= l.qty ? 0.4 : 1, borderRadius: 6 }}
-                            >+</button>
-                            <button
-                              className="farm-mini-btn collect"
-                              onClick={() => sendWS({ type: "farm_buy_seed", seedId: l.seedId, qty })}
-                              style={{ flex: 1 }}
-                              disabled={!inStock}
-                            >
-                              Buy · {totalPrice} EXP
-                            </button>
-                          </div>
+                        {listing ? (
+                          <span style={{ fontSize: 14, fontWeight: 700, color: inStock ? "#4ade80" : "#666" }}>
+                            {inStock ? `×${stock} stock` : "✓ Bought"}
+                          </span>
                         ) : (
-                          <span style={{ fontSize: 11.5, color: "#666" }}>Out of stock</span>
+                          <span style={{ fontSize: 14, fontWeight: 700, color: "#666" }}>Not available this restock</span>
                         )}
                       </div>
-                    );
-                  })
-                )}
+                      {alreadyBought ? (
+                        <button className="farm-mini-btn" disabled style={{ opacity: 0.5 }}>✓ Bought</button>
+                      ) : inStock ? (
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          <button
+                            className="farm-mini-btn"
+                            onClick={() => setSeedQuantities({ ...seedQuantities, [seedId]: Math.max(1, qty - 1) })}
+                            disabled={qty <= 1}
+                            style={{ width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", opacity: qty <= 1 ? 0.4 : 1, borderRadius: 6 }}
+                          >−</button>
+                          <span style={{ minWidth: 22, textAlign: "center", fontWeight: 700, fontSize: 14 }}>{qty}</span>
+                          <button
+                            className="farm-mini-btn"
+                            onClick={() => setSeedQuantities({ ...seedQuantities, [seedId]: Math.min(stock, qty + 1) })}
+                            disabled={qty >= stock}
+                            style={{ width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", opacity: qty >= stock ? 0.4 : 1, borderRadius: 6 }}
+                          >+</button>
+                          <button
+                            className="farm-mini-btn collect"
+                            onClick={() => sendWS({ type: "farm_buy_seed", seedId, qty })}
+                            style={{ flex: 1 }}
+                            disabled={!inStock}
+                          >
+                            Buy · {totalPrice} EXP
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: 12.5, color: "#666" }}>Unavailable</span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
