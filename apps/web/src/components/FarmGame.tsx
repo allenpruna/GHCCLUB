@@ -596,6 +596,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const hatchStartRef = useRef(0);
   const wasSpinningRef = useRef(false);
   const hatchTargetRef = useRef<{ petType: string; petRarity: string } | null>(null);
+  const nowRef = useRef(now);
+  nowRef.current = now;
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -842,7 +844,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             (timer as any).userData.baseY = 1.5;
             g.add(timer);
             bobSprites.push(timer);
-            const remaining = Math.max(0, e.readyAt - now);
+            const remaining = Math.max(0, e.readyAt - nowRef.current);
             if (remaining > 0) {
               const timerLabel = textSprite(fmtDuration(remaining), 0.45);
               timerLabel.position.set(0, 2.2, 0);
@@ -1003,7 +1005,17 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       if (node.userData.kind === "plot") {
         const p = f.plots.find((pp: any) => pp.index === node!.userData.index);
         if (!p) return;
-        if (!p.unlocked) return;
+        if (!p.unlocked) {
+          if (mine && p.index >= START_PLOTS && p.index < START_PLOTS + PLOT_UNLOCK_COSTS.length) {
+            setPendingUnlock({
+              kind: "plot",
+              index: p.index,
+              cost: PLOT_UNLOCK_COSTS[p.index - START_PLOTS],
+              buildMs: PLOT_BUILD_MS,
+            });
+          }
+          return;
+        }
         if (p.unlockReadyAt && p.unlockReadyAt > Date.now()) return;
         if (!p.cropId) return;
         const ready = !!p.readyAt && p.readyAt <= Date.now();
@@ -1156,7 +1168,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       bobSprites.forEach((s, i) => {
         s.position.y = ((s as any).userData.baseY ?? s.position.y) + Math.sin(t * 2.2 + i * 1.1) * 0.06;
       });
-      const timerMs = farmRef.current?.eggShop?.resetsAt ? Math.max(0, farmRef.current.eggShop.resetsAt - now) : 0;
+      const timerMs = farmRef.current?.eggShop?.resetsAt ? Math.max(0, farmRef.current.eggShop.resetsAt - Date.now()) : 0;
       const timerText = timerMs > 0 ? `⏳ ${fmtDuration(timerMs)}` : "✨ Restocked!";
       keeperTimers.forEach((s) => {
         (s.material as THREE.SpriteMaterial).map?.dispose?.();
