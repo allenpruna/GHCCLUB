@@ -80,6 +80,34 @@ export async function fileRoutes(app: FastifyInstance) {
     for (const c of hub.conns.values()) if (c.voiceChannel) inVoiceByUser.set(c.userId, c.voiceChannel);
     return { users: rows.map((r: any) => ({ ...r, avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null, online: online.has(r.id), voiceChannel: inVoiceByUser.get(r.id) ?? null, isMe: r.id === u.id })) };
   });
+
+  // Top Gamblers: net EXP gained through games, watched via the experience ledger.
+  // Every game settlement (duel/tournament/color game wagers, entries, payouts,
+  // losses, refunds) writes a signed row there — summing a user's game rows gives
+  // their true profit. Creator (superuser) excluded, positive totals only, top 10.
+  app.get("/api/leaderboard/gamblers", { preHandler: requireAuth }, async () => {
+    const { rows } = await q(`
+      SELECT u.id, u.username, u.avatar_key,
+             COALESCE(SUM(t.amount), 0)::bigint AS game_exp,
+             COUNT(*)::int AS game_events
+      FROM experience_transactions t
+      JOIN users u ON u.id = t.user_id
+      WHERE u.role <> 'creator'
+        AND t.reason IN ('duel_wager','duel_win','duel_refund',
+                         'tournament_entry','tournament_win','tournament_refund',
+                         'color_game_win','color_game_loss','color_game_refund')
+      GROUP BY u.id, u.username, u.avatar_key
+      HAVING SUM(t.amount) > 0
+      ORDER BY game_exp DESC, u.username ASC
+      LIMIT 10`);
+    const online = new Set([...hub.conns.values()].map((c) => c.userId));
+    return { players: rows.map((r: any) => ({
+      id: r.id, username: r.username,
+      avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null,
+      gameExp: Number(r.game_exp), gameEvents: Number(r.game_events),
+      online: online.has(r.id),
+    })) };
+  });
 }
 
 export async function musicRoutes(app: FastifyInstance) {

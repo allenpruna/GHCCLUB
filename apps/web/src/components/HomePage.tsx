@@ -33,11 +33,17 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
     const t = setInterval(() => setLbTab((v) => (v === 0 ? 1 : 0)), 10_000);
     return () => clearInterval(t);
   }, [lbTab]);
-  // Top Players: everyone except the creator (superuser), by current EXP.
+  // Leaderboard data: Top Players = current EXP (creator excluded, in the sort
+  // below); Top Gamblers = net EXP gained through games, aggregated server-side
+  // from the experience ledger. Both refresh every 30s.
   const [lbUsers, setLbUsers] = useState<any[]>([]);
+  const [topGamblers, setTopGamblers] = useState<any[]>([]);
   useEffect(() => {
     let alive = true;
-    const load = () => api.users().then((r) => { if (alive) setLbUsers(r.users ?? []); }).catch(() => {});
+    const load = () => {
+      api.users().then((r) => { if (alive) setLbUsers(r.users ?? []); }).catch(() => {});
+      api.gamblers().then((r) => { if (alive) setTopGamblers(r.players ?? []); }).catch(() => {});
+    };
     load();
     const t = setInterval(load, 30_000);
     return () => { alive = false; clearInterval(t); };
@@ -46,6 +52,14 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
     .filter((u) => u.role !== "creator")
     .sort((a, b) => ((b.exp ?? 0) - (a.exp ?? 0)) || String(a.username).localeCompare(String(b.username)))
     .slice(0, 10);
+  const lbRows = (list: any[], expOf: (u: any) => number, prefix = "") => list.map((u, i) => (
+    <div key={u.id} className={`lb-row rank${i + 1}`}>
+      <span className="lb-rank" aria-label={`Rank ${i + 1}`}>{i + 1}</span>
+      <Avatar username={u.username} avatarUrl={u.avatarUrl} size={i === 0 ? 44 : 32} presence={u.online ? "online" : "offline"} />
+      <span className="lb-name">{i === 0 && <span aria-hidden>👑 </span>}{u.username}</span>
+      <span className="lb-exp">{prefix}{(expOf(u) ?? 0).toLocaleString()} EXP</span>
+    </div>
+  ));
   const [showNotifs, setShowNotifs] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const sorted = [...channels].sort((a, b) => a.required_exp - b.required_exp);
@@ -171,16 +185,11 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
               </div>
               {lbTab === 0 && topPlayers.length > 0 ? (
                 <div className="lb-body listed" role="tabpanel">
-                  <div className="lb-list">
-                    {topPlayers.map((u, i) => (
-                      <div key={u.id} className={`lb-row rank${i + 1}`}>
-                        <span className="lb-rank" aria-label={`Rank ${i + 1}`}>{i + 1}</span>
-                        <Avatar username={u.username} avatarUrl={u.avatarUrl} size={i === 0 ? 44 : 32} presence={u.online ? "online" : "offline"} />
-                        <span className="lb-name">{i === 0 && <span aria-hidden>👑 </span>}{u.username}</span>
-                        <span className="lb-exp">{(u.exp ?? 0).toLocaleString()} EXP</span>
-                      </div>
-                    ))}
-                  </div>
+                  <div className="lb-list">{lbRows(topPlayers, (u) => u.exp ?? 0)}</div>
+                </div>
+              ) : lbTab === 1 && topGamblers.length > 0 ? (
+                <div className="lb-body listed" role="tabpanel">
+                  <div className="lb-list">{lbRows(topGamblers, (u) => u.gameExp ?? 0, "+")}</div>
                 </div>
               ) : (
                 <div className="lb-body" role="tabpanel" key={lbTab}>
