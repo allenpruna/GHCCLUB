@@ -577,6 +577,11 @@ button{cursor:pointer}
 .farm-bag-item.sel{border-color:#4ade80}
 .farm-bag-head{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;background:transparent;border:0;color:var(--text);font-size:14px;padding:4px 2px;cursor:pointer;text-align:center}
 .farm-bag-qty{font-weight:800;color:var(--warn)}
+.farm-bag-rarity{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border:1px solid currentColor;border-radius:99px;padding:1px 8px;line-height:1.4}
+.rarity-default{color:var(--text)}
+.rarity-gold{color:#ffd94d}
+.rarity-ethereal{color:#c9a7ff}
+.rarity-godsent{color:#7df9ff;text-shadow:0 0 8px rgba(125,249,255,.8)}
 .farm-bag-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:6px 2px 2px}
 /* farm layout rework deploy trigger */
 /* farm layout redeploy retry */

@@ -20,6 +20,12 @@ const CROPS: Record<string, { name: string; emoji: string; seedCost: number; qty
   pumpkin: { name: "Pumpkin", emoji: "🎃", seedCost: 100, qty: 2, unitPrice: 165, growMs: 45 * 60_000 },
   melon: { name: "Golden Melon", emoji: "🍈", seedCost: 250, qty: 1, unitPrice: 920, growMs: 2 * 60 * 60_000 },
 };
+const RARITIES = [
+  { id: "default", suffix: "", label: "Default", priceMult: 1 },
+  { id: "gold", suffix: "_gold", label: "Gold", priceMult: 2 },
+  { id: "ethereal", suffix: "_ethereal", label: "Ethereal", priceMult: 10 },
+  { id: "godsent", suffix: "_godsent", label: "Godsent", priceMult: 100 },
+] as const;
 const ANIMALS: Record<string, { name: string; emoji: string; cost: number; productEmoji: string; productValue: number; intervalMs: number }> = {
   chicken: { name: "Chicken", emoji: "🐔", cost: 50, productEmoji: "🥚", productValue: 26, intervalMs: 10 * 60_000 },
   cow: { name: "Cow", emoji: "🐄", cost: 200, productEmoji: "🥛", productValue: 95, intervalMs: 30 * 60_000 },
@@ -1073,7 +1079,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
               {shopTab === "seeds" && (
                 <>
-                  <div className="farm-shop-title">Seeds — pick one, then click a plot to plant. Harvest goes to your 🎒 Bag.</div>
+                  <div className="farm-shop-title">Seeds — pick one, then click a plot to plant. Harvest goes to your 🎒 Bag, rolled per unit: Gold 20% (2×) · Ethereal 3% (10×) · ✨ Godsent 0.01% (100×).</div>
                   <div className="farm-seeds">
                     {Object.entries(CROPS).map(([id, c]) => (
                       <button key={id} className={`farm-seed${selectedCrop === id ? " sel" : ""}`} onClick={() => setSelectedCrop(id)}>
@@ -1168,39 +1174,44 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           {isMine && panel === "bag" && farm && (
             <div className="farm-panel">
               <div className="farm-panel-head">
-                <div className="farm-shop-title">🎒 Bag — harvested crops stack by type. Click one to sell or trade.</div>
+                <div className="farm-shop-title">🎒 Bag — crops stack separately by rarity. Click one to sell or trade.</div>
                 <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
               </div>
               {bagCount === 0 ? (
                 <div className="farm-hint">Empty — harvest crops to fill your bag.</div>
               ) : (
                 <div className="farm-bag-list">
-                  {Object.entries(CROPS).filter(([id]) => Number(farm.bag?.[id] ?? 0) > 0).map(([id, c]) => {
-                    const n = Number(farm.bag[id]);
-                    const sel = bagSelected === id;
-                    return (
-                      <div key={id} className={`farm-bag-item${sel ? " sel" : ""}`}>
-                        <button className="farm-bag-head" onClick={() => setBagSelected(sel ? null : id)}>
-                          <span>{c.emoji} {c.name}</span>
-                          <span className="farm-bag-qty">×{n}</span>
-                          <span className="farm-hint">{c.unitPrice} EXP ea</span>
-                        </button>
-                        {sel && (
-                          <div className="farm-bag-actions">
-                            <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId: id, qty: 1 })}>Sell 1 · +{c.unitPrice} EXP</button>
-                            <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId: id, qty: n })}>Sell all · +{n * c.unitPrice} EXP</button>
-                            <button
-                              className="farm-mini-btn"
-                              title="Trading coming soon"
-                              onClick={() => setNotice("🚧 Trading is coming soon — for now, sell your crops for EXP.")}
-                            >
-                              ⇄ Trade
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                  {Object.entries(CROPS).flatMap(([cropId, c]) =>
+                    RARITIES.filter((r) => Number(farm.bag?.[cropId + r.suffix] ?? 0) > 0).map((r) => {
+                      const itemId = cropId + r.suffix;
+                      const n = Number(farm.bag[itemId]);
+                      const price = c.unitPrice * r.priceMult;
+                      const sel = bagSelected === itemId;
+                      return (
+                        <div key={itemId} className={`farm-bag-item${sel ? " sel" : ""}`}>
+                          <button className="farm-bag-head" onClick={() => setBagSelected(sel ? null : itemId)}>
+                            <span className={`rarity-${r.id}`}>{c.emoji} {c.name}</span>
+                            {r.id !== "default" && <span className={`farm-bag-rarity rarity-${r.id}`}>{r.label}</span>}
+                            <span className="farm-bag-qty">×{n}</span>
+                            <span className="farm-hint">{price} EXP ea</span>
+                          </button>
+                          {sel && (
+                            <div className="farm-bag-actions">
+                              <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId, qty: 1 })}>Sell 1 · +{price} EXP</button>
+                              <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_sell_item", itemId, qty: n })}>Sell all · +{n * price} EXP</button>
+                              <button
+                                className="farm-mini-btn"
+                                title="Trading coming soon"
+                                onClick={() => setNotice("🚧 Trading is coming soon — for now, sell your crops for EXP.")}
+                              >
+                                ⇄ Trade
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               )}
             </div>

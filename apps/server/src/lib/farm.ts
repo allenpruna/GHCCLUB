@@ -26,6 +26,33 @@ export const CROPS: Record<string, CropDef> = {
   melon: { name: "Golden Melon", emoji: "🍈", seedCost: 250, qty: 1, unitPrice: 920, growMs: 2 * 60 * 60_000 },
 };
 
+/** Harvest rarity rolls (per unit): default 76.99% ×1, gold 20% ×2, ethereal 3% ×10, godsent 0.01% ×100. Bag stacks are keyed by crop + rarity suffix. */
+export interface RarityDef { id: string; suffix: string; priceMult: number }
+export const RARITIES: RarityDef[] = [
+  { id: "default", suffix: "", priceMult: 1 },
+  { id: "gold", suffix: "_gold", priceMult: 2 },
+  { id: "ethereal", suffix: "_ethereal", priceMult: 10 },
+  { id: "godsent", suffix: "_godsent", priceMult: 100 },
+];
+export function rollRarity(): RarityDef {
+  const roll = Math.random();
+  if (roll < 0.0001) return RARITIES[3]; // godsent 0.01%
+  if (roll < 0.0301) return RARITIES[2]; // ethereal 3%
+  if (roll < 0.2301) return RARITIES[1]; // gold 20%
+  return RARITIES[0]; // default 76.99%
+}
+export function parseBagItem(itemId: string): { crop: CropDef; cropId: string; rarity: RarityDef } | null {
+  for (const r of RARITIES) {
+    if (r.suffix && itemId.endsWith(r.suffix)) {
+      const cropId = itemId.slice(0, -r.suffix.length);
+      const crop = CROPS[cropId];
+      return crop ? { crop, cropId, rarity: r } : null;
+    }
+  }
+  const crop = CROPS[itemId];
+  return crop ? { crop, cropId: itemId, rarity: RARITIES[0] } : null;
+}
+
 interface AnimalDef { name: string; emoji: string; cost: number; productName: string; productEmoji: string; productValue: number; intervalMs: number }
 export const ANIMALS: Record<string, AnimalDef> = {
   chicken: { name: "Chicken", emoji: "🐔", cost: 50, productName: "Eggs", productEmoji: "🥚", productValue: 26, intervalMs: 10 * 60_000 },
@@ -335,11 +362,18 @@ export async function farmHarvest(conn: Conn, msg: any): Promise<void> {
       const crop = CROPS[plot.crop_id];
       const readyMs = toMs(plot.ready_at);
       if (!crop || !readyMs || readyMs > Date.now()) throw new Error("That crop isn't ready yet.");
-      // Harvest goes into the bag (stacked); selling happens from the bag.
-      await c.query(
-        `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,$3)
-         ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
-        [conn.userId, plot.crop_id, crop.qty]);
+      // Harvest goes into the bag (stacked by crop + rarity, rolled per unit); selling happens from the bag.
+      const rolled = new Map<string, number>();
+      for (let i = 0; i < crop.qty; i++) {
+        const id = plot.crop_id + rollRarity().suffix;
+        rolled.set(id, (rolled.get(id) ?? 0) + 1);
+      }
+      for (const [itemId, n] of rolled) {
+        await c.query(
+          `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,$3)
+           ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
+          [conn.userId, itemId, n]);
+      }
       await c.query(`UPDATE farm_plots SET crop_id = NULL, planted_at = NULL, ready_at = NULL, watered = false WHERE user_id = $1 AND plot_index = $2`,
         [conn.userId, plotIndex]);
     });
@@ -350,9 +384,10 @@ export async function farmHarvest(conn: Conn, msg: any): Promise<void> {
 /** Sell bagged crops for EXP (1..all). Trading is reserved for a later feature. */
 export async function farmSellItem(conn: Conn, msg: any): Promise<void> {
   const itemId = String(msg.itemId ?? "");
-  const crop = CROPS[itemId];
+  const parsed = parseBagItem(itemId);
   const qtyRaw = Number(msg.qty);
-  if (!crop || !Number.isInteger(qtyRaw) || qtyRaw < 1) { farmError(conn, "Pick a valid item to sell."); return; }
+  if (!parsed || !Number.isInteger(qtyRaw) || qtyRaw < 1) { farmError(conn, "Pick a valid item to sell."); return; }
+  const unitPrice = parsed.crop.unitPrice * parsed.rarity.priceMult;
   let result: { exp: number; level: number } | undefined;
   try {
     result = await withTx(async (c) => {
@@ -364,7 +399,7 @@ export async function farmSellItem(conn: Conn, msg: any): Promise<void> {
       const qty = Math.min(qtyRaw, have);
       await c.query(`UPDATE farm_inventory SET qty = qty - $3 WHERE user_id = $1 AND item_id = $2`,
         [conn.userId, itemId, qty]);
-      return adjustLocked(c, conn.userId, qty * crop.unitPrice, "farm_sell",
+      return adjustLocked(c, conn.userId, qty * unitPrice, "farm_sell",
         `farm:sell:${conn.userId}:${itemId}:${Date.now()}`);
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not sell."); return; }
