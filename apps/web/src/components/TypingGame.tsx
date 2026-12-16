@@ -276,6 +276,9 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
     switch (s.type) {
       case "tournament_start": {
         if (!mine) break;
+        // Reconnect resync after a deploy/page refresh: if this mount is
+        // already racing this tournament, keep the local race untouched.
+        if (modeRef.current === "race" && tourneyIdRef.current === tid) break;
         setIsTourney(true);
         setTourneyId(tid); tourneyIdRef.current = tid;
         setTourneyFee(typeof s.entryFee === "number" ? s.entryFee : 0);
@@ -283,7 +286,7 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
         setRaceWords(Array.isArray(s.words) ? s.words : []);
         setRaceIndex(0); setRaceInput(""); setRaceFeedback(null);
         const standings: Record<string, { username: string; completed: number }> = {};
-        for (const e of s.entrants ?? []) standings[e.userId] = { username: e.username, completed: 0 };
+        for (const e of s.entrants ?? []) standings[e.userId] = { username: e.username, completed: e.progress ?? 0 };
         setTourneyStandings(standings);
         setRaceStartedAt(typeof s.startedAt === "number" ? s.startedAt : Date.now());
         setElapsedMs(0); setAwaitingResult(false); finishedSentRef.current = false;

@@ -18,7 +18,9 @@ import { serializeMessage } from "../routes/messages.js";
  * counts (same anti-cheat rule as duels). First finisher wins the whole pot
  * (fee x entrants). Too few entrants, initiator cancel (before anyone else
  * joins), or a race timeout refunds the non-DNF fees. Disconnect mid-race
- * is a DNF (fee lost); if one entrant remains standing they win by default.
+ * is a DNF (fee lost) after a 30s reconnect grace period, so a deploy
+ * dropping every socket doesn't DNF the field; if one entrant remains
+ * standing they win by default.
  *
  * State lives in Postgres (unlike 1v1 duels) because escrowed fees from N
  * players must survive a restart — resumeTournaments() re-arms timers and
@@ -33,6 +35,7 @@ const MIN_ENTRANTS = 2;
 
 const activeByUser = new Map<string, string>(); // userId -> tournamentId (open or running)
 const timers = new Map<string, NodeJS.Timeout[]>();
+const pendingForfeits = new Map<string, NodeJS.Timeout>(); // userId -> grace timer
 
 setExternalActiveCheck((userId) => activeByUser.has(userId));
 
@@ -131,12 +134,31 @@ function busyError(userId: string): string | null {
   return null;
 }
 
+/**
+ * DB-authoritative active-tournament lookup. The in-memory map can go stale
+ * (a settle/release missed during a deploy leaves a user "busy" forever,
+ * unable to start or join anything), so creation paths consult Postgres and
+ * heal the map: DB-active re-seeds it, DB-inactive clears it.
+ */
+async function activeTournamentFromDb(userId: string): Promise<string | null> {
+  const row = (await q(
+    `SELECT t.id FROM tournament_entries e JOIN tournaments t ON t.id = e.tournament_id
+     WHERE e.user_id = $1 AND t.status IN ('open','running') LIMIT 1`, [userId])).rows[0];
+  return row?.id ?? null;
+}
+
 export async function createTournament(
   initiator: { id: string; username: string },
   channelId: string, entryFee: unknown, difficulty: unknown,
 ): Promise<{ tournament: NonNullable<Awaited<ReturnType<typeof snapshot>>> } | { error: string }> {
   if (!isValidWager(entryFee)) return { error: "Entry fee must be between 1 and 500 EXP." };
   if (!isValidDifficulty(difficulty)) return { error: "Pick a difficulty first (easy, hard, calamity)." };
+  const dbTid = await activeTournamentFromDb(initiator.id).catch(() => null);
+  if (dbTid) {
+    activeByUser.set(initiator.id, dbTid);
+    return { error: "You're already in a tournament. Finish it first." };
+  }
+  activeByUser.delete(initiator.id); // heal stale in-memory entry (DB says free)
   const busy = busyError(initiator.id);
   if (busy) return { error: busy };
   const me = (await q(`SELECT exp FROM users WHERE id = $1`, [initiator.id])).rows[0];
@@ -147,6 +169,11 @@ export async function createTournament(
   const tid = await withTx(async (c) => {
     const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [initiator.id])).rows[0];
     if (!locked || locked.exp < entryFee) throw Object.assign(new Error(`You need at least ${entryFee} EXP to enter.`), { code: "INSUFFICIENT_EXP" });
+    // Re-check under the user row lock so two concurrent creates can't both pass.
+    const dup = (await c.query(
+      `SELECT 1 FROM tournament_entries e JOIN tournaments t ON t.id = e.tournament_id
+       WHERE e.user_id = $1 AND t.status IN ('open','running') LIMIT 1`, [initiator.id])).rows[0];
+    if (dup) throw Object.assign(new Error("You're already in a tournament. Finish it first."), { code: "BUSY" });
     const t = (await c.query(
       `INSERT INTO tournaments(channel_id,initiator_id,entry_fee,difficulty,words,join_ends_at)
        VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
@@ -155,7 +182,7 @@ export async function createTournament(
     await c.query(`INSERT INTO tournament_entries(tournament_id,user_id) VALUES($1,$2)`, [t.id, initiator.id]);
     return t.id as string;
   }).catch((e: any) => {
-    if (e?.code === "INSUFFICIENT_EXP") return { error: e.message };
+    if (e?.code === "INSUFFICIENT_EXP" || e?.code === "BUSY") return { error: e.message };
     throw e;
   });
   if (typeof tid !== "string") return tid as { error: string };
@@ -187,6 +214,13 @@ export async function createTournament(
 export async function joinTournament(conn: Conn, tournamentId: unknown): Promise<void> {
   const tid = typeof tournamentId === "string" ? tournamentId : "";
   if (!tid) { tournamentError(conn, null, "Missing tournament."); return; }
+  const dbTid = await activeTournamentFromDb(conn.userId).catch(() => null);
+  if (dbTid && dbTid !== tid) {
+    activeByUser.set(conn.userId, dbTid);
+    tournamentError(conn, tid, "You're already in a tournament. Finish it first.");
+    return;
+  }
+  if (!dbTid) activeByUser.delete(conn.userId); // heal stale in-memory entry
   const busy = busyError(conn.userId);
   if (busy) { tournamentError(conn, tid, busy); return; }
   try {
@@ -383,21 +417,74 @@ export async function forfeitTournament(conn: Conn, tournamentId: unknown): Prom
   await broadcastUpdate(tid);
 }
 
-/** Disconnect: mid-race counts as a DNF (same as forfeiting). */
+const DNF_GRACE_MS = 30_000;
+
+/** Cancel a pending disconnect-DNF (called when the user reconnects). */
+export function cancelPendingForfeit(userId: string): void {
+  const t = pendingForfeits.get(userId);
+  if (t) { clearTimeout(t); pendingForfeits.delete(userId); }
+}
+
+/**
+ * Disconnect mid-race counts as a DNF — but only after a grace period.
+ * A deploy/restart drops every socket at once; the dying process used to
+ * DNF the whole field before it exited. Now the timer almost never fires
+ * in the old process, clients reconnect to the new one (which resumes the
+ * race), and a reconnect cancels the pending forfeit. Explicit forfeits
+ * (tournament_forfeit) still land immediately.
+ */
 export async function handleTournamentDisconnect(userId: string): Promise<void> {
   if (hub.byUser.get(userId)?.size) return;
   const tid = activeByUser.get(userId);
+  if (!tid || pendingForfeits.has(userId)) return;
+  const timer = setTimeout(() => {
+    pendingForfeits.delete(userId);
+    void (async () => {
+      if (hub.byUser.get(userId)?.size) return;
+      if (activeByUser.get(userId) !== tid) return;
+      const t = (await q(`SELECT status FROM tournaments WHERE id = $1`, [tid])).rows[0];
+      if (!t || t.status !== "running") return; // open-phase disconnects just hold their spot until the timer fires
+      const username = (await q(`SELECT username FROM users WHERE id = $1`, [userId])).rows[0]?.username ?? "A player";
+      await forfeitTournament({ userId, username } as Conn, tid);
+    })();
+  }, DNF_GRACE_MS);
+  timer.unref?.();
+  pendingForfeits.set(userId, timer);
+}
+
+/**
+ * On (re)connect, re-send the race start to an entrant of a running
+ * tournament so a refreshed/reconnected client re-enters the race screen
+ * instead of sitting locked out while the server counts them racing.
+ */
+export async function resendTournamentStart(conn: Conn): Promise<void> {
+  const tid = activeByUser.get(conn.userId);
   if (!tid) return;
-  const t = (await q(`SELECT status FROM tournaments WHERE id = $1`, [tid])).rows[0];
-  if (!t || t.status !== "running") return; // open-phase disconnects just hold their spot until the timer fires
-  const username = (await q(`SELECT username FROM users WHERE id = $1`, [userId])).rows[0]?.username ?? "A player";
-  await forfeitTournament({ userId, username } as Conn, tid);
+  const row = (await q(`SELECT t.status, t.words, t.entry_fee, t.difficulty, t.started_at, e.dnf, e.finished_at
+    FROM tournaments t JOIN tournament_entries e ON e.tournament_id = t.id
+    WHERE t.id = $1 AND e.user_id = $2`, [tid, conn.userId])).rows[0];
+  if (!row || row.status !== "running" || row.dnf || row.finished_at) return;
+  const snap = await snapshot(tid);
+  hub.send(conn, {
+    type: "tournament_start", tournamentId: tid, words: row.words,
+    startedAt: toMs(row.started_at) ?? Date.now(), entryFee: row.entry_fee,
+    difficulty: row.difficulty, entrants: snap?.entrants ?? [],
+  });
 }
 
 /** Re-arm timers / settle leftovers after a restart. Called once at boot. */
 export async function resumeTournaments(): Promise<void> {
   const rows = (await q(`SELECT id, status, join_ends_at, started_at FROM tournaments WHERE status IN ('open','running')`)).rows;
   for (const t of rows) {
+    if (t.status === "running") {
+      // The restart dropped every socket; the old process (or flapping
+      // reconnects mid-deploy) may have DNF'd entrants who never actually
+      // quit. Void restart-caused DNFs/finishes — progress is kept, the
+      // race resumes, and if the race window already expired settleDraw
+      // below refunds everyone instead of stranding their fees.
+      await q(`UPDATE tournament_entries SET dnf = false, finished_at = NULL
+               WHERE tournament_id = $1 AND (dnf OR finished_at IS NOT NULL)`, [t.id]).catch(() => {});
+    }
     const entries = (await q(`SELECT user_id FROM tournament_entries WHERE tournament_id = $1`, [t.id])).rows;
     for (const e of entries) activeByUser.set(e.user_id, t.id);
     if (t.status === "open") {

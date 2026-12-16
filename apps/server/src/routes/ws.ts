@@ -5,11 +5,11 @@ import { userHasChannel } from "../lib/exp.js";
 import { q } from "../lib/db.js";
 import * as music from "../lib/music.js";
 import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect, spectatableDuelsFor } from "../lib/duel.js";
-import { joinTournament, startTournamentNow, cancelTournament, reportTournamentProgress, reportTournamentFinish, forfeitTournament, handleTournamentDisconnect, resumeTournaments } from "../lib/tournament.js";
+import { joinTournament, startTournamentNow, cancelTournament, reportTournamentProgress, reportTournamentFinish, forfeitTournament, handleTournamentDisconnect, cancelPendingForfeit, resendTournamentStart, resumeTournaments } from "../lib/tournament.js";
 import { createGame, placeBet, cancelGame, getGameStateForChannel, placeVote } from "../lib/colorGame.js";
 
 export async function wsRoutes(app: FastifyInstance) {
-  void resumeTournaments().catch(() => {});
+  await resumeTournaments().catch(() => {});
   app.get("/ws", { websocket: true }, async (socket, req) => {
     // Capture anything a fast client sends right after open, before auth completes.
     const early: Buffer[] = [];
@@ -24,6 +24,8 @@ export async function wsRoutes(app: FastifyInstance) {
     if (!user) { try { socket.send(JSON.stringify({ type: "error", error: "Not authenticated" })); socket.close(4401, "unauthorized"); } catch {} return; }
     const conn: Conn = { ws: socket, userId: user.id, username: user.username, role: user.role, avatarUrl: user.avatarUrl ?? null, channels: new Set(), voiceChannel: null, muted: false, deafened: false, lastSeen: Date.now(), voiceJoinedAt: 0, voiceBucket: 0 };
     hub.add(conn);
+    cancelPendingForfeit(conn.userId);
+    void resendTournamentStart(conn).catch(() => {});
     hub.send(conn, { type: "hello", user: { id: user.id, username: user.username } });
     hub.send(conn, { type: "channel_presence", channels: hub.allChannelPresence() });
     // Catch late joiners up on any duel already in progress (if not a duelist).
