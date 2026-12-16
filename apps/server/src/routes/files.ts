@@ -81,24 +81,25 @@ export async function fileRoutes(app: FastifyInstance) {
     return { users: rows.map((r: any) => ({ ...r, avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null, online: online.has(r.id), voiceChannel: inVoiceByUser.get(r.id) ?? null, isMe: r.id === u.id })) };
   });
 
-  // Game leaderboards, watched via the experience ledger: every game settlement
-  // (duel/tournament/color game wagers, entries, payouts, losses, refunds) writes
-  // a signed row there — summing a user's game rows gives their true net profit.
-  // Creator (superuser) excluded, top 10.
-  async function gameLeaderboard(ascending: boolean) {
+  // Game EXP is watched via the experience ledger: every game settlement
+  // (duel/tournament/color game wagers, entries, payouts, losses, refunds)
+  // writes a signed row there. Creator (superuser) excluded, top 10.
+  const GAME_REASONS = `('duel_wager','duel_win','duel_refund',
+                         'tournament_entry','tournament_win','tournament_refund',
+                         'color_game_win','color_game_loss','color_game_refund')`;
+
+  // Top Gamblers: biggest NET exp gained through games (wins minus losses).
+  async function gameLeaderboard() {
     const { rows } = await q(`
       SELECT u.id, u.username, u.avatar_key,
              COALESCE(SUM(t.amount), 0)::bigint AS game_exp,
              COUNT(*)::int AS game_events
       FROM experience_transactions t
       JOIN users u ON u.id = t.user_id
-      WHERE u.role <> 'creator'
-        AND t.reason IN ('duel_wager','duel_win','duel_refund',
-                         'tournament_entry','tournament_win','tournament_refund',
-                         'color_game_win','color_game_loss','color_game_refund')
+      WHERE u.role <> 'creator' AND t.reason IN ${GAME_REASONS}
       GROUP BY u.id, u.username, u.avatar_key
-      HAVING SUM(t.amount) ${ascending ? "< 0" : "> 0"}
-      ORDER BY game_exp ${ascending ? "ASC" : "DESC"}, u.username ASC
+      HAVING SUM(t.amount) > 0
+      ORDER BY game_exp DESC, u.username ASC
       LIMIT 10`);
     const online = new Set([...hub.conns.values()].map((c) => c.userId));
     return { players: rows.map((r: any) => ({
@@ -108,12 +109,41 @@ export async function fileRoutes(app: FastifyInstance) {
       online: online.has(r.id),
     })) };
   }
+  app.get("/api/leaderboard/gamblers", { preHandler: requireAuth }, async () => gameLeaderboard());
 
-  // Top Gamblers: biggest net EXP gained through games.
-  app.get("/api/leaderboard/gamblers", { preHandler: requireAuth }, async () => gameLeaderboard(false));
-
-  // Losers Hall: biggest net EXP lost through games (most negative first).
-  app.get("/api/leaderboard/losers", { preHandler: requireAuth }, async () => gameLeaderboard(true));
+  // Losers Hall: biggest GROSS exp lost through games — every losing event's
+  // net loss summed, wins never cancel them. Events are grouped by the id
+  // embedded in dedupe_key (duel:{id}:…, tourney:{id}:…, color_game:{id}:r{round}:…),
+  // so a lost duel/tournament counts its wager/fee once, and each losing
+  // color round counts separately. Returned as negative gameExp for display.
+  app.get("/api/leaderboard/losers", { preHandler: requireAuth }, async () => {
+    const { rows } = await q(`
+      WITH events AS (
+        SELECT t.user_id,
+               CASE WHEN t.dedupe_key LIKE 'color_game:%' THEN t.dedupe_key
+                    ELSE split_part(t.dedupe_key, ':', 1) || ':' || split_part(t.dedupe_key, ':', 2) END AS event_key,
+               SUM(t.amount) AS net
+        FROM experience_transactions t
+        WHERE t.reason IN ${GAME_REASONS}
+        GROUP BY t.user_id, event_key
+      ), losses AS (
+        SELECT user_id, SUM(-net)::bigint AS total_loss, COUNT(*)::int AS losing_events
+        FROM events WHERE net < 0 GROUP BY user_id
+      )
+      SELECT u.id, u.username, u.avatar_key, l.total_loss, l.losing_events
+      FROM losses l
+      JOIN users u ON u.id = l.user_id
+      WHERE u.role <> 'creator'
+      ORDER BY l.total_loss DESC, u.username ASC
+      LIMIT 10`);
+    const online = new Set([...hub.conns.values()].map((c) => c.userId));
+    return { players: rows.map((r: any) => ({
+      id: r.id, username: r.username,
+      avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null,
+      gameExp: -Number(r.total_loss), gameEvents: Number(r.losing_events),
+      online: online.has(r.id),
+    })) };
+  });
 }
 
 export async function musicRoutes(app: FastifyInstance) {
