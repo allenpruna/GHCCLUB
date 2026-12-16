@@ -1153,7 +1153,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             <div ref={mountRef} className="farm-3d-wrap" />
 
             <div className="farm-stage-bar">
-              {farm && isMine && (
+          {farm && (
                 <>
                   <button className={`farm-tool-btn${panel === "bag" ? " sel" : ""}`} onClick={() => setPanel(panel === "bag" ? null : "bag")}>🎒 Bag ({bagCount})</button>
                 </>
