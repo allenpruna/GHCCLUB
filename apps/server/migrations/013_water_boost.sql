@@ -1,0 +1,1 @@
+ALTER TABLE farm_plots ADD COLUMN IF NOT EXISTS water_boost int NOT NULL DEFAULT 0;

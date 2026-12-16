@@ -7,7 +7,7 @@ import * as music from "../lib/music.js";
 import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect, spectatableDuelsFor } from "../lib/duel.js";
 import { joinTournament, startTournamentNow, cancelTournament, reportTournamentProgress, reportTournamentFinish, forfeitTournament, handleTournamentDisconnect, cancelPendingForfeit, resendTournamentStart, resumeTournaments } from "../lib/tournament.js";
 import { createGame, placeBet, cancelGame, getGameStateForChannel, placeVote } from "../lib/colorGame.js";
-import { farmGetState, farmPlant, farmHarvest, farmSellItem, farmSellAll, farmWater, farmUnlockPlot, farmUnlockAnimalSlot, farmBuyAnimal, farmBuyAnimalAuto, farmCollect, farmBuyDecoration, farmMoveDecoration, farmPlaceHome } from "../lib/farm.js";
+import { farmGetState, farmPlant, farmHarvest, farmSellItem, farmSellAll, farmWater, farmWaterBoost, farmUnlockPlot, farmUnlockAnimalSlot, farmBuyAnimal, farmBuyAnimalAuto, farmCollect, farmBuyDecoration, farmMoveDecoration, farmPlaceHome } from "../lib/farm.js";
 
 export async function wsRoutes(app: FastifyInstance) {
   await resumeTournaments().catch(() => {});
@@ -93,6 +93,7 @@ export async function wsRoutes(app: FastifyInstance) {
           case "farm_sell_item": await farmSellItem(conn, msg); break;
           case "farm_sell_all": await farmSellAll(conn); break;
           case "farm_water": await farmWater(conn, msg); break;
+          case "farm_water_boost": await farmWaterBoost(conn, msg); break;
           case "farm_unlock_plot": await farmUnlockPlot(conn, msg); break;
           case "farm_unlock_animal_slot": await farmUnlockAnimalSlot(conn, msg); break;
           case "farm_buy_animal": await farmBuyAnimal(conn, msg); break;

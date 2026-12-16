@@ -449,6 +449,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const [viewingId, setViewingId] = useState<string>(me.id);
   const [selectedCrop, setSelectedCrop] = useState<string>("carrot");
   const [panel, setPanel] = useState<null | "shop" | "bag">(null);
+  const [wateringMode, setWateringMode] = useState(false);
   const [shopTab, setShopTab] = useState<"seeds" | "pets" | "pens" | "decor">("seeds");
   const [bagSelected, setBagSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -468,6 +469,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   meRef.current = me.id;
   const selectedCropRef = useRef(selectedCrop);
   selectedCropRef.current = selectedCrop;
+  const wateringModeRef = useRef(false);
+  wateringModeRef.current = wateringMode;
   const sendWSRef = useRef(sendWS);
   sendWSRef.current = sendWS;
 
@@ -684,6 +687,13 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               g.add(drop);
               bobSprites.push(drop);
             }
+            if (p.waterBoost > 0) {
+              const boost = emojiSprite("✨", 0.45);
+              boost.position.set(-0.62, 1.2, -0.62);
+              (boost as any).userData.baseY = 1.2;
+              g.add(boost);
+              bobSprites.push(boost);
+            }
             if (p.readyAt && p.readyAt <= Date.now()) {
               for (const [sx, sy] of [[-0.5, 1.25], [0.55, 1.55]] as const) {
                 const sp = emojiSprite("✨", 0.55);
@@ -820,6 +830,10 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           return;
         }
         if (p.unlockReadyAt && p.unlockReadyAt > Date.now()) return; // still being built
+        if (wateringModeRef.current && mine && p.cropId) {
+          send({ type: "farm_water_boost", plotIndex: p.index });
+          return;
+        }
         if (!p.cropId) {
           if (mine) send({ type: "farm_plant", plotIndex: p.index, cropId: selectedCropRef.current });
           return;
@@ -1032,6 +1046,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     setNotice(null);
     setPanel(null);
     setBagSelected(null);
+    setWateringMode(false);
     if (wsOpen) sendWS({ type: "farm_get_state", ownerId });
   };
 
@@ -1260,6 +1275,18 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               <span className="farm-hint">drag to move · R rotates · ⇧R rotates back</span>
             </div>
           )}
+
+            {farm && isMine && (
+              <div className="farm-stage-water">
+                <button
+                  className={`farm-tool-btn${wateringMode ? " sel" : ""}`}
+                  onClick={() => setWateringMode(!wateringMode)}
+                  title="Watering mode: click your crops to boost rarity (+0.01% per use, 1 EXP each)"
+                >
+                  🚿 Water
+                </button>
+              </div>
+            )}
 
             <div className="farm-stage-visit">
               <label className="farm-stage-pill">

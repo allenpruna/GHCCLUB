@@ -557,6 +557,7 @@ button{cursor:pointer}
 .farm-stage-stack>*{pointer-events:auto;margin-bottom:0}
 .farm-stage-rotate{position:absolute;left:10px;right:10px;bottom:56px;margin-top:0;justify-content:center;background:rgba(10,14,12,.88);border:1px solid var(--border);border-radius:99px;padding:6px 12px;z-index:6;backdrop-filter:blur(4px)}
 .farm-stage-visit{position:absolute;right:10px;bottom:10px;z-index:9}
+.farm-stage-water{position:absolute;left:10px;bottom:10px;z-index:9}
 .farm-panel{position:absolute;left:10px;right:10px;top:54px;bottom:10px;z-index:7;overflow-y:auto;scrollbar-width:none;background:rgba(13,17,13,.94);border:1px solid var(--border);border-radius:14px;padding:12px 14px;backdrop-filter:blur(6px)}
 .farm-panel::-webkit-scrollbar{display:none}
 .farm-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px}

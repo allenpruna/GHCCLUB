@@ -34,11 +34,14 @@ export const RARITIES: RarityDef[] = [
   { id: "ethereal", suffix: "_ethereal", priceMult: 10 },
   { id: "godsent", suffix: "_godsent", priceMult: 100 },
 ];
-export function rollRarity(): RarityDef {
+export const WATER_BOOST_COST = 1; // EXP per boost watering
+export const WATER_BOOST_MAX = 100; // max stacked boost waterings per crop (+0.01% rarity shift each)
+export function rollRarity(boost = 0): RarityDef {
+  const shift = Math.min(Math.max(boost, 0), WATER_BOOST_MAX) * 0.0001; // +0.01% per watering
   const roll = Math.random();
-  if (roll < 0.0001) return RARITIES[3]; // godsent 0.01%
-  if (roll < 0.0301) return RARITIES[2]; // ethereal 3%
-  if (roll < 0.2301) return RARITIES[1]; // gold 20%
+  if (roll < 0.0001 + shift) return RARITIES[3]; // godsent 0.01%
+  if (roll < 0.0301 + shift) return RARITIES[2]; // ethereal 3%
+  if (roll < 0.2301 + shift) return RARITIES[1]; // gold 20%
   return RARITIES[0]; // default 76.99%
 }
 export function parseBagItem(itemId: string): { unitPrice: number; rarity: RarityDef } | null {
@@ -288,7 +291,7 @@ async function snapshot(ownerId: string) {
      FROM farm_state f JOIN users u ON u.id = f.user_id WHERE f.user_id = $1`, [ownerId])).rows[0];
   if (!st) return null;
   const plots = (await q(
-    `SELECT plot_index, crop_id, planted_at, ready_at, watered, unlock_ready_at FROM farm_plots WHERE user_id = $1 AND plot_index < ${PLOT_COUNT} ORDER BY plot_index ASC`, [ownerId])).rows;
+    `SELECT plot_index, crop_id, planted_at, ready_at, watered, unlock_ready_at, water_boost FROM farm_plots WHERE user_id = $1 AND plot_index < ${PLOT_COUNT} ORDER BY plot_index ASC`, [ownerId])).rows;
   const animals = (await q(
     `SELECT slot_index, animal_id, ready_at, unlock_ready_at FROM farm_animals WHERE user_id = $1 ORDER BY slot_index ASC`, [ownerId])).rows;
   const bagRows = (await q(
@@ -300,7 +303,7 @@ async function snapshot(ownerId: string) {
     unlockedPlots: st.unlocked_plots, unlockedAnimalSlots: st.unlocked_animal_slots,
     plots: plots.map((p: any) => ({
       index: p.plot_index, cropId: p.crop_id ?? null,
-      plantedAt: toMs(p.planted_at), readyAt: toMs(p.ready_at), unlockReadyAt: toMs(p.unlock_ready_at),
+      plantedAt: toMs(p.planted_at), readyAt: toMs(p.ready_at), unlockReadyAt: toMs(p.unlock_ready_at), waterBoost: Number(p.water_boost ?? 0),
       watered: !!p.watered, unlocked: p.plot_index < st.unlocked_plots,
     })),
     animals: animals.map((a: any) => ({
@@ -355,7 +358,7 @@ export async function farmPlant(conn: Conn, msg: any): Promise<void> {
       const r = await adjustLocked(c, conn.userId, -crop.seedCost, "farm_seed", `farm:seed:${conn.userId}:${plotIndex}:${Date.now()}`);
       const now = Date.now();
       await c.query(
-        `UPDATE farm_plots SET crop_id = $3, planted_at = to_timestamp($4::double precision / 1000), ready_at = to_timestamp($5::double precision / 1000), watered = false
+        `UPDATE farm_plots SET crop_id = $3, planted_at = to_timestamp($4::double precision / 1000), ready_at = to_timestamp($5::double precision / 1000), watered = false, water_boost = 0
          WHERE user_id = $1 AND plot_index = $2`, [conn.userId, plotIndex, cropId, now, now + crop.growMs]);
       return r;
     });
@@ -371,7 +374,7 @@ export async function farmHarvest(conn: Conn, msg: any): Promise<void> {
   try {
     await withTx(async (c) => {
       await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
-      const plot = (await c.query(`SELECT crop_id, planted_at, ready_at FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [conn.userId, plotIndex])).rows[0];
+      const plot = (await c.query(`SELECT crop_id, planted_at, ready_at, water_boost FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [conn.userId, plotIndex])).rows[0];
       if (!plot?.crop_id) throw new Error("Nothing is growing there.");
       const crop = CROPS[plot.crop_id];
       const readyMs = toMs(plot.ready_at);
@@ -379,7 +382,7 @@ export async function farmHarvest(conn: Conn, msg: any): Promise<void> {
       // Harvest goes into the bag (stacked by crop + rarity, rolled per unit); selling happens from the bag.
       const rolled = new Map<string, number>();
       for (let i = 0; i < crop.qty; i++) {
-        const id = plot.crop_id + rollRarity().suffix;
+        const id = plot.crop_id + rollRarity(Number(plot.water_boost ?? 0)).suffix;
         rolled.set(id, (rolled.get(id) ?? 0) + 1);
       }
       for (const [itemId, n] of rolled) {
@@ -388,7 +391,7 @@ export async function farmHarvest(conn: Conn, msg: any): Promise<void> {
            ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
           [conn.userId, itemId, n]);
       }
-      await c.query(`UPDATE farm_plots SET crop_id = NULL, planted_at = NULL, ready_at = NULL, watered = false WHERE user_id = $1 AND plot_index = $2`,
+      await c.query(`UPDATE farm_plots SET crop_id = NULL, planted_at = NULL, ready_at = NULL, watered = false, water_boost = 0 WHERE user_id = $1 AND plot_index = $2`,
         [conn.userId, plotIndex]);
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not harvest."); return; }
@@ -445,6 +448,33 @@ export async function farmSellAll(conn: Conn): Promise<void> {
         `farm:sellall:${conn.userId}:${Date.now()}`);
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not sell all."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
+/** Paid boost watering (own crop, watering-can mode): -1 EXP, +0.01% rarity shift on harvest. */
+export async function farmWaterBoost(conn: Conn, msg: any): Promise<void> {
+  const plotIndex = validIndex(msg.plotIndex, PLOT_COUNT);
+  if (plotIndex === null) { farmError(conn, "Invalid plot."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      if (locked.exp < WATER_BOOST_COST) throw new Error(`Not enough EXP to water (need ${WATER_BOOST_COST}, you have ${locked.exp}).`);
+      const st = (await c.query(`SELECT unlocked_plots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!st || plotIndex >= st.unlocked_plots) throw new Error("That plot is locked.");
+      const plot = (await c.query(`SELECT crop_id, unlock_ready_at, water_boost FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [conn.userId, plotIndex])).rows[0];
+      if (!plot?.crop_id) throw new Error("Nothing is growing there.");
+      const uMs = toMs(plot.unlock_ready_at);
+      if (uMs && uMs > Date.now()) throw new Error("That plot is still being unlocked.");
+      if (Number(plot.water_boost ?? 0) >= WATER_BOOST_MAX) throw new Error("That crop is maxed out on boost watering.");
+      const r = await adjustLocked(c, conn.userId, -WATER_BOOST_COST, "farm_water_boost", `farm:waterboost:${conn.userId}:${plotIndex}:${Date.now()}`);
+      await c.query(`UPDATE farm_plots SET water_boost = water_boost + 1 WHERE user_id = $1 AND plot_index = $2`, [conn.userId, plotIndex]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not water."); return; }
   pushExp(conn.userId, result);
   await publishFarm(conn.userId, conn);
 }
