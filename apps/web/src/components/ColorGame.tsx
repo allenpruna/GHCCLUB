@@ -52,6 +52,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
   const [totalWinnings, setTotalWinnings] = useState(0);
   const [showStartButton, setShowStartButton] = useState(true);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [roundCountdown, setRoundCountdown] = useState(0);
 
   const handledNonceRef = useRef<number>(0);
   const gameIdRef = useRef<string | null>(null);
@@ -222,6 +223,25 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
     });
     bettingTimerRef.current = setInterval(tick, 1000);
     return () => { if (bettingTimerRef.current) clearInterval(bettingTimerRef.current); };
+  }, [phase]);
+
+  // Round countdown after result
+  useEffect(() => {
+    if (phase !== "result") {
+      setRoundCountdown(0);
+      return;
+    }
+    setRoundCountdown(7);
+    const timer = setInterval(() => {
+      setRoundCountdown(prev => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
   }, [phase]);
 
   useEffect(() => {
@@ -637,20 +657,8 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
                 border: "1px solid #00ffc844", color: "#00ffc8",
               }}>Session: {totalWinnings >= 0 ? "+" : ""}{totalWinnings.toLocaleString()} EXP</div>
             )}
-            <div style={{display: "flex", gap: 8, width: "100%", marginTop: 6}}>
-              <button style={{
-                flex: 1, padding: 10, fontSize: 11, fontWeight: 600,
-                textTransform: "uppercase", letterSpacing: "0.1em", borderRadius: 8,
-                border: "1px solid #00ffc844", background: "#0a0f14", color: "#e8f4f0",
-                cursor: "pointer", transition: "all 0.15s",
-              }} onClick={handleClose}>Close</button>
-              <button style={{
-                flex: 1, padding: 10, fontSize: 11, fontWeight: 600,
-                textTransform: "uppercase", letterSpacing: "0.1em", borderRadius: 8,
-                border: "none", background: "linear-gradient(90deg,#00ffc8,#00ccff)",
-                color: "#0a0f14", cursor: "pointer", transition: "all 0.15s",
-                boxShadow: "0 3px 12px rgba(0,255,200,0.3)",
-              }} onClick={() => {}} disabled={emptyBetRounds >= 2}>Next Round</button>
+            <div style={{fontSize: 11, color: "#ffaa00", marginTop: 8}}>
+              Next round starting in {roundCountdown}s...
             </div>
           </div>
         )}

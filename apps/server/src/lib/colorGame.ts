@@ -338,8 +338,11 @@ async function finishGame(game: ColorGame) {
     diceResults: game.diceResults,
   });
 
-  // Start next betting round
-  startNewBettingRound(game);
+  // Start next betting round after 7 seconds
+  game.timer = setTimeout(() => {
+    startNewBettingRound(game);
+  }, 7000);
+  game.timer.unref?.();
 }
 
 export function cancelGame(conn: Conn, gameId: string): boolean {
