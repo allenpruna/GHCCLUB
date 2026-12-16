@@ -8,7 +8,7 @@ interface Props {
   channels: Channel[]; channelUsers?: Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>; activeId: string; me: any; onSelect: (c: Channel) => void;
   inVoice: boolean; muted: boolean; deafened: boolean;
   onToggleMute: () => void; onToggleDeafen: () => void; onLeaveVoice: () => void;
-  onProfile: () => void; onSettings: () => void; onHome?: () => void; isHome?: boolean;
+  onProfile: () => void; onSettings: () => void; onHome?: () => void; isHome?: boolean; onWordsmith?: () => void;
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
 }export default function LeftSidebar(p: Props) {
   const [showNotifs, setShowNotifs] = useState(false);
@@ -53,8 +53,17 @@ interface Props {
                 )}
               </span>
             </button>
-          );
-        })}
+            );
+          })}
+          {p.onWordsmith && (
+            <>
+              <div className="section-label">Games</div>
+              <button className="channel-row" onClick={p.onWordsmith} aria-label="Play Wordsmith">
+                <span className="cicon" aria-hidden>⌨️</span>
+                <span className="cmeta"><span className="cname">Wordsmith</span><span className="csub">Challenge others in a fast typing race.</span></span>
+              </button>
+            </>
+          )}
       </div>
       <div style={{ flex: 1 }} />
       {p.inVoice && (

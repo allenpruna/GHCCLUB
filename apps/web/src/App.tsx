@@ -590,6 +590,7 @@ export default function App() {
           inVoice={inVoice} muted={muted} deafened={deafened}
           onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
           onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onHome={goHome} isHome={false}
+          onWordsmith={() => { setLeftOpen(false); openWordsmith(null); }}
           notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
       </aside>
 
