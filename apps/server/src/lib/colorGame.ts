@@ -10,8 +10,9 @@ export type ColorGameColor = (typeof COLOR_GAME_COLORS)[number];
 export const BETTING_WINDOW_MS = 20_000;
 const DICE_COUNT = 3;
 const SPIN_DELAY_MS = 800;
+const VOTE_WINDOW_MS = 10_000; // 10 seconds to vote
 
-export type ColorGameStatus = "betting" | "spinning" | "finished" | "cancelled";
+export type ColorGameStatus = "betting" | "spinning" | "finished" | "voting" | "cancelled";
 
 export interface ColorBet {
   userId: string;
@@ -28,6 +29,9 @@ export interface ColorGame {
   bets: Map<string, ColorBet[]>; // userId -> bets
   diceResults: ColorGameColor[] | null;
   timer: NodeJS.Timeout | null;
+  // Voting state
+  votes: Map<string, boolean>; // userId -> true(yes)/false(no)
+  voteEndsAt: number | null;
 }
 
 const games = new Map<string, ColorGame>();
@@ -141,7 +145,7 @@ export async function createGame(conn: Conn, channelId: string): Promise<ColorGa
 
   // Check if there's already an active game in this channel
   for (const g of games.values()) {
-    if (g.channelId === channelId && (g.status === "betting" || g.status === "spinning")) {
+    if (g.channelId === channelId && (g.status === "betting" || g.status === "spinning" || g.status === "voting")) {
       error(conn, "A game is already in progress in this channel");
       return null;
     }
@@ -157,6 +161,8 @@ export async function createGame(conn: Conn, channelId: string): Promise<ColorGa
     bets: new Map(),
     diceResults: null,
     timer: null,
+    votes: new Map(),
+    voteEndsAt: null,
   };
   games.set(game.id, game);
 
@@ -341,11 +347,83 @@ async function finishGame(game: ColorGame) {
     });
   }
 
-  // Start next betting round after 7 seconds
+  // Start voting phase
+  startVoting(game);
+}
+
+function startVoting(game: ColorGame) {
+  game.status = "voting";
+  game.votes.clear();
+  game.voteEndsAt = Date.now() + VOTE_WINDOW_MS;
+
   game.timer = setTimeout(() => {
-    startNewBettingRound(game);
-  }, 7000);
+    tallyVotes(game);
+  }, VOTE_WINDOW_MS);
   game.timer.unref?.();
+
+  broadcastToChannel(game.channelId, {
+    type: "color_game_vote_start",
+    gameId: game.id,
+    timeLeft: VOTE_WINDOW_MS / 1000,
+  });
+}
+
+function tallyVotes(game: ColorGame) {
+  if (game.status !== "voting") return;
+
+  const votes = Array.from(game.votes.values());
+  const yesVotes = votes.filter(v => v).length;
+  const noVotes = votes.filter(v => !v).length;
+  const totalVotes = votes.length;
+
+  // Get channel members to determine majority
+  const channelMembers = hub.channelMembers(game.channelId);
+  const playerCount = channelMembers.length;
+
+  // Majority of players in channel must vote yes to continue
+  const continueGame = totalVotes > 0 && yesVotes > noVotes && yesVotes >= Math.ceil(playerCount / 2);
+
+  broadcastToChannel(game.channelId, {
+    type: "color_game_vote_end",
+    gameId: game.id,
+    continueGame,
+    yesVotes,
+    noVotes,
+    totalVotes,
+  });
+
+  if (continueGame) {
+    startNewBettingRound(game);
+  } else {
+    // End game
+    game.status = "finished";
+    cleanup(game);
+    broadcastToChannel(game.channelId, {
+      type: "color_game_auto_stop",
+      gameId: game.id,
+      reason: "Not enough votes to continue",
+    });
+    setTimeout(() => games.delete(game.id), 60_000).unref?.();
+  }
+}
+
+export function placeVote(conn: Conn, gameId: string, vote: boolean): boolean {
+  const game = games.get(gameId);
+  if (!game) { error(conn, "Game not found", gameId); return false; }
+  if (game.status !== "voting") { error(conn, "Voting not in progress", gameId); return false; }
+  if (Date.now() >= (game.voteEndsAt ?? 0)) { error(conn, "Voting has ended", gameId); return false; }
+  if (!conn.channels.has(game.channelId)) { error(conn, "Not in this channel", gameId); return false; }
+
+  game.votes.set(conn.userId, vote);
+
+  broadcastToChannel(game.channelId, {
+    type: "color_game_vote_update",
+    gameId: game.id,
+    userId: conn.userId,
+    vote,
+  });
+
+  return true;
 }
 
 export function cancelGame(conn: Conn, gameId: string): boolean {
@@ -365,7 +443,7 @@ export function getGame(gameId: string) { return games.get(gameId); }
 
 export function activeGameForChannel(channelId: string): ColorGame | undefined {
   for (const g of games.values()) {
-    if (g.channelId === channelId && (g.status === "betting" || g.status === "spinning" || g.status === "finished")) {
+    if (g.channelId === channelId && (g.status === "betting" || g.status === "spinning" || g.status === "voting" || g.status === "finished")) {
       return g;
     }
   }
@@ -376,8 +454,13 @@ export function getGameStateForChannel(channelId: string) {
   const game = activeGameForChannel(channelId);
   if (!game) return null;
 
-  // Calculate time left for betting phase
-  const timeLeft = game.status === "betting" ? Math.max(0, Math.ceil((game.bettingEndsAt - Date.now()) / 1000)) : 0;
+  // Calculate time left
+  let timeLeft = 0;
+  if (game.status === "betting") {
+    timeLeft = Math.max(0, Math.ceil((game.bettingEndsAt - Date.now()) / 1000));
+  } else if (game.status === "voting") {
+    timeLeft = Math.max(0, Math.ceil((game.voteEndsAt! - Date.now()) / 1000));
+  }
 
   // For "finished" status, send "results" to client so it shows results view
   const clientStatus = game.status === "finished" ? "results" : game.status;
@@ -389,5 +472,7 @@ export function getGameStateForChannel(channelId: string) {
     timeLeft,
     diceResults: game.diceResults,
     bets: Object.fromEntries(game.bets.entries()),
+    votes: Object.fromEntries(game.votes.entries()),
+    voteEndsAt: game.voteEndsAt,
   };
 }

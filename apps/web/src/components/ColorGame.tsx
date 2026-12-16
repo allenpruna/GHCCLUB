@@ -52,6 +52,8 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
   const [totalWinnings, setTotalWinnings] = useState(0);
   const [showStartButton, setShowStartButton] = useState(true);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [voteState, setVoteState] = useState<{ yes: number; no: number; timeLeft: number; userVote: boolean | null } | null>(null);
+  const voteTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const handledNonceRef = useRef<number>(0);
   const gameIdRef = useRef<string | null>(null);
@@ -179,7 +181,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
           // Also update acceptedGameId via a callback or by dispatching to parent
           // For now, we'll rely on gameIdRef.current for mine checks
           setTimeLeft(s.timeLeft ?? 0);
-          setPhase(s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : s.status === "results" ? "result" : "idle");
+          setPhase(s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : s.status === "results" ? "result" : s.status === "voting" ? "result" : "idle");
           setShowStartButton(false);
           setIsCollapsed(false);
           
@@ -202,6 +204,15 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
               setSpinningIndex(s.diceResults.length - 1);
             }
           }
+
+          // Handle voting state for late joiners
+          if (s.status === "voting" && s.votes) {
+            const votes = Object.entries(s.votes) as [string, boolean][];
+            const yesVotes = votes.filter(([, v]) => v).length;
+            const noVotes = votes.filter(([, v]) => !v).length;
+            const userVote = s.votes[me.id] ?? null;
+            setVoteState({ yes: yesVotes, no: noVotes, timeLeft: s.timeLeft ?? 10, userVote });
+          }
         }
         break;
       }
@@ -214,6 +225,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         setSpinningIndex(-1);
         setResult(null);
         setPlayerResults([]);
+        setVoteState(null);
         setBetInput(null);
         setIsCollapsed(false);
         if (s.gameId) { setGameId(s.gameId); gameIdRef.current = s.gameId; }
@@ -227,6 +239,28 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         gameIdRef.current = null;
         setNotice("Game stopped — no bets placed for 2 consecutive rounds.");
         setTimeout(() => setNotice(null), 4000);
+        break;
+      }
+      case "color_game_vote_start": {
+        setVoteState({ yes: 0, no: 0, timeLeft: s.timeLeft ?? 10, userVote: null });
+        break;
+      }
+      case "color_game_vote_update": {
+        setVoteState(prev => {
+          if (!prev) return null;
+          const newYes = prev.yes + (s.vote ? 1 : 0);
+          const newNo = prev.no + (!s.vote ? 1 : 0);
+          const userVote = s.userId === me.id ? s.vote : prev.userVote;
+          return { ...prev, yes: newYes, no: newNo, userVote };
+        });
+        break;
+      }
+      case "color_game_vote_end": {
+        setVoteState(null);
+        if (!s.continueGame) {
+          setNotice(`Game ended — ${s.yesVotes} voted continue, ${s.noVotes} voted stop`);
+          setTimeout(() => setNotice(null), 5000);
+        }
         break;
       }
       case "color_game_error": {
@@ -297,6 +331,36 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
     return () => { if (spinTimerRef.current) clearTimeout(spinTimerRef.current); };
   }, [phase, gameId, sendWS, diceRotation]);
 
+  // Vote countdown timer
+  useEffect(() => {
+    if (!voteState) {
+      if (voteTimerRef.current) {
+        clearInterval(voteTimerRef.current);
+        voteTimerRef.current = null;
+      }
+      return;
+    }
+    voteTimerRef.current = setInterval(() => {
+      setVoteState(prev => {
+        if (!prev) return null;
+        if (prev.timeLeft <= 1) {
+          if (voteTimerRef.current) {
+            clearInterval(voteTimerRef.current);
+            voteTimerRef.current = null;
+          }
+          return { ...prev, timeLeft: 0 };
+        }
+        return { ...prev, timeLeft: prev.timeLeft - 1 };
+      });
+    }, 1000);
+    return () => {
+      if (voteTimerRef.current) {
+        clearInterval(voteTimerRef.current);
+        voteTimerRef.current = null;
+      }
+    };
+  }, [voteState]);
+
   const totalBet = Object.values(bets).reduce((a, b) => a + b, 0);
   const canBet = totalBet > 0 && totalBet <= me.exp;
 
@@ -350,6 +414,12 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
 
   function handleCollapse() {
     setIsCollapsed(!isCollapsed);
+  }
+
+  function handleVote(vote: boolean) {
+    if (gameIdRef.current && voteState && voteState.userVote === null) {
+      sendWS({ type: "color_game_vote", gameId: gameIdRef.current, vote });
+    }
   }
 
   const getMultiplier = (matches: number) => {
@@ -710,6 +780,51 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
             <div style={{fontSize: 11, color: "#ffaa00", marginTop: 8}}>
               Next round starting…
             </div>
+            
+            {voteState && (
+              <div style={{marginTop: 16, padding: 12, border: "1px solid #00ffc844", borderRadius: 8, background: "rgba(0,0,0,0.3)", textAlign: "center"}}>
+                <div style={{fontSize: 12, fontWeight: 600, color: "#00ffc8", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.1em"}}>
+                  Continue to next round?
+                </div>
+                <div style={{display: "flex", justifyContent: "center", gap: 16, marginBottom: 8, fontSize: 11, color: "#e8f4f0"}}>
+                  <span style={{color: "#00ffc8"}}>Yes: {voteState.yes}</span>
+                  <span style={{color: "#ff3366"}}>No: {voteState.no}</span>
+                </div>
+                <div style={{fontSize: 10, color: "#ffaa00", marginBottom: 10}}>
+                  Time left: {voteState.timeLeft}s
+                </div>
+                {voteState.userVote === null ? (
+                  <div style={{display: "flex", gap: 8, justifyContent: "center"}}>
+                    <button
+                      style={{
+                        flex: 1, padding: 10, fontSize: 11, fontWeight: 600,
+                        textTransform: "uppercase", letterSpacing: "0.1em", borderRadius: 8,
+                        border: "1px solid #00ffc844", background: "#0a0f14", color: "#e8f4f0",
+                        cursor: "pointer", transition: "all 0.15s",
+                      }}
+                      onClick={() => handleVote(true)}
+                    >
+                      Continue
+                    </button>
+                    <button
+                      style={{
+                        flex: 1, padding: 10, fontSize: 11, fontWeight: 600,
+                        textTransform: "uppercase", letterSpacing: "0.1em", borderRadius: 8,
+                        border: "1px solid #ff336644", background: "#0a0f14", color: "#ff3366",
+                        cursor: "pointer", transition: "all 0.15s",
+                      }}
+                      onClick={() => handleVote(false)}
+                    >
+                      Stop
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{fontSize: 11, color: voteState.userVote ? "#00ffc8" : "#ff3366"}}>
+                    You voted: {voteState.userVote ? "Continue" : "Stop"}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
