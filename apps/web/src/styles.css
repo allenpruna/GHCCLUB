@@ -284,7 +284,7 @@ button{cursor:pointer}
 @media (max-width:640px){.duel-spectate{left:12px;right:12px;width:auto;bottom:calc(var(--footer-h,104px) + 10px)}}
 
 /* ---------- tournament card (in-chat post) ---------- */
-.tourney-card{background:#2b1f14;border:1.5px solid #8b6f47;border-radius:10px;padding:10px 12px;color:#f3e9d8;font-family:Georgia,serif;min-width:min(320px,72vw)}
+.tourney-card{background:#2b1f14;border:1.5px solid #8b6f47;border-radius:10px;padding:10px 12px;color:#f3e9d8;font-family:Georgia,serif;width:100%;max-width:100%;box-sizing:border-box}
 .tourney-title{font-size:16px;font-weight:700;color:#fff;margin-bottom:3px}
 .tourney-meta{font-size:13px;color:#c8a97a;margin-bottom:8px}
 .tourney-row{display:grid;grid-template-columns:20px minmax(70px,auto) 1fr 52px;align-items:center;gap:7px;margin:4px 0;font-size:13px}
