@@ -1551,12 +1551,14 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           )}
 
           {isMine && placingEggId && (
-            <div className="farm-panel farm-bag-panel">
-              <div className="farm-panel-head">
-                <div className="farm-shop-title">📍 Place {EGGS[placingEggId]?.name} — click anywhere on the farm</div>
-                <button className="farm-mini-btn" onClick={() => setPlacingEggId(null)}>✕ Cancel</button>
-              </div>
-              <div className="farm-hint">One egg per rarity at a time. It will hatch after {fmtDuration(EGGS[placingEggId]?.hatchMs ?? 0)}.</div>
+            <div style={{
+              position: "absolute", top: 10, left: 10, right: 10, zIndex: 20,
+              background: "rgba(13,17,13,.95)", border: "1px solid #ffd94d", color: "#ffd94d",
+              borderRadius: 8, padding: "8px 12px", fontSize: 13, textAlign: "center",
+              backdropFilter: "blur(4px)",
+            }}>
+              📍 Place {EGGS[placingEggId]?.name} — click anywhere on the farm to place
+              <button onClick={() => setPlacingEggId(null)} style={{ marginLeft: 10, background: "transparent", border: 0, color: "#ffd94d", cursor: "pointer", fontWeight: 700 }}>✕ Cancel</button>
             </div>
           )}
 
