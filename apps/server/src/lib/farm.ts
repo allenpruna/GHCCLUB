@@ -421,6 +421,34 @@ export async function farmSellItem(conn: Conn, msg: any): Promise<void> {
   await publishFarm(conn.userId, conn);
 }
 
+/** Sell the entire bag in one transaction (all crops & animal products, rarity-priced). */
+export async function farmSellAll(conn: Conn): Promise<void> {
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [conn.userId]);
+      const rows = (await c.query(
+        `SELECT item_id, qty FROM farm_inventory WHERE user_id = $1 AND qty > 0 FOR UPDATE`, [conn.userId])).rows;
+      let total = 0;
+      let count = 0;
+      for (const r of rows) {
+        const parsed = parseBagItem(r.item_id);
+        if (!parsed) continue;
+        const qty = Number(r.qty);
+        total += qty * parsed.unitPrice * parsed.rarity.priceMult;
+        count += qty;
+      }
+      if (count < 1) throw new Error("Your bag is empty.");
+      await c.query(`UPDATE farm_inventory SET qty = 0 WHERE user_id = $1`, [conn.userId]);
+      return adjustLocked(c, conn.userId, total, "farm_sell_all",
+        `farm:sellall:${conn.userId}:${Date.now()}`);
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not sell all."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
 export async function farmWater(conn: Conn, msg: any): Promise<void> {
   const ownerId = typeof msg.ownerId === "string" && msg.ownerId ? msg.ownerId : conn.userId;
   const plotIndex = validIndex(msg.plotIndex, PLOT_COUNT);

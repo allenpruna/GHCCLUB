@@ -1037,6 +1037,13 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
   const isMine = !!farm && farm.ownerId === me.id;
   const bagCount = farm ? Object.values(farm.bag ?? {}).reduce((n: number, v: any) => n + Number(v || 0), 0) : 0;
+  const bagEntries = farm
+    ? [
+        ...Object.entries(CROPS).flatMap(([cropId, c]) => RARITIES.map((r) => ({ itemId: cropId + r.suffix, emoji: c.emoji, name: c.name, rarity: r, price: c.unitPrice * r.priceMult }))),
+        ...Object.entries(ANIMALS).flatMap(([animalId, an]) => RARITIES.map((r) => ({ itemId: ANIMAL_PRODUCTS[animalId].productId + r.suffix, emoji: an.productEmoji, name: ANIMAL_PRODUCTS[animalId].productName, rarity: r, price: an.productValue * r.priceMult }))),
+      ].filter((e) => Number(farm.bag?.[e.itemId] ?? 0) > 0)
+    : [];
+  const bagTotal = farm ? bagEntries.reduce((s, e) => s + e.price * Number(farm.bag?.[e.itemId] ?? 0), 0) : 0;
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -1051,15 +1058,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             <div ref={mountRef} className="farm-3d-wrap" />
 
             <div className="farm-stage-bar">
-              <label className="farm-stage-pill">
-                Visit:{" "}
-                <select className="farm-select" value={viewingId} onChange={(e) => viewFarm(e.target.value)}>
-                  <option value={me.id}>My farm</option>
-                  {users.filter((u) => u.id !== me.id).map((u) => (
-                    <option key={u.id} value={u.id}>{u.username}</option>
-                  ))}
-                </select>
-              </label>
               {farm && isMine && (
                 <>
                   <button className={`farm-tool-btn${panel === "shop" ? " sel" : ""}`} onClick={() => setPanel(panel === "shop" ? null : "shop")}>🛍️ Shop</button>
@@ -1202,19 +1200,17 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           )}
 
           {isMine && panel === "bag" && farm && (
-            <div className="farm-panel">
+            <div className="farm-panel farm-bag-panel">
               <div className="farm-panel-head">
                 <div className="farm-shop-title">🎒 Bag — crops & animal products stack separately by rarity. Click one to sell or trade.</div>
                 <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
               </div>
+              <div className="farm-bag-scroll">
               {bagCount === 0 ? (
                 <div className="farm-hint">Empty — harvest crops to fill your bag.</div>
               ) : (
                 <div className="farm-bag-list">
-                  {[
-                    ...Object.entries(CROPS).flatMap(([cropId, c]) => RARITIES.map((r) => ({ itemId: cropId + r.suffix, emoji: c.emoji, name: c.name, rarity: r, price: c.unitPrice * r.priceMult }))),
-                    ...Object.entries(ANIMALS).flatMap(([animalId, an]) => RARITIES.map((r) => ({ itemId: ANIMAL_PRODUCTS[animalId].productId + r.suffix, emoji: an.productEmoji, name: ANIMAL_PRODUCTS[animalId].productName, rarity: r, price: an.productValue * r.priceMult }))),
-                  ].filter((e) => Number(farm.bag?.[e.itemId] ?? 0) > 0).map((e) => {
+                  {bagEntries.map((e) => {
                     const n = Number(farm.bag[e.itemId]);
                     const sel = bagSelected === e.itemId;
                     const r = e.rarity;
@@ -1246,6 +1242,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                   })}
                 </div>
               )}
+              </div>
+              {bagCount > 0 && (
+                <div className="farm-bag-foot">
+                  <button className="farm-mini-btn collect farm-sell-all" onClick={() => sendWS({ type: "farm_sell_all" })}>💰 Sell All · +{bagTotal} EXP</button>
+                </div>
+              )}
             </div>
           )}
 
@@ -1258,6 +1260,18 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               <span className="farm-hint">drag to move · R rotates · ⇧R rotates back</span>
             </div>
           )}
+
+            <div className="farm-stage-visit">
+              <label className="farm-stage-pill">
+                Visit:{" "}
+                <select className="farm-select" value={viewingId} onChange={(e) => viewFarm(e.target.value)}>
+                  <option value={me.id}>My farm</option>
+                  {users.filter((u) => u.id !== me.id).map((u) => (
+                    <option key={u.id} value={u.id}>{u.username}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
 
           <div className="farm-hint farm-controls-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots, homes & decorations · drag homes/decorations to move · click a home + R to rotate</div>
