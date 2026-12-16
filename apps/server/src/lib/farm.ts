@@ -34,8 +34,8 @@ export const RARITIES: RarityDef[] = [
   { id: "ethereal", suffix: "_ethereal", priceMult: 10 },
   { id: "godsent", suffix: "_godsent", priceMult: 100 },
 ];
-export const WATER_BOOST_COST = 1; // EXP per boost watering
-export const WATER_BOOST_MAX = 100; // max stacked boost waterings per crop (+0.01% rarity shift each)
+export const WATER_BOOST_COST = 5; // EXP per boost watering
+export const WATER_BOOST_MAX = 1; // one boost watering per crop (+0.01% rarity shift)
 export function rollRarity(boost = 0): RarityDef {
   const shift = Math.min(Math.max(boost, 0), WATER_BOOST_MAX) * 0.0001; // +0.01% per watering
   const roll = Math.random();
@@ -469,7 +469,7 @@ export async function farmWaterBoost(conn: Conn, msg: any): Promise<void> {
       if (!plot?.crop_id) throw new Error("Nothing is growing there.");
       const uMs = toMs(plot.unlock_ready_at);
       if (uMs && uMs > Date.now()) throw new Error("That plot is still being unlocked.");
-      if (Number(plot.water_boost ?? 0) >= WATER_BOOST_MAX) throw new Error("That crop is maxed out on boost watering.");
+      if (Number(plot.water_boost ?? 0) >= WATER_BOOST_MAX) throw new Error("That crop already has its boost watering.");
       const r = await adjustLocked(c, conn.userId, -WATER_BOOST_COST, "farm_water_boost", `farm:waterboost:${conn.userId}:${plotIndex}:${Date.now()}`);
       await c.query(`UPDATE farm_plots SET water_boost = water_boost + 1 WHERE user_id = $1 AND plot_index = $2`, [conn.userId, plotIndex]);
       return r;

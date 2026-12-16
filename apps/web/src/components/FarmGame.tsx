@@ -1281,7 +1281,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 <button
                   className={`farm-tool-btn${wateringMode ? " sel" : ""}`}
                   onClick={() => setWateringMode(!wateringMode)}
-                  title="Watering mode: click your crops to boost rarity (+0.01% per use, 1 EXP each)"
+                  title="Watering mode: click your crops to boost rarity (+0.01%, 5 EXP, once per crop)"
                 >
                   🚿 Water
                 </button>
