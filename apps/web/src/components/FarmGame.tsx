@@ -1808,17 +1808,20 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             </div>
           )}
 
-          {farm && isMine && (
-            <div className="farm-stage-visit">
-              <label className="farm-stage-pill">
-                Visit:{" "}
-                <select className="farm-select" value={viewingId} onChange={(e) => viewFarm(e.target.value)}>
-                  <option value={me.id}>My farm</option>
-                  {users.filter((u) => u.id !== me.id).map((u) => (
-                    <option key={u.id} value={u.id}>{u.username}</option>
-                  ))}
-                </select>
-              </label>
+          {farm && (
+            <div style={{
+              position: "absolute", bottom: 20, right: 20, zIndex: 25,
+              background: "rgba(13,17,13,.95)", border: "1px solid var(--border)",
+              borderRadius: 10, padding: "8px 12px", backdropFilter: "blur(4px)",
+              display: "flex", alignItems: "center", gap: "8px",
+            }}>
+              <span style={{ fontSize: 13, color: "var(--muted)" }}>Visit:</span>
+              <select className="farm-select" value={viewingId} onChange={(e) => viewFarm(e.target.value)} style={{ fontSize: 13, padding: "4px 8px", borderRadius: 6, background: "#171310", color: "var(--text)", border: "1px solid var(--border)" }}>
+                <option value={me.id}>My farm</option>
+                {users.filter((u) => u.id !== me.id).map((u) => (
+                  <option key={u.id} value={u.id}>{u.username}</option>
+                ))}
+              </select>
             </div>
           )}
           </div>
