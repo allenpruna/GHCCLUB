@@ -6,6 +6,7 @@ import { q } from "../lib/db.js";
 import * as music from "../lib/music.js";
 import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect, spectatableDuelsFor } from "../lib/duel.js";
 import { joinTournament, startTournamentNow, cancelTournament, reportTournamentProgress, reportTournamentFinish, forfeitTournament, handleTournamentDisconnect, resumeTournaments } from "../lib/tournament.js";
+import { createGame, placeBet, cancelGame } from "../lib/colorGame.js";
 
 export async function wsRoutes(app: FastifyInstance) {
   void resumeTournaments().catch(() => {});
@@ -62,6 +63,13 @@ export async function wsRoutes(app: FastifyInstance) {
           case "tournament_progress": await reportTournamentProgress(conn, msg.tournamentId, msg.completed ?? msg.progress); break;
           case "tournament_finish": await reportTournamentFinish(conn, msg.tournamentId); break;
           case "tournament_forfeit": await forfeitTournament(conn, msg.tournamentId); break;
+          case "color_game_create": await createGame(conn, msg.channelId); break;
+          case "color_game_bet": await placeBet(conn, msg.gameId, msg.color, msg.amount); break;
+          case "color_game_cancel": cancelGame(conn, msg.gameId); break;
+          case "color_game_finish": {
+            // Client acknowledges dice results, server already sent finish
+            break;
+          }
           case "voice_join": {
             const ch = String(msg.channelId ?? "");
             if (!(await userHasChannel(conn.userId, ch))) { hub.send(conn, { type: "error", error: "Channel locked" }); break; }

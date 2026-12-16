@@ -59,12 +59,15 @@ export default function App() {
   const [lockedView, setLockedView] = useState<Channel | null>(null);
   const [view, setView] = useState<"home" | "chat">("home"); // everyone starts on Home, in no channel
   const [showGame, setShowGame] = useState(false);
+  const [showColorGame, setShowColorGame] = useState(false);
   const [duelInvite, setDuelInvite] = useState<DuelInvite | null>(null);
   const [duelSignal, setDuelSignal] = useState<DuelSignal | null>(null);
   const [acceptedDuelId, setAcceptedDuelId] = useState<string | null>(null);
   const [tournaments, setTournaments] = useState<Record<string, Tournament>>({});
   const [tournamentSignal, setTournamentSignal] = useState<DuelSignal | null>(null);
   const [acceptedTournamentId, setAcceptedTournamentId] = useState<string | null>(null);
+  const [colorGameSignal, setColorGameSignal] = useState<ColorGameSignal | null>(null);
+  const [acceptedGameId, setAcceptedGameId] = useState<string | null>(null);
   const [spectateList, setSpectateList] = useState<DuelSpectate[]>([]);
   const [dismissedSpectate, setDismissedSpectate] = useState<string[]>([]);
 
@@ -82,6 +85,7 @@ export default function App() {
   const msgCacheRef = useRef<Map<string, { messages: Message[]; hasMore: boolean }>>(new Map());
   const settingsRef = useRef(settings); settingsRef.current = settings;
   const showGameRef = useRef(showGame); showGameRef.current = showGame;
+  const showColorGameRef = useRef(false); showColorGameRef.current = false;
 
   const activeChannel = channels.find((c) => c.id === activeId) ?? channels[0];
 
@@ -264,6 +268,43 @@ export default function App() {
         case "tournament_error": {
           setTournamentSignal({ nonce: Date.now() + Math.random(), ...msg });
           if (!showGameRef.current && msg.error) pushToast(msg.error, "error");
+          break;
+        }
+        case "color_game_created": {
+          setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
+          setAcceptedGameId(msg.gameId);
+          setShowColorGame(true);
+          break;
+        }
+        case "color_game_bet_accepted": {
+          setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
+          break;
+        }
+        case "color_game_start": {
+          setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
+          break;
+        }
+        case "color_game_dice": {
+          setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
+          break;
+        }
+        case "color_game_finish": {
+          setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
+          if (!showColorGameRef.current) {
+            if (msg.winnings > 0) pushToast(`🎨 Color Game: You won +${msg.winnings} EXP!`, "notification");
+            else if (msg.totalBet > 0) pushToast(`🎨 Color Game: You lost ${msg.totalBet} EXP`, "notification");
+            else pushToast("🎨 Color Game finished", "notification");
+          }
+          break;
+        }
+        case "color_game_cancelled": {
+          setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
+          if (!showColorGameRef.current) pushToast("Color Game cancelled", "notification");
+          break;
+        }
+        case "color_game_error": {
+          setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
+          if (!showColorGameRef.current && msg.error) pushToast(msg.error, "error");
           break;
         }
         case "duel_invite": {
@@ -508,6 +549,11 @@ export default function App() {
     if (!acceptedId) { setDuelSignal(null); setTournamentSignal(null); setAcceptedTournamentId(null); } // drop stale signals so a fresh mount can't replay them
     setShowGame(true);
   };
+  const openColorGame = (acceptedId: string | null) => {
+    setAcceptedGameId(acceptedId);
+    if (!acceptedId) { setColorGameSignal(null); } // drop stale signals
+    setShowColorGame(true);
+  };
   const acceptDuelInvite = () => {
     if (!duelInvite) return;
     const id = duelInvite.duelId;
@@ -538,6 +584,12 @@ export default function App() {
       onExpChange={(exp, level) => setMe((u) => (u ? { ...u, exp, level } : u))}
       onClose={() => setShowGame(false)} />
   ) : null;
+  const colorGame = showColorGame ? (
+    <ColorGame key="colorgame" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
+      colorGameSignal={colorGameSignal} acceptedGameId={acceptedGameId} channelId={activeId}
+      onExpChange={(exp, level) => setMe((u) => (u ? { ...u, exp, level } : u))}
+      onClose={() => { setShowColorGame(false); setColorGameSignal(null); setAcceptedGameId(null); }} />
+  ) : null;
 
   if (view === "home") {
     return (
@@ -545,6 +597,7 @@ export default function App() {
         {duelInvitePopup}
         {spectatePopup}
         {wordsmith}
+        {colorGame}
         {lockedView ? (
           <div className="home-shell">
             <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
@@ -555,6 +608,8 @@ export default function App() {
           <HomePage me={me} channels={channels} channelUsers={channelUsers}
             onEnter={(c) => selectChannel(c)} onLocked={(c) => setLockedView(c)}
             onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onLogout={() => void handleLogout()}
+            onWordsmith={() => openWordsmith(null)}
+            onColorGame={() => openColorGame(null)}
             notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
         )}
         {inVoice && (
@@ -584,6 +639,7 @@ export default function App() {
       {duelInvitePopup}
       {spectatePopup}
       {wordsmith}
+      {colorGame}
       {(leftOpen || rightOpen) && <div className="drawer-backdrop" onClick={() => { setLeftOpen(false); setRightOpen(false); }} />}
       <aside className={`col-left${leftOpen ? " open" : ""}`} aria-label="Channels">
         <LeftSidebar channels={channels} channelUsers={channelUsers} activeId={activeId} me={me} onSelect={(c) => void selectChannel(c)}
@@ -591,6 +647,7 @@ export default function App() {
           onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
           onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onHome={goHome} isHome={false}
           onWordsmith={() => { setLeftOpen(false); openWordsmith(null); }}
+          onColorGame={() => { setLeftOpen(false); openColorGame(null); }}
           notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
       </aside>
 

@@ -8,7 +8,7 @@ interface Props {
   channels: Channel[]; channelUsers?: Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>; activeId: string; me: any; onSelect: (c: Channel) => void;
   inVoice: boolean; muted: boolean; deafened: boolean;
   onToggleMute: () => void; onToggleDeafen: () => void; onLeaveVoice: () => void;
-  onProfile: () => void; onSettings: () => void; onHome?: () => void; isHome?: boolean; onWordsmith?: () => void;
+  onProfile: () => void; onSettings: () => void; onHome?: () => void; isHome?: boolean; onWordsmith?: () => void; onColorGame?: () => void;
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
 }export default function LeftSidebar(p: Props) {
   const [showNotifs, setShowNotifs] = useState(false);
@@ -63,6 +63,12 @@ interface Props {
             <span className="cicon" aria-hidden>⌨️</span>
             <span className="cmeta"><span className="cname">Wordsmith</span><span className="csub">Challenge others in a fast typing race.</span></span>
           </button>
+          {p.onColorGame && (
+            <button className="channel-row games-row" onClick={p.onColorGame} aria-label="Play Color Game">
+              <span className="cicon" aria-hidden>🎨</span>
+              <span className="cmeta"><span className="cname">Color Game</span><span className="csub">Bet on colors, roll 3 dice, win EXP!</span></span>
+            </button>
+          )}
         </div>
       )}
       <div style={{ flex: 1 }} />
