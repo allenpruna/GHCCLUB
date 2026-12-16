@@ -684,7 +684,11 @@ export default function TypingGame({ me, sendWS, wsOpen, duelSignal, acceptedDue
               )}
               <div style={{ display: "flex", gap: 8 }}>
                 {!isTourney && <button className={btn} style={{ flex: 1 }} onClick={() => { resetPending(); setNotice(null); setMode("duelList"); }}>DUEL AGAIN</button>}
-                <button className={btn} style={{ flex: 1 }} onClick={() => { resetPending(); resetTourney(); setMode("menu"); }}>BACK</button>
+                {isTourney ? (
+                  <button className={btn} style={{ flex: 1 }} onClick={() => { resetPending(); resetTourney(); onClose(); }}>EXIT</button>
+                ) : (
+                  <button className={btn} style={{ flex: 1 }} onClick={() => { resetPending(); resetTourney(); setMode("menu"); }}>BACK</button>
+                )}
               </div>
             </>
           )}
