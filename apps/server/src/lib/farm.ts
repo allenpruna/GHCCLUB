@@ -32,6 +32,7 @@ export const ANIMALS: Record<string, AnimalDef> = {
   cow: { name: "Cow", emoji: "🐄", cost: 200, productName: "Milk", productEmoji: "🥛", productValue: 95, intervalMs: 30 * 60_000 },
   pig: { name: "Pig", emoji: "🐖", cost: 500, productName: "Truffle", productEmoji: "🍄", productValue: 270, intervalMs: 60 * 60_000 },
   horse: { name: "Horse", emoji: "🐎", cost: 750, productName: "Lucky Horseshoe", productEmoji: "🍀", productValue: 430, intervalMs: 90 * 60_000 },
+  sheep: { name: "Sheep", emoji: "🐑", cost: 350, productName: "Wool", productEmoji: "🧶", productValue: 180, intervalMs: 45 * 60_000 },
 };
 
 interface DecoDef { name: string; emoji: string; cost: number }
@@ -110,12 +111,12 @@ export const PLOT_COUNT = 9;
 export const START_PLOTS = 2;
 const PLOT_UNLOCK_COSTS = [40, 90, 180, 320, 520, 800, 1200]; // plots 2..8
 const OLD_PLOT_UNLOCK_COSTS = [25, 50, 85, 130, 190, 270, 380, 520, 700, 950]; // legacy plots 6..15 (reconcile refunds)
-export const ANIMAL_SLOTS = 6;
+export const ANIMAL_SLOTS = 7;
 export const START_ANIMAL_SLOTS = 1;
-const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900]; // slots 2..5
-/** Which animal lives in each housing slot: coop, pig pen, coop, horse den, pig pen, cow pasture. */
-export const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow"];
-export const HOME_NAMES = ["Chicken Coop", "Pig Pen", "Chicken Coop", "Horse Den", "Pig Pen", "Cow Pasture"];
+const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900, 1400]; // slots 2..7
+/** Which animal lives in each housing slot: coop, pig pen, coop, horse den, pig pen, cow pasture, sheep pen. */
+export const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow", "sheep"];
+export const HOME_NAMES = ["Chicken Coop", "Pig Pen", "Chicken Coop", "Horse Den", "Pig Pen", "Cow Pasture", "Sheep Pen"];
 const WATER_REWARD = 2;
 
 function toMs(v: any): number | null {

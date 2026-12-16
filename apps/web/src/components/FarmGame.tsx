@@ -25,6 +25,7 @@ const ANIMALS: Record<string, { name: string; emoji: string; cost: number; produ
   cow: { name: "Cow", emoji: "🐄", cost: 200, productEmoji: "🥛", productValue: 95, intervalMs: 30 * 60_000 },
   pig: { name: "Pig", emoji: "🐖", cost: 500, productEmoji: "🍄", productValue: 270, intervalMs: 60 * 60_000 },
   horse: { name: "Horse", emoji: "🐎", cost: 750, productEmoji: "🍀", productValue: 430, intervalMs: 90 * 60_000 },
+  sheep: { name: "Sheep", emoji: "🐑", cost: 350, productEmoji: "🧶", productValue: 180, intervalMs: 45 * 60_000 },
 };
 const DECORATIONS: Record<string, { name: string; emoji: string; cost: number }> = {
   tree: { name: "Oak Tree", emoji: "🌳", cost: 30 },
@@ -34,13 +35,13 @@ const DECORATIONS: Record<string, { name: string; emoji: string; cost: number }>
   statue: { name: "Golden Statue", emoji: "🗿", cost: 300 },
 };
 const PLOT_UNLOCK_COSTS = [40, 90, 180, 320, 520, 800, 1200]; // plots 2..8
-const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900]; // pens 2..5
+const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900, 1400]; // pens 2..7
 const START_PLOTS = 2;
 const START_ANIMAL_SLOTS = 1;
-/** Housing slot -> resident animal & home style: coop, pig pen, coop, horse den, pig pen, cow pasture. */
-const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow"];
-const HOME_TYPES = ["coop", "pigpen", "coop", "den", "pigpen", "pasture"];
-const HOME_LABELS = ["🐔 Chicken Coop", "🐷 Pig Pen", "🐔 Chicken Coop", "🐎 Horse Den", "🐷 Pig Pen", "🐄 Cow Pasture"];
+/** Housing slot -> resident animal & home style: coop, pig pen, coop, horse den, pig pen, cow pasture, sheep pen. */
+const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow", "sheep"];
+const HOME_TYPES = ["coop", "pigpen", "coop", "den", "pigpen", "pasture", "sheeppen"];
+const HOME_LABELS = ["🐔 Chicken Coop", "🐷 Pig Pen", "🐔 Chicken Coop", "🐎 Horse Den", "🐷 Pig Pen", "🐄 Cow Pasture", "🐑 Sheep Pen"];
 
 function fmtDuration(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -120,7 +121,10 @@ const ANIMAL_LOCAL_POS: Record<string, { x: number; y: number; z: number; lift: 
   pigpen: { x: 0, y: 0.18, z: 0.15, lift: 1.15 },
   den: { x: 0, y: 0.06, z: 1.75, lift: 2.1 },
   pasture: { x: 0, y: 0.1, z: 0.25, lift: 1.8 },
+  sheeppen: { x: 0, y: 0.12, z: 0.25, lift: 1.5 },
 };
+/** Y just above each home's roofline/fence where the ready-product emoji floats. */
+const HOME_TOP: Record<string, number> = { coop: 2.7, pigpen: 1.7, den: 3.1, pasture: 1.8, sheeppen: 1.8 };
 const DECO_BOUNDS = { minX: -11.5, maxX: 14.5, minZ: -7.4, maxZ: 7.4 };
 const PLANT_OFFSETS = [[-0.5, -0.4], [0.45, -0.35], [-0.15, 0.12], [0.55, 0.35], [-0.55, 0.45], [0.1, -0.55]] as const;
 const GREEN = 0x3f9e4d, GREEN_D = 0x2f7d3c, WOOD = 0x8a5f3c;
@@ -245,6 +249,19 @@ function buildAnimalMesh(animalId: string): THREE.Group {
     }
     const tail = cone(0.11, 0.72, dark); tail.position.set(0, 1.18, -0.88); tail.rotation.x = 2.75; g.add(tail);
     eyes(g, 1.84, 1.14, 0.18, 0.045);
+  } else if (animalId === "sheep") {
+    const wool = 0xf7f2e7, dark = 0x5b4a3f;
+    for (const [px, py, pz, s] of [[0, 0.62, 0, 0.5], [0.3, 0.55, 0.15, 0.38], [-0.3, 0.55, -0.1, 0.4], [0.1, 0.82, -0.2, 0.36], [-0.15, 0.8, 0.25, 0.34], [0.25, 0.74, -0.3, 0.32]] as const) {
+      const b = ball(s, wool); b.position.set(px, py, pz); g.add(b);
+    }
+    const head = ball(0.26, dark, 0.9, 0.95, 1.1); head.position.set(0, 0.68, 0.52); g.add(head);
+    const snout = ball(0.14, 0x6e5a4c, 1, 0.8, 1); snout.position.set(0, 0.6, 0.72); g.add(snout);
+    for (const sx of [-1, 1]) {
+      const ear = ball(0.11, dark, 1.3, 0.55, 0.8); ear.position.set(sx * 0.27, 0.78, 0.5); g.add(ear);
+    }
+    const top = ball(0.2, wool); top.position.set(0, 0.92, 0.46); g.add(top);
+    legs(g, 0.36, dark, [-0.24, 0.24], [-0.26, 0.26]);
+    eyes(g, 0.74, 0.7, 0.12, 0.04);
   } else { // pig
     const body = ball(0.5, 0xf2a7bb, 1.15, 0.88, 0.95); body.position.y = 0.6; g.add(body);
     const head = ball(0.34, 0xf5b3c4); head.position.set(0, 0.76, 0.48); g.add(head);
@@ -371,6 +388,15 @@ function buildHome(type: string): THREE.Group {
         const side = box(0.06, 0.09, 1.35, WOOD); side.position.set(s * 1.6, y, 1.65); g.add(side);
       }
     }
+  } else if (type === "sheeppen") {
+    const grassDisc = cyl(1.3, 1.4, 0.09, 0x74b95e, 14); grassDisc.position.y = 0.05; grassDisc.castShadow = false; g.add(grassDisc);
+    addFenceSquare(g, 2.4);
+    const shelter = box(1.1, 0.8, 0.9, 0xc9a06b); shelter.position.set(-0.45, 0.4, -0.55); g.add(shelter);
+    const sroof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.55, 4), std(0x7cb342));
+    sroof.rotation.y = Math.PI / 4; sroof.position.set(-0.45, 1.05, -0.55); sroof.castShadow = true; sroof.receiveShadow = true;
+    g.add(sroof);
+    const hay = cyl(0.34, 0.34, 0.55, 0xe8cf7a, 10); hay.rotation.z = Math.PI / 2; hay.position.set(0.75, 0.34, -0.6); g.add(hay);
+    const trough = box(0.85, 0.24, 0.38, 0x7a8894); trough.position.set(0.7, 0.18, 0.8); trough.rotation.y = 0.3; g.add(trough);
   } else { // pasture
     const grassDisc = cyl(1.4, 1.5, 0.09, 0x74b95e, 14); grassDisc.position.y = 0.05; grassDisc.castShadow = false; g.add(grassDisc);
     addFenceSquare(g, 2.6);
@@ -662,9 +688,10 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             g.add(mesh);
             const ready = !!a.readyAt && a.readyAt <= Date.now();
             if (ready) {
-              const productSprite = emojiSprite(ANIMALS[a.animalId]?.productEmoji ?? "✨", 0.7);
-              productSprite.position.set(lp.x, lp.y + lp.lift, lp.z);
-              (productSprite as any).userData.baseY = lp.y + lp.lift;
+              const topY = HOME_TOP[homeType] ?? 2.6;
+              const productSprite = emojiSprite(ANIMALS[a.animalId]?.productEmoji ?? "✨", 1.05);
+              productSprite.position.set(0, topY, 0);
+              (productSprite as any).userData.baseY = topY;
               g.add(productSprite);
               bobSprites.push(productSprite);
             }
@@ -1005,10 +1032,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 <>
                   <button className={`farm-tool-btn${panel === "shop" ? " sel" : ""}`} onClick={() => setPanel(panel === "shop" ? null : "shop")}>🛍️ Shop</button>
                   <button className={`farm-tool-btn${panel === "bag" ? " sel" : ""}`} onClick={() => setPanel(panel === "bag" ? null : "bag")}>🎒 Bag ({bagCount})</button>
-                  <span className="farm-stage-pill">🌱 {CROPS[selectedCrop]?.emoji} {CROPS[selectedCrop]?.name} selected</span>
                 </>
               )}
-              <span className="farm-stage-pill farm-stage-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots, homes & decorations · drag homes/decorations to move · click a home + R to rotate</span>
             </div>
 
             <div className="farm-stage-stack">
@@ -1192,6 +1217,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           )}
           </div>
 
+          <div className="farm-hint farm-controls-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click plots, homes & decorations · drag homes/decorations to move · click a home + R to rotate</div>
+
           {!farm ? (
             <div className="farm-loading">Loading farm…</div>
           ) : (
@@ -1201,8 +1228,18 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 {farm.animals.filter((a: any) => a.unlocked).map((a: any) => {
                   const animal = a.animalId ? ANIMALS[a.animalId] : null;
                   const ready = !!animal && !!a.readyAt && a.readyAt <= now;
+                  const canCollect = isMine && ready;
                   return (
-                    <div key={a.slot} className={`farm-animal-chip${ready ? " ready" : ""}`}>
+                    <div
+                      key={a.slot}
+                      className={`farm-animal-chip${ready ? " ready" : ""}${isMine ? " clickable" : ""}`}
+                      title={canCollect ? `Collect ${animal.productEmoji} +${animal.productValue} EXP` : isMine ? `Show ${HOME_LABELS[a.slot]} on the farm` : HOME_LABELS[a.slot]}
+                      onClick={() => {
+                        if (!isMine) return;
+                        if (canCollect) sendWS({ type: "farm_collect", slotIndex: a.slot });
+                        else selectHomeRef.current?.(a.slot);
+                      }}
+                    >
                       {!animal ? (
                         <>
                           <span>{HOME_LABELS[a.slot]}</span>
@@ -1214,7 +1251,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                           {ready ? (
                             isMine ? (
                               <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_collect", slotIndex: a.slot })}>
-                                {animal.productEmoji} +{animal.productValue}
+                                {animal.productEmoji} +{animal.productValue} · Collect!
                               </button>
                             ) : (
                               <span className="farm-plot-sub ready-txt">Ready!</span>
