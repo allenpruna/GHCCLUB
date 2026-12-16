@@ -32,6 +32,7 @@ export interface ColorGame {
   // Voting state
   votes: Map<string, boolean>; // userId -> true(yes)/false(no)
   voteEndsAt: number | null;
+  voters: string[]; // eligible voters: players (bettors) of the concluded round
 }
 
 const games = new Map<string, ColorGame>();
@@ -123,6 +124,9 @@ function startNewBettingRound(game: ColorGame) {
   game.status = "betting";
   game.bets.clear();
   game.diceResults = null;
+  game.votes.clear();
+  game.voteEndsAt = null;
+  game.voters = [];
   const now = Date.now();
   game.bettingEndsAt = now + BETTING_WINDOW_MS;
 
@@ -163,6 +167,7 @@ export async function createGame(conn: Conn, channelId: string): Promise<ColorGa
     timer: null,
     votes: new Map(),
     voteEndsAt: null,
+    voters: [],
   };
   games.set(game.id, game);
 
@@ -300,8 +305,8 @@ async function finishGame(game: ColorGame) {
           diceResults: game.diceResults,
         });
       }
-      // Start new round even after refund
-      startNewBettingRound(game);
+      // Players vote on whether to continue (same as the normal finish path)
+      startVoting(game);
       return;
     }
   }
@@ -354,6 +359,8 @@ async function finishGame(game: ColorGame) {
 function startVoting(game: ColorGame) {
   game.status = "voting";
   game.votes.clear();
+  // Only the players of the concluded round (its bettors) get a vote.
+  game.voters = [...game.bets.keys()];
   game.voteEndsAt = Date.now() + VOTE_WINDOW_MS;
 
   game.timer = setTimeout(() => {
@@ -365,6 +372,8 @@ function startVoting(game: ColorGame) {
     type: "color_game_vote_start",
     gameId: game.id,
     timeLeft: VOTE_WINDOW_MS / 1000,
+    players: game.voters,
+    playerCount: game.voters.length,
   });
 }
 
@@ -376,12 +385,9 @@ function tallyVotes(game: ColorGame) {
   const noVotes = votes.filter(v => !v).length;
   const totalVotes = votes.length;
 
-  // Get channel members to determine majority
-  const channelMembers = hub.channelMembers(game.channelId);
-  const playerCount = channelMembers.length;
-
-  // Majority of players in channel must vote yes to continue
-  const continueGame = totalVotes > 0 && yesVotes > noVotes && yesVotes >= Math.ceil(playerCount / 2);
+  // Continue only on a majority of the votes cast. No votes at all (or a
+  // yes/no tie) ends the game, as does a majority voting no.
+  const continueGame = totalVotes > 0 && yesVotes > noVotes;
 
   broadcastToChannel(game.channelId, {
     type: "color_game_vote_end",
@@ -390,9 +396,11 @@ function tallyVotes(game: ColorGame) {
     yesVotes,
     noVotes,
     totalVotes,
+    playerCount: game.voters.length,
   });
 
   if (continueGame) {
+    cleanup(game); // clear the vote timer before startNewBettingRound sets its own
     startNewBettingRound(game);
   } else {
     // End game
@@ -413,15 +421,31 @@ export function placeVote(conn: Conn, gameId: string, vote: boolean): boolean {
   if (game.status !== "voting") { error(conn, "Voting not in progress", gameId); return false; }
   if (Date.now() >= (game.voteEndsAt ?? 0)) { error(conn, "Voting has ended", gameId); return false; }
   if (!conn.channels.has(game.channelId)) { error(conn, "Not in this channel", gameId); return false; }
+  if (!game.voters.includes(conn.userId)) { error(conn, "Only players from this round can vote", gameId); return false; }
 
   game.votes.set(conn.userId, vote);
 
+  const votes = Array.from(game.votes.values());
+  const yesVotes = votes.filter(v => v).length;
+  const noVotes = votes.filter(v => !v).length;
   broadcastToChannel(game.channelId, {
     type: "color_game_vote_update",
     gameId: game.id,
     userId: conn.userId,
     vote,
+    yesVotes,
+    noVotes,
+    totalVotes: votes.length,
+    playerCount: game.voters.length,
+    players: game.voters,
   });
+
+  // Tally early once the outcome is decided: everyone voted, or either side
+  // holds an absolute majority of the eligible players.
+  const eligible = game.voters.length;
+  if (votes.length >= eligible || yesVotes > eligible / 2 || noVotes > eligible / 2) {
+    tallyVotes(game);
+  }
 
   return true;
 }
@@ -474,5 +498,7 @@ export function getGameStateForChannel(channelId: string) {
     bets: Object.fromEntries(game.bets.entries()),
     votes: Object.fromEntries(game.votes.entries()),
     voteEndsAt: game.voteEndsAt,
+    players: game.voters,
+    playerCount: game.voters.length,
   };
 }

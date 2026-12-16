@@ -52,8 +52,9 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
   const [totalWinnings, setTotalWinnings] = useState(0);
   const [showStartButton, setShowStartButton] = useState(true);
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [voteState, setVoteState] = useState<{ yes: number; no: number; timeLeft: number; userVote: boolean | null } | null>(null);
+  const [voteState, setVoteState] = useState<{ yes: number; no: number; timeLeft: number; userVote: boolean | null; players: string[] } | null>(null);
   const voteTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const endedNoticeRef = useRef<string | null>(null); // detailed vote-end notice, preferred over generic auto-stop text
 
   const handledNonceRef = useRef<number>(0);
   const gameIdRef = useRef<string | null>(null);
@@ -211,7 +212,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
             const yesVotes = votes.filter(([, v]) => v).length;
             const noVotes = votes.filter(([, v]) => !v).length;
             const userVote = s.votes[me.id] ?? null;
-            setVoteState({ yes: yesVotes, no: noVotes, timeLeft: s.timeLeft ?? 10, userVote });
+            setVoteState({ yes: yesVotes, no: noVotes, timeLeft: s.timeLeft ?? 10, userVote, players: Array.isArray(s.players) ? s.players : [] });
           }
         }
         break;
@@ -237,29 +238,35 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         setShowStartButton(true);
         setGameId(null);
         gameIdRef.current = null;
-        setNotice("Game stopped — no bets placed for 2 consecutive rounds.");
-        setTimeout(() => setNotice(null), 4000);
+        setVoteState(null);
+        setNotice(endedNoticeRef.current ?? "Game ended.");
+        endedNoticeRef.current = null;
+        setTimeout(() => setNotice(null), 5000);
         break;
       }
       case "color_game_vote_start": {
-        setVoteState({ yes: 0, no: 0, timeLeft: s.timeLeft ?? 10, userVote: null });
+        setVoteState({ yes: 0, no: 0, timeLeft: s.timeLeft ?? 10, userVote: null, players: Array.isArray(s.players) ? s.players : [] });
         break;
       }
       case "color_game_vote_update": {
         setVoteState(prev => {
           if (!prev) return null;
-          const newYes = prev.yes + (s.vote ? 1 : 0);
-          const newNo = prev.no + (!s.vote ? 1 : 0);
-          const userVote = s.userId === me.id ? s.vote : prev.userVote;
-          return { ...prev, yes: newYes, no: newNo, userVote };
+          return {
+            ...prev,
+            yes: typeof s.yesVotes === "number" ? s.yesVotes : prev.yes + (s.vote ? 1 : 0),
+            no: typeof s.noVotes === "number" ? s.noVotes : prev.no + (!s.vote ? 1 : 0),
+            userVote: s.userId === me.id ? s.vote : prev.userVote,
+            players: Array.isArray(s.players) && s.players.length ? s.players : prev.players,
+          };
         });
         break;
       }
       case "color_game_vote_end": {
         setVoteState(null);
         if (!s.continueGame) {
-          setNotice(`Game ended — ${s.yesVotes} voted continue, ${s.noVotes} voted stop`);
-          setTimeout(() => setNotice(null), 5000);
+          endedNoticeRef.current = s.totalVotes === 0
+            ? "Game ended — no votes to continue"
+            : `Game ended — ${s.yesVotes} voted continue, ${s.noVotes} voted stop`;
         }
         break;
       }
@@ -778,7 +785,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
             )}
             
             <div style={{fontSize: 11, color: "#ffaa00", marginTop: 8}}>
-              Next round starting…
+              {voteState ? "Waiting for players to vote…" : "Next round starting…"}
             </div>
             
             {voteState && (
@@ -793,7 +800,11 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
                 <div style={{fontSize: 10, color: "#ffaa00", marginBottom: 10}}>
                   Time left: {voteState.timeLeft}s
                 </div>
-                {voteState.userVote === null ? (
+                {voteState.userVote !== null ? (
+                  <div style={{fontSize: 11, color: voteState.userVote ? "#00ffc8" : "#ff3366"}}>
+                    You voted: {voteState.userVote ? "Continue" : "Stop"}
+                  </div>
+                ) : voteState.players.includes(me.id) ? (
                   <div style={{display: "flex", gap: 8, justifyContent: "center"}}>
                     <button
                       style={{
@@ -819,8 +830,8 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
                     </button>
                   </div>
                 ) : (
-                  <div style={{fontSize: 11, color: voteState.userVote ? "#00ffc8" : "#ff3366"}}>
-                    You voted: {voteState.userVote ? "Continue" : "Stop"}
+                  <div style={{fontSize: 11, color: "#8fa3b0"}}>
+                    Waiting for players to vote…
                   </div>
                 )}
               </div>

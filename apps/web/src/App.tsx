@@ -302,6 +302,11 @@ export default function App() {
           }
           break;
         }
+        case "color_game_vote_start": case "color_game_vote_update": case "color_game_vote_end":
+        case "color_game_new_round": case "color_game_auto_stop": {
+          setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
+          break;
+        }
         case "color_game_cancelled": {
           setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
           if (!showColorGameRef.current) pushToast("Color Game cancelled", "notification");
