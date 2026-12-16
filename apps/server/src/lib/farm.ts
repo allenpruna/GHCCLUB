@@ -24,7 +24,56 @@ export const CROPS: Record<string, CropDef> = {
   corn: { name: "Corn", emoji: "🌽", seedCost: 40, qty: 3, unitPrice: 38, growMs: 15 * 60_000 },
   pumpkin: { name: "Pumpkin", emoji: "🎃", seedCost: 100, qty: 2, unitPrice: 165, growMs: 45 * 60_000 },
   melon: { name: "Golden Melon", emoji: "🍈", seedCost: 250, qty: 1, unitPrice: 920, growMs: 2 * 60 * 60_000 },
+  sprout: { name: "Sprout", emoji: "🌱", seedCost: 5, qty: 2, unitPrice: 6, growMs: 60_000 },
+  cabbage: { name: "Cabbage", emoji: "🥬", seedCost: 12, qty: 3, unitPrice: 9, growMs: 3 * 60_000 },
+  eggplant: { name: "Eggplant", emoji: "🍆", seedCost: 25, qty: 3, unitPrice: 18, growMs: 6 * 60_000 },
+  lemon: { name: "Lemon", emoji: "🍋", seedCost: 45, qty: 2, unitPrice: 40, growMs: 10 * 60_000 },
+  tomato: { name: "Tomato", emoji: "🍅", seedCost: 80, qty: 2, unitPrice: 70, growMs: 8 * 60_000 },
+  chili: { name: "Chili Pepper", emoji: "🌶️", seedCost: 120, qty: 2, unitPrice: 110, growMs: 12 * 60_000 },
+  pea: { name: "Pea", emoji: "🫛", seedCost: 200, qty: 2, unitPrice: 190, growMs: 20 * 60_000 },
+  cocoa: { name: "Cocoa Bean", emoji: "🫘", seedCost: 400, qty: 1, unitPrice: 750, growMs: 30 * 60_000 },
 };
+
+/** Seed-shop catalog (Shop Keeper): each type spawns per 5-min restock at its rate with a rolled seed count. Bought seeds sit in the bag as `<cropId>_seed` and are consumed on plant. */
+export interface SeedDef { name: string; emoji: string; shopPrice: number; spawnRate: number; minSeeds: number; maxSeeds: number }
+export const SEEDS: Record<string, SeedDef> = {
+  sprout: { name: "Sprout", emoji: "🌱", shopPrice: 5, spawnRate: 1, minSeeds: 1, maxSeeds: 5 },
+  cabbage: { name: "Cabbage", emoji: "🥬", shopPrice: 12, spawnRate: 0.75, minSeeds: 1, maxSeeds: 5 },
+  eggplant: { name: "Eggplant", emoji: "🍆", shopPrice: 25, spawnRate: 0.55, minSeeds: 1, maxSeeds: 4 },
+  lemon: { name: "Lemon", emoji: "🍋", shopPrice: 45, spawnRate: 0.4, minSeeds: 1, maxSeeds: 4 },
+  carrot: { name: "Carrot", emoji: "🥕", shopPrice: 8, spawnRate: 0.3, minSeeds: 1, maxSeeds: 3 },
+  corn: { name: "Corn", emoji: "🌽", shopPrice: 55, spawnRate: 0.22, minSeeds: 1, maxSeeds: 3 },
+  tomato: { name: "Tomato", emoji: "🍅", shopPrice: 80, spawnRate: 0.15, minSeeds: 1, maxSeeds: 2 },
+  chili: { name: "Chili Pepper", emoji: "🌶️", shopPrice: 120, spawnRate: 0.1, minSeeds: 1, maxSeeds: 2 },
+  pea: { name: "Pea", emoji: "🫛", shopPrice: 200, spawnRate: 0.05, minSeeds: 1, maxSeeds: 2 },
+  cocoa: { name: "Cocoa Bean", emoji: "🫘", shopPrice: 400, spawnRate: 0.02, minSeeds: 1, maxSeeds: 1 },
+};
+export const SEED_SHOP_WINDOW_MS = 5 * 60_000;
+function seededRand(str: string): () => number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  let a = h >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export function seedShopWindowStart(now = Date.now()): number {
+  return Math.floor(now / SEED_SHOP_WINDOW_MS) * SEED_SHOP_WINDOW_MS;
+}
+/** Deterministic listings for a restock window — same for everyone, recomputed to validate buys. */
+export function seedShopListings(windowStart: number): Array<{ seedId: string; qty: number; pricePerSeed: number; totalPrice: number }> {
+  const out: Array<{ seedId: string; qty: number; pricePerSeed: number; totalPrice: number }> = [];
+  for (const [seedId, s] of Object.entries(SEEDS)) {
+    const rnd = seededRand(`${windowStart}:${seedId}`);
+    if (rnd() > s.spawnRate) continue;
+    const qty = s.minSeeds + Math.floor(rnd() * (s.maxSeeds - s.minSeeds + 1));
+    out.push({ seedId, qty, pricePerSeed: s.shopPrice, totalPrice: s.shopPrice * qty });
+  }
+  return out;
+}
 
 /** Harvest rarity rolls (per unit): default 76.99% ×1, gold 20% ×2, ethereal 3% ×10, godsent 0.01% ×100. Bag stacks are keyed by crop + rarity suffix. */
 export interface RarityDef { id: string; suffix: string; priceMult: number }
@@ -298,6 +347,14 @@ async function snapshot(ownerId: string) {
     `SELECT item_id, qty FROM farm_inventory WHERE user_id = $1 AND qty > 0`, [ownerId])).rows;
   const bag: Record<string, number> = {};
   for (const r of bagRows) bag[r.item_id] = Number(r.qty);
+  const windowStart = seedShopWindowStart();
+  const boughtRows = (await q(
+    `SELECT seed_id FROM farm_seed_shop_buys WHERE user_id = $1 AND window_start = $2`, [ownerId, windowStart])).rows;
+  const boughtSet = new Set(boughtRows.map((r: any) => String(r.seed_id)));
+  const seedShop = {
+    windowStart, resetsAt: windowStart + SEED_SHOP_WINDOW_MS,
+    listings: seedShopListings(windowStart).map((l) => ({ ...l, bought: boughtSet.has(l.seedId) })),
+  };
   return {
     ownerId, ownerUsername: st.username,
     unlockedPlots: st.unlocked_plots, unlockedAnimalSlots: st.unlocked_animal_slots,
@@ -314,6 +371,7 @@ async function snapshot(ownerId: string) {
     decorations: normalizeDecorations(st.decorations),
     homeLayout: normalizeHomeLayout(st.home_layout),
     bag,
+    seedShop,
   };
 }
 
@@ -342,20 +400,29 @@ export async function farmPlant(conn: Conn, msg: any): Promise<void> {
   const cropId = String(msg.cropId ?? "");
   const crop = CROPS[cropId];
   if (plotIndex === null || !crop) { farmError(conn, "Pick a valid plot and seed."); return; }
+  const fromBag = !!SEEDS[cropId]; // shop seeds are consumed from the bag; legacy crops still charge EXP
   await ensureFarm(conn.userId).catch(() => {});
   let result: { exp: number; level: number } | undefined;
   try {
     result = await withTx(async (c) => {
       const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
       if (!locked) throw new Error("User not found.");
-      if (locked.exp < crop.seedCost) throw new Error(`Not enough EXP for ${crop.name} seeds (need ${crop.seedCost}, you have ${locked.exp}).`);
       const st = (await c.query(`SELECT unlocked_plots FROM farm_state WHERE user_id = $1 FOR UPDATE`, [conn.userId])).rows[0];
       if (!st || plotIndex >= st.unlocked_plots) throw new Error("That plot is locked.");
       const plot = (await c.query(`SELECT crop_id, unlock_ready_at FROM farm_plots WHERE user_id = $1 AND plot_index = $2 FOR UPDATE`, [conn.userId, plotIndex])).rows[0];
       if (!plot || plot.crop_id) throw new Error("That plot is already planted.");
       const plotReadyMs = toMs(plot.unlock_ready_at);
       if (plotReadyMs && plotReadyMs > Date.now()) throw new Error("That plot is still being unlocked.");
-      const r = await adjustLocked(c, conn.userId, -crop.seedCost, "farm_seed", `farm:seed:${conn.userId}:${plotIndex}:${Date.now()}`);
+      let r: { exp: number; level: number } | undefined;
+      if (fromBag) {
+        const seedItemId = `${cropId}_seed`;
+        const row = (await c.query(`SELECT qty FROM farm_inventory WHERE user_id = $1 AND item_id = $2 FOR UPDATE`, [conn.userId, seedItemId])).rows[0];
+        if (!row || Number(row.qty) < 1) throw new Error(`You need ${crop.name} seeds — buy them from the Shop Keeper on your farm.`);
+        await c.query(`UPDATE farm_inventory SET qty = qty - 1 WHERE user_id = $1 AND item_id = $2`, [conn.userId, seedItemId]);
+      } else {
+        if (locked.exp < crop.seedCost) throw new Error(`Not enough EXP for ${crop.name} seeds (need ${crop.seedCost}, you have ${locked.exp}).`);
+        r = await adjustLocked(c, conn.userId, -crop.seedCost, "farm_seed", `farm:seed:${conn.userId}:${plotIndex}:${Date.now()}`);
+      }
       const now = Date.now();
       await c.query(
         `UPDATE farm_plots SET crop_id = $3, planted_at = to_timestamp($4::double precision / 1000), ready_at = to_timestamp($5::double precision / 1000), watered = false, water_boost = 0
@@ -363,7 +430,7 @@ export async function farmPlant(conn: Conn, msg: any): Promise<void> {
       return r;
     });
   } catch (e: any) { farmError(conn, e?.message ?? "Could not plant."); return; }
-  pushExp(conn.userId, result);
+  if (result) pushExp(conn.userId, result);
   await publishFarm(conn.userId, conn);
 }
 
@@ -424,6 +491,37 @@ export async function farmSellItem(conn: Conn, msg: any): Promise<void> {
   await publishFarm(conn.userId, conn);
 }
 
+/** Buy one seed-shop listing from the current 5-min restock; seeds go to the bag as `<cropId>_seed`. */
+export async function farmBuySeed(conn: Conn, msg: any): Promise<void> {
+  const seedId = String(msg.seedId ?? "");
+  const seed = SEEDS[seedId];
+  if (!seed) { farmError(conn, "Pick a valid seed."); return; }
+  await ensureFarm(conn.userId).catch(() => {});
+  let result: { exp: number; level: number } | undefined;
+  try {
+    result = await withTx(async (c) => {
+      const locked = (await c.query(`SELECT exp FROM users WHERE id = $1 FOR UPDATE`, [conn.userId])).rows[0];
+      if (!locked) throw new Error("User not found.");
+      const windowStart = seedShopWindowStart();
+      const listing = seedShopListings(windowStart).find((l) => l.seedId === seedId);
+      if (!listing) throw new Error("The seed shop just restocked — take another look.");
+      if (locked.exp < listing.totalPrice) throw new Error(`Not enough EXP (need ${listing.totalPrice}, you have ${locked.exp}).`);
+      const ins = await c.query(
+        `INSERT INTO farm_seed_shop_buys(user_id,window_start,seed_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING user_id`,
+        [conn.userId, windowStart, seedId]);
+      if (!ins.rows[0]) throw new Error(`You already bought ${seed.name} seeds this restock.`);
+      const r = await adjustLocked(c, conn.userId, -listing.totalPrice, "farm_seed_shop", `farm:seedshop:${conn.userId}:${windowStart}:${seedId}`);
+      await c.query(
+        `INSERT INTO farm_inventory(user_id,item_id,qty) VALUES($1,$2,$3)
+         ON CONFLICT (user_id,item_id) DO UPDATE SET qty = farm_inventory.qty + EXCLUDED.qty`,
+        [conn.userId, `${seedId}_seed`, listing.qty]);
+      return r;
+    });
+  } catch (e: any) { farmError(conn, e?.message ?? "Could not buy seeds."); return; }
+  pushExp(conn.userId, result);
+  await publishFarm(conn.userId, conn);
+}
+
 /** Sell the entire bag in one transaction (all crops & animal products, rarity-priced). */
 export async function farmSellAll(conn: Conn): Promise<void> {
   await ensureFarm(conn.userId).catch(() => {});
@@ -435,15 +533,19 @@ export async function farmSellAll(conn: Conn): Promise<void> {
         `SELECT item_id, qty FROM farm_inventory WHERE user_id = $1 AND qty > 0 FOR UPDATE`, [conn.userId])).rows;
       let total = 0;
       let count = 0;
+      const parsedIds: string[] = [];
       for (const r of rows) {
         const parsed = parseBagItem(r.item_id);
-        if (!parsed) continue;
+        if (!parsed) continue; // e.g. seed items are never sold
         const qty = Number(r.qty);
         total += qty * parsed.unitPrice * parsed.rarity.priceMult;
         count += qty;
+        parsedIds.push(r.item_id);
       }
       if (count < 1) throw new Error("Your bag is empty.");
-      await c.query(`UPDATE farm_inventory SET qty = 0 WHERE user_id = $1`, [conn.userId]);
+      for (const itemId of parsedIds) {
+        await c.query(`UPDATE farm_inventory SET qty = 0 WHERE user_id = $1 AND item_id = $2`, [conn.userId, itemId]);
+      }
       return adjustLocked(c, conn.userId, total, "farm_sell_all",
         `farm:sellall:${conn.userId}:${Date.now()}`);
     });

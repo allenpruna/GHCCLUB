@@ -19,6 +19,27 @@ const CROPS: Record<string, { name: string; emoji: string; seedCost: number; qty
   corn: { name: "Corn", emoji: "🌽", seedCost: 40, qty: 3, unitPrice: 38, growMs: 15 * 60_000 },
   pumpkin: { name: "Pumpkin", emoji: "🎃", seedCost: 100, qty: 2, unitPrice: 165, growMs: 45 * 60_000 },
   melon: { name: "Golden Melon", emoji: "🍈", seedCost: 250, qty: 1, unitPrice: 920, growMs: 2 * 60 * 60_000 },
+  sprout: { name: "Sprout", emoji: "🌱", seedCost: 5, qty: 2, unitPrice: 6, growMs: 60_000 },
+  cabbage: { name: "Cabbage", emoji: "🥬", seedCost: 12, qty: 3, unitPrice: 9, growMs: 3 * 60_000 },
+  eggplant: { name: "Eggplant", emoji: "🍆", seedCost: 25, qty: 3, unitPrice: 18, growMs: 6 * 60_000 },
+  lemon: { name: "Lemon", emoji: "🍋", seedCost: 45, qty: 2, unitPrice: 40, growMs: 10 * 60_000 },
+  tomato: { name: "Tomato", emoji: "🍅", seedCost: 80, qty: 2, unitPrice: 70, growMs: 8 * 60_000 },
+  chili: { name: "Chili Pepper", emoji: "🌶️", seedCost: 120, qty: 2, unitPrice: 110, growMs: 12 * 60_000 },
+  pea: { name: "Pea", emoji: "🫛", seedCost: 200, qty: 2, unitPrice: 190, growMs: 20 * 60_000 },
+  cocoa: { name: "Cocoa Bean", emoji: "🫘", seedCost: 400, qty: 1, unitPrice: 750, growMs: 30 * 60_000 },
+};
+/** Seed-shop catalog mirror (Shop Keeper): spawn chance per 5-min restock + seeds per listing. */
+const SEEDS: Record<string, { name: string; emoji: string; shopPrice: number; spawnLabel: string; minSeeds: number; maxSeeds: number }> = {
+  sprout: { name: "Sprout", emoji: "🌱", shopPrice: 5, spawnLabel: "100%", minSeeds: 1, maxSeeds: 5 },
+  cabbage: { name: "Cabbage", emoji: "🥬", shopPrice: 12, spawnLabel: "75%", minSeeds: 1, maxSeeds: 5 },
+  eggplant: { name: "Eggplant", emoji: "🍆", shopPrice: 25, spawnLabel: "55%", minSeeds: 1, maxSeeds: 4 },
+  lemon: { name: "Lemon", emoji: "🍋", shopPrice: 45, spawnLabel: "40%", minSeeds: 1, maxSeeds: 4 },
+  carrot: { name: "Carrot", emoji: "🥕", shopPrice: 8, spawnLabel: "30%", minSeeds: 1, maxSeeds: 3 },
+  corn: { name: "Corn", emoji: "🌽", shopPrice: 55, spawnLabel: "22%", minSeeds: 1, maxSeeds: 3 },
+  tomato: { name: "Tomato", emoji: "🍅", shopPrice: 80, spawnLabel: "15%", minSeeds: 1, maxSeeds: 2 },
+  chili: { name: "Chili Pepper", emoji: "🌶️", shopPrice: 120, spawnLabel: "10%", minSeeds: 1, maxSeeds: 2 },
+  pea: { name: "Pea", emoji: "🫛", shopPrice: 200, spawnLabel: "5%", minSeeds: 1, maxSeeds: 2 },
+  cocoa: { name: "Cocoa Bean", emoji: "🫘", shopPrice: 400, spawnLabel: "2%", minSeeds: 1, maxSeeds: 1 },
 };
 const RARITIES = [
   { id: "default", suffix: "", label: "Normal", priceMult: 1, chance: "76.99%" },
@@ -518,8 +539,8 @@ function grayify(root: THREE.Object3D) {
 export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClose }: Props) {
   const [farm, setFarm] = useState<any | null>(null);
   const [viewingId, setViewingId] = useState<string>(me.id);
-  const [selectedCrop, setSelectedCrop] = useState<string>("carrot");
-  const [panel, setPanel] = useState<null | "shop" | "bag">(null);
+  const [plantSeedId, setPlantSeedId] = useState<string | null>(null);
+  const [panel, setPanel] = useState<null | "shop" | "bag" | "seedshop">(null);
   const [wateringMode, setWateringMode] = useState(false);
   const [shopTab, setShopTab] = useState<"seeds" | "pets" | "pens" | "decor">("seeds");
   const [bagSelected, setBagSelected] = useState<string | null>(null);
@@ -538,8 +559,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   farmRef.current = farm;
   const meRef = useRef(me.id);
   meRef.current = me.id;
-  const selectedCropRef = useRef(selectedCrop);
-  selectedCropRef.current = selectedCrop;
+  const plantSeedRef = useRef<string | null>(null);
+  plantSeedRef.current = plantSeedId;
   const wateringModeRef = useRef(false);
   wateringModeRef.current = wateringMode;
   const openShopRef = useRef<(() => void) | null>(null);
@@ -943,7 +964,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           return;
         }
         if (!p.cropId) {
-          if (mine) send({ type: "farm_plant", plotIndex: p.index, cropId: selectedCropRef.current });
+          if (mine && plantSeedRef.current) send({ type: "farm_plant", plotIndex: p.index, cropId: plantSeedRef.current });
           return;
         }
         const ready = !!p.readyAt && p.readyAt <= Date.now();
@@ -1171,11 +1192,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     setPanel(null);
     setBagSelected(null);
     setWateringMode(false);
+    setPlantSeedId(null);
     if (wsOpen) sendWS({ type: "farm_get_state", ownerId });
   };
   openShopRef.current = () => {
     if (viewingId !== me.id) viewFarm(me.id);
-    setPanel("shop");
+    setPanel("seedshop");
   };
 
   const isMine = !!farm && farm.ownerId === me.id;
@@ -1187,6 +1209,16 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       ].filter((e) => Number(farm.bag?.[e.itemId] ?? 0) > 0)
     : [];
   const bagTotal = farm ? bagEntries.reduce((s, e) => s + e.price * Number(farm.bag?.[e.itemId] ?? 0), 0) : 0;
+  const seedEntries = farm
+    ? Object.entries(SEEDS).map(([id, s]) => ({ seedId: id, name: s.name, emoji: s.emoji, shopPrice: s.shopPrice, n: Number(farm.bag?.[`${id}_seed`] ?? 0) })).filter((e) => e.n > 0)
+    : [];
+  const seedResetsAt: number | null = farm?.seedShop?.resetsAt ?? null;
+
+  // Refetch when the seed shop restocks while its panel is open.
+  useEffect(() => {
+    if (panel === "seedshop" && seedResetsAt && now >= seedResetsAt && wsOpen) sendWS({ type: "farm_get_state", ownerId: me.id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, panel, seedResetsAt]);
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -1251,14 +1283,16 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
               {shopTab === "seeds" && (
                 <>
-                  <div className="farm-shop-title">Seeds — pick one, then click a plot to plant. Harvest goes to your 🎒 Bag, rolled per unit: Gold 20% (2×) · Ethereal 3% (10×) · ✨ Godsent 0.01% (100×).</div>
-                  <div className="farm-seeds">
-                    {Object.entries(CROPS).map(([id, c]) => (
-                      <button key={id} className={`farm-seed${selectedCrop === id ? " sel" : ""}`} onClick={() => setSelectedCrop(id)}>
-                        <span className="farm-seed-emoji">{c.emoji}</span>
-                        <span className="farm-seed-name">{c.name}</span>
-                        <span className="farm-seed-meta">{c.seedCost} EXP → {c.qty}×{c.unitPrice} · {fmtDuration(c.growMs)}</span>
-                      </button>
+                  <div className="farm-shop-title">Seeds — bought from the Shop Keeper 🧑‍🌾 on your farm (click him!). Restocks every 5 minutes; bought seeds go to your 🎒 Bag — plant them from Bag › 🌱 Plant.</div>
+                  <div className="farm-seed-shop-list">
+                    {Object.entries(SEEDS).map(([id, s]) => (
+                      <div key={id} className="farm-seed-row">
+                        <span className="farm-seed-emoji">{s.emoji}</span>
+                        <div className="farm-seed-row-info">
+                          <span className="farm-seed-row-name">{s.name}</span>
+                          <span className="farm-seed-row-meta">{s.spawnLabel} spawn · {s.minSeeds}–{s.maxSeeds} seeds · {s.shopPrice} EXP/seed</span>
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </>
@@ -1354,6 +1388,34 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                 <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
               </div>
               <div className="farm-bag-scroll">
+              {seedEntries.length > 0 && (
+                <div className="farm-seed-bag">
+                  <div className="farm-shop-title">🌱 Seeds — click Plant, then click a plot</div>
+                  <div className="farm-bag-list">
+                    {seedEntries.map((e) => (
+                      <div key={e.seedId} className="farm-bag-item">
+                        <div className="farm-bag-head">
+                          <span>{e.name} Seeds</span>
+                          <span className="farm-bag-qty">×{e.n}</span>
+                          <span className="farm-bag-emoji">{e.emoji}</span>
+                          <span className="farm-hint">{e.shopPrice} EXP/seed</span>
+                        </div>
+                        <div className="farm-bag-actions">
+                          <button
+                            className="farm-mini-btn collect"
+                            onClick={() => {
+                              if (plantSeedId === e.seedId) { setPlantSeedId(null); setNotice(null); }
+                              else { setPlantSeedId(e.seedId); setPanel(null); setNotice(`🌱 ${e.name} seeds ready — click a plot to plant`); }
+                            }}
+                          >
+                            {plantSeedId === e.seedId ? "🌱 Click a plot…" : "🌱 Plant"}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {bagCount === 0 ? (
                 <div className="farm-hint">Empty — harvest crops to fill your bag.</div>
               ) : (
@@ -1396,6 +1458,43 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                   <button className="farm-mini-btn collect farm-sell-all" onClick={() => sendWS({ type: "farm_sell_all" })}>💰 Sell All · +{bagTotal} EXP</button>
                 </div>
               )}
+            </div>
+          )}
+
+          {isMine && panel === "seedshop" && farm && (
+            <div className="farm-panel farm-bag-panel">
+              <div className="farm-panel-head">
+                <div className="farm-shop-title">🌰 Seed Shop — restocks in {fmtDuration(Math.max(0, (farm.seedShop?.resetsAt ?? now) - now))}. Bought seeds go to your 🎒 Bag.</div>
+                <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
+              </div>
+              <div className="farm-bag-scroll">
+                {(farm.seedShop?.listings ?? []).length === 0 ? (
+                  <div className="farm-hint">Nothing on the shelf right now — check back after the restock.</div>
+                ) : (
+                  <div className="farm-seed-shop-list">
+                    {(farm.seedShop?.listings ?? []).map((l: any) => {
+                      const s = SEEDS[l.seedId];
+                      if (!s) return null;
+                      return (
+                        <div key={l.seedId} className="farm-seed-row">
+                          <span className="farm-seed-emoji">{s.emoji}</span>
+                          <div className="farm-seed-row-info">
+                            <span className="farm-seed-row-name">{s.name}</span>
+                            <span className="farm-seed-row-meta">{s.spawnLabel} spawn · ×{l.qty} seeds · {l.pricePerSeed} EXP/seed</span>
+                          </div>
+                          <button
+                            className="farm-mini-btn collect farm-seed-buy"
+                            disabled={!!l.bought}
+                            onClick={() => sendWS({ type: "farm_buy_seed", seedId: l.seedId })}
+                          >
+                            {l.bought ? "✓ Bought" : `Buy · ${l.totalPrice} EXP`}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
