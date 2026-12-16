@@ -1201,7 +1201,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                   const stock = listing?.qty ?? 0;
                   const qty = Math.min(Math.max(seedQuantities[seedId] ?? 1, 1), Math.max(stock, 1));
                   const rarity = RARITIES.find((r) => r.id === s.rarityId) ?? RARITIES[0];
-                  const totalPrice = (listing?.totalPrice ?? s.shopPrice) * qty;
+                  const totalPrice = (listing?.pricePerSeed ?? s.shopPrice) * qty;
                   const unavailable = !listing || alreadyBought;
                   return (
                     <div key={seedId} style={{
