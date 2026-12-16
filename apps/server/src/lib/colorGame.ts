@@ -22,6 +22,7 @@ export interface ColorBet {
 
 export interface ColorGame {
   id: string;
+  round: number; // increments each betting round; part of ledger dedupe keys (game id is per-session)
   channelId: string;
   status: ColorGameStatus;
   createdAt: number;
@@ -75,11 +76,12 @@ async function applyExpDeltas(game: ColorGame, deltas: { userId: string; amount:
     for (const delta of deltas) {
       const row = byId.get(delta.userId);
       if (!row) throw new Error("color game user missing");
-      const newExp = row.exp + delta.amount;
-      if (newExp < 0) throw Object.assign(new Error("INSUFFICIENT_EXP"), { code: "INSUFFICIENT_EXP" });
-      await c.query(
+      const ins = await c.query(
         `INSERT INTO experience_transactions(user_id,amount,reason,dedupe_key) VALUES($1,$2,$3,$4)
          ON CONFLICT (dedupe_key) DO NOTHING`, [delta.userId, delta.amount, delta.reason, delta.dedupeKey]);
+      if ((ins.rowCount ?? 0) === 0) { results[delta.userId] = { exp: row.exp, level: row.level }; continue; } // already settled — don't apply twice
+      const newExp = row.exp + delta.amount;
+      if (newExp < 0) throw Object.assign(new Error("INSUFFICIENT_EXP"), { code: "INSUFFICIENT_EXP" });
       const lvl = levelForExp(newExp);
       await c.query(`UPDATE users SET exp=$2, level=$3, updated_at=now() WHERE id=$1`, [delta.userId, newExp, lvl.level]);
       row.exp = newExp; row.level = lvl.level;
@@ -122,6 +124,7 @@ function calculateMatches(bets: ColorBet[], diceResults: ColorGameColor[]): { ma
 function startNewBettingRound(game: ColorGame) {
   // Start new betting round - continue indefinitely regardless of bets
   game.status = "betting";
+  game.round += 1;
   game.bets.clear();
   game.diceResults = null;
   game.votes.clear();
@@ -158,6 +161,7 @@ export async function createGame(conn: Conn, channelId: string): Promise<ColorGa
   const now = Date.now();
   const game: ColorGame = {
     id: crypto.randomUUID(),
+    round: 1,
     channelId,
     status: "betting",
     createdAt: now,
@@ -272,7 +276,7 @@ async function finishGame(game: ColorGame) {
         userId,
         amount: net,
         reason: net > 0 ? "color_game_win" : "color_game_loss",
-        dedupeKey: `color_game:${game.id}:${net > 0 ? "win" : "loss"}:${userId}`,
+        dedupeKey: `color_game:${game.id}:r${game.round}:${net > 0 ? "win" : "loss"}:${userId}`,
       });
     }
   }
@@ -287,7 +291,7 @@ async function finishGame(game: ColorGame) {
         userId,
         amount: bets.reduce((sum, b) => sum + b.amount, 0),
         reason: "color_game_refund",
-        dedupeKey: `color_game:${game.id}:refund:${userId}`,
+        dedupeKey: `color_game:${game.id}:r${game.round}:refund:${userId}`,
       }));
       try {
         expResults = await applyExpDeltas(game, refundDeltas);
