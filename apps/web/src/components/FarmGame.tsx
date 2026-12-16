@@ -735,6 +735,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     const plotAnims = new Map<number, PlotAnim>();
     const animalAnims: AnimalAnim[] = [];
     const bobSprites: THREE.Sprite[] = [];
+    const keeperTimers: THREE.Sprite[] = [];
     const sparkleMats: THREE.SpriteMaterial[] = [];
     let pulseMats: THREE.MeshStandardMaterial[] = [];
 
@@ -748,6 +749,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       plotAnims.clear();
       animalAnims.length = 0;
       bobSprites.length = 0;
+      keeperTimers.length = 0;
       sparkleMats.length = 0;
       pulseMats = [];
       const f = farmRef.current;
@@ -869,6 +871,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           (tag as any).userData.baseY = 2.65;
           keeper.add(tag);
           bobSprites.push(tag);
+          // Restock timer above keeper
+          const timerSprite = emojiSprite("⏳ 5:00", 0.7);
+          timerSprite.position.set(0, 3.3, 0);
+          (timerSprite as any).isShopTimer = true;
+          keeper.add(timerSprite);
+          keeperTimers.push(timerSprite);
           farmGroup.add(keeper);
           clickTargets.push(keeper);
         }
@@ -1116,6 +1124,24 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       bobSprites.forEach((s, i) => {
         s.position.y = ((s as any).userData.baseY ?? s.position.y) + Math.sin(t * 2.2 + i * 1.1) * 0.06;
       });
+      const timerMs = farmRef.current?.seedShop?.resetsAt ? Math.max(0, farmRef.current.seedShop.resetsAt - now) : 0;
+      const timerText = timerMs > 0 ? `⏳ ${fmtDuration(timerMs)}` : "✨ Restocked!";
+      keeperTimers.forEach((s) => {
+        (s.material as THREE.SpriteMaterial).map?.dispose?.();
+        const canvas = document.createElement("canvas");
+        canvas.width = 256; canvas.height = 64;
+        const ctx = canvas.getContext("2d")!;
+        ctx.font = "bold 32px sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = timerMs > 0 ? "#ffd94d" : "#4ade80";
+        ctx.strokeStyle = "#000"; ctx.lineWidth = 4;
+        ctx.strokeText(timerText, 128, 32);
+        ctx.fillText(timerText, 128, 32);
+        const tex = new THREE.CanvasTexture(canvas);
+        (s.material as THREE.SpriteMaterial).map = tex;
+        s.material.needsUpdate = true;
+        s.scale.set(2.8, 0.7, 1);
+      });
       for (const m of sparkleMats) m.rotation = Math.sin(t * 1.8) * 0.5;
       for (const m of pulseMats) m.emissiveIntensity = 0.3 + 0.22 * Math.sin(t * 3);
       for (const a of animalAnims) {
@@ -1275,28 +1301,11 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           {isMine && panel === "shop" && (
             <div className="farm-panel">
               <div className="farm-tabs">
-                {([["seeds", "🌰 Seeds"], ["pets", "🐔 Pets"], ["pens", "🏠 Pens"], ["decor", "🌳 Decorations"]] as const).map(([tab, label]) => (
+                {([["pets", "🐔 Pets"], ["pens", "🏠 Pens"], ["decor", "🌳 Decorations"]] as const).map(([tab, label]) => (
                   <button key={tab} className={`farm-tab${shopTab === tab ? " sel" : ""}`} onClick={() => setShopTab(tab)}>{label}</button>
                 ))}
                 <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
               </div>
-
-              {shopTab === "seeds" && (
-                <>
-                  <div className="farm-shop-title">Seeds — bought from the Shop Keeper 🧑‍🌾 on your farm (click him!). Restocks every 5 minutes; bought seeds go to your 🎒 Bag — plant them from Bag › 🌱 Plant.</div>
-                  <div className="farm-seed-shop-list">
-                    {Object.entries(SEEDS).map(([id, s]) => (
-                      <div key={id} className="farm-seed-row">
-                        <span className="farm-seed-emoji">{s.emoji}</span>
-                        <div className="farm-seed-row-info">
-                          <span className="farm-seed-row-name">{s.name}</span>
-                          <span className="farm-seed-row-meta">{s.spawnLabel} spawn · {s.minSeeds}–{s.maxSeeds} seeds · {s.shopPrice} EXP/seed</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
 
               {shopTab === "pets" && (
                 <>
@@ -1464,7 +1473,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           {isMine && panel === "seedshop" && farm && (
             <div className="farm-panel farm-bag-panel">
               <div className="farm-panel-head">
-                <div className="farm-shop-title">🌰 Seed Shop — restocks in {fmtDuration(Math.max(0, (farm.seedShop?.resetsAt ?? now) - now))}. Bought seeds go to your 🎒 Bag.</div>
+                <div className="farm-shop-title">🌰 Seed Shop — bought seeds go to your 🎒 Bag.</div>
+                <div className="farm-seed-timer">⏳ Restocks in <span className="farm-timer-value">{fmtDuration(Math.max(0, (farm.seedShop?.resetsAt ?? now) - now))}</span></div>
                 <button className="farm-mini-btn" onClick={() => setPanel(null)}>✕ Close</button>
               </div>
               <div className="farm-bag-scroll">
