@@ -46,6 +46,18 @@ const PET_SIZES = [
   { id: "extra_large", label: "Extra Large", scale: 1.7 },
 ] as const;
 
+const PET_TYPE_IDS = Object.keys(PETS);
+
+function pickWeightedPet(): string {
+  const roll = Math.random() * 100;
+  let rarity: { id: string; chance: string };
+  if (roll < 0.1) rarity = PET_RARITIES[3]; // godsent 0.1%
+  else if (roll < 2.1) rarity = PET_RARITIES[2]; // ethereal 2%
+  else if (roll < 7.1) rarity = PET_RARITIES[1]; // gold 5%
+  else rarity = PET_RARITIES[0]; // normal 92.9%
+  return PET_TYPE_IDS[Math.floor(Math.random() * PET_TYPE_IDS.length)];
+}
+
 /* ---------------- Crops / Seeds / Landscapes (mirror server) ---------------- */
 const CROPS: Record<string, { name: string; emoji: string; seedCost: number; qty: number; unitPrice: number; growMs: number }> = {
   carrot: { name: "Carrot", emoji: "🥕", seedCost: 5, qty: 3, unitPrice: 5, growMs: 60_000 },
@@ -553,6 +565,10 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const [panel, setPanel] = useState<null | "shop" | "bag" | "decorations" | "seedshop" | "eggshop" | "landscapeshop">(null);
   const [bagSelected, setBagSelected] = useState<string | null>(null);
   const [placingEggId, setPlacingEggId] = useState<string | null>(null);
+  const [hatchRoulette, setHatchRoulette] = useState<null | {
+    eggId: string; petType: string; petRarity: string; petSize: string;
+    spinning: boolean; landed: boolean;
+  }>(null);
   const [shopTab, setShopTab] = useState<"eggs" | "seeds" | "decor">("eggs");
   const [seedQuantities, setSeedQuantities] = useState<Record<string, number>>({});
   const [eggQuantities, setEggQuantities] = useState<Record<string, number>>({});
@@ -573,6 +589,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   sendWSRef.current = sendWS;
   const placingEggRef = useRef<string | null>(null);
   placingEggRef.current = placingEggId;
+  const hatchRafRef = useRef(0);
+  const hatchStartRef = useRef(0);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -968,7 +986,14 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         if (!e || !mine) return;
         const ready = !!e.readyAt && e.readyAt <= Date.now();
         if (ready && !e.collected) {
-          send({ type: "farm_collect_pet", eggId: node.userData.eggId });
+          setHatchRoulette({
+            eggId: node.userData.eggId,
+            petType: e.petType ?? "cat",
+            petRarity: e.petRarity ?? "normal",
+            petSize: e.petSize ?? "normal",
+            spinning: true,
+            landed: false,
+          });
         }
       } else if (placingEggRef.current && node.userData.kind === "ground") {
         const eggId = placingEggRef.current;
@@ -1119,6 +1144,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
     return () => {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(hatchRafRef.current);
       ro.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
@@ -1134,6 +1160,28 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   }, []);
 
   useEffect(() => { rebuildRef.current?.(); }, [farm, now]);
+
+  useEffect(() => {
+    if (!hatchRoulette?.spinning || hatchRoulette.landed) return;
+    const start = Date.now();
+    hatchStartRef.current = start;
+    const loop = () => {
+      if (!hatchRoulette?.spinning || hatchRoulette.landed) return;
+      const elapsed = Date.now() - start;
+      if (elapsed >= 3000) {
+        setHatchRoulette((prev) => (prev ? { ...prev, spinning: false, landed: true } : null));
+        return;
+      }
+      const progress = elapsed / 3000;
+      setHatchRoulette((prev) => (prev ? { ...prev, petType: pickWeightedPet() } : null));
+      const delay = Math.max(30, 50 + progress * 250);
+      hatchRafRef.current = setTimeout(loop, delay) as unknown as number;
+    };
+    hatchRafRef.current = setTimeout(loop, 50) as unknown as number;
+    return () => {
+      if (hatchRafRef.current) clearTimeout(hatchRafRef.current);
+    };
+  }, [hatchRoulette]);
 
   /* ----- DOM chrome ----- */
   const viewFarm = (ownerId: string) => {
@@ -1216,7 +1264,44 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
               </span>
             </div>
           )}
-
+ 
+          {hatchRoulette && (
+            <div style={{
+              position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.85)",
+              display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+              backdropFilter: "blur(8px)",
+            }}>
+              <div style={{ fontSize: 16, color: "#ffd94d", fontWeight: 700, marginBottom: 16 }}>
+                {hatchRoulette.spinning ? "🥚 Hatching…" : "🐣 It hatched!"}
+              </div>
+              <div style={{
+                fontSize: hatchRoulette.spinning ? 110 : 140,
+                lineHeight: 1,
+                filter: hatchRoulette.spinning ? "blur(2px)" : "none",
+              }}>
+                {PETS[hatchRoulette.petType]?.emoji ?? "🐱"}
+              </div>
+              {hatchRoulette.landed && (
+                <>
+                  <div style={{ marginTop: 16, fontSize: 14, color: "var(--muted)" }}>
+                    {PETS[hatchRoulette.petType]?.name ?? "Pet"} · {hatchRoulette.petRarity} · {hatchRoulette.petSize}
+                  </div>
+                  <div style={{ marginTop: 24, display: "flex", gap: 10 }}>
+                    <button className="farm-mini-btn collect" onClick={() => {
+                      sendWS({ type: "farm_collect_pet", eggId: hatchRoulette.eggId });
+                      setHatchRoulette(null);
+                    }}>
+                      Collect
+                    </button>
+                    <button className="farm-mini-btn" onClick={() => setHatchRoulette(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+ 
           {isMine && panel === "seedshop" && farm && (
             <div style={{
               position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)",
@@ -1452,7 +1537,17 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                                   <>
                                     <span className="farm-hint">Placed on farm{hatched ? " · 🐣 hatched!" : ""}</span>
                                     {hatched && (
-                                      <button className="farm-mini-btn collect" onClick={() => sendWS({ type: "farm_collect_pet", eggId: e.eggId })}>
+                                      <button className="farm-mini-btn collect" onClick={() => {
+                                        const placed = e.placed;
+                                        setHatchRoulette({
+                                          eggId: e.eggId,
+                                          petType: placed?.petType ?? "cat",
+                                          petRarity: placed?.petRarity ?? "normal",
+                                          petSize: placed?.petSize ?? "normal",
+                                          spinning: true,
+                                          landed: false,
+                                        });
+                                      }}>
                                         Collect Pet
                                       </button>
                                     )}
