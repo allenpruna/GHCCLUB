@@ -3,42 +3,61 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pool } from "./lib/db.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const projectRoot = path.resolve(__dirname, "../../../"); // apps/server/src -> project root
-const migDir = path.join(projectRoot, "apps/server/migrations");
-const altDir = path.join(process.cwd(), "migrations");
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-async function load() {
-  for (const dir of [migDir, altDir]) {
-    try {
-      const files = (await fs.readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
-      for (const f of files) {
-        const sql = await fs.readFile(path.join(dir, f), "utf8");
-        await pool.query(sql);
-        console.log(`[migrate] applied ${f}`);
-      }
-      if (files.length) return;
-    } catch { /* try next */ }
-  }
-  throw new Error("No migrations found");
+// Find migrations directory - try multiple locations
+async function findMigDir(): Promise<string> {
+  // 1. From src: projectRoot = __dirname/../.. -> apps/server/migrations
+  let projectRoot = path.resolve(__dirname, "../..");
+  let migDir = path.join(projectRoot, "apps/server/migrations");
+  try {
+    await fs.readdir(migDir);
+    return migDir;
+  } catch {}
+
+  // 2. From apps/server: projectRoot = __dirname/.. -> migrations
+  projectRoot = path.resolve(__dirname, "..");
+  migDir = path.join(projectRoot, "migrations");
+  try {
+    await fs.readdir(migDir);
+    return migDir;
+  } catch {}
+
+  // 3. From process.cwd (project root): apps/server/migrations
+  migDir = path.join(process.cwd(), "apps/server/migrations");
+  try {
+    await fs.readdir(migDir);
+    return migDir;
+  } catch {}
+
+  // 4. From process.cwd (apps/server): migrations
+  migDir = path.join(process.cwd(), "migrations");
+  try {
+    await fs.readdir(migDir);
+    return migDir;
+  } catch {}
+
+  throw new Error("Migrations directory not found");
 }
+
+let MIG_DIR: string;
+
+async function initMigDir() {
+  MIG_DIR = await findMigDir();
+  console.log(`[migrate] using directory: ${MIG_DIR}`);
+}
+
 export async function migrate() {
-  const cwdDir = path.join(process.cwd(), "apps/server/migrations");
-  const localDir = path.join(process.cwd(), "migrations");
-  const rootDir = path.join(projectRoot, "apps/server/migrations");
-  for (const dir of [rootDir, cwdDir, localDir, migDir, altDir]) {
-    try {
-      const files = (await fs.readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
-      if (!files.length) continue;
-      for (const f of files) {
-        await pool.query(await fs.readFile(path.join(dir, f), "utf8"));
-        console.log(`[migrate] ${f}`);
-      }
-      return;
-    } catch { /* next */ }
+  await initMigDir();
+  const files = (await fs.readdir(MIG_DIR)).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files) {
+    const sql = await fs.readFile(path.join(MIG_DIR, f), "utf8");
+    await pool.query(sql);
+    console.log(`[migrate] applied ${f}`);
   }
-  await load();
 }
+
 if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, "/")}` || process.argv[1]?.endsWith("migrate.ts") || process.argv[1]?.endsWith("migrate.js")) {
   migrate().then(() => pool.end()).catch((e) => { console.error(e); process.exit(1); });
 }

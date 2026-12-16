@@ -67,7 +67,7 @@ export const api = {
   vapidPublicKey: () => req<{ publicKey: string }>("/api/push/vapid-public-key"),
   pushSubscribe: (sub: any) => req("/api/push/subscribe", { method: "POST", body: JSON.stringify(sub) }),
   adminUsers: () => req<{ users: any[] }>("/api/admin/users"),
-  createReferral: () => req<{ token: string; expiresAt: string }>("/api/admin/referral", { method: "POST", body: "{}" }),
+  createReferral: () => req<{ token: string }>("/api/admin/referral", { method: "POST", body: "{}" }),
   setRole: (id: string, role: string) => req("/api/admin/users/"+id+"/role", { method: "PUT", body: JSON.stringify({ role }) }),
   music: (id: string) => req<MusicState>(`/api/channels/${id}/music`),
   musicSearch: (id: string, q: string) => req<{ results: any[] }>(`/api/channels/${id}/music/search?q=${encodeURIComponent(q)}`),

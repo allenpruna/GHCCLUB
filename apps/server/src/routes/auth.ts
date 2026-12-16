@@ -22,8 +22,8 @@ export async function authRoutes(app: FastifyInstance) {
     let referralId: string | null = null;
     if (referral) {
       const h = crypto.createHash("sha256").update(referral).digest("hex");
-      const rows = (await q(`SELECT id FROM referral_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now()`, [h])).rows;
-      if (!rows.length) return reply.code(403).send({ error: "This referral link is invalid, expired, or already used", field: "referral" });
+      const rows = (await q(`SELECT id FROM referral_tokens WHERE token_hash=$1 AND used_at IS NULL`, [h])).rows;
+      if (!rows.length) return reply.code(403).send({ error: "This referral link is invalid or already used", field: "referral" });
       referralId = rows[0].id;
     } else if (!passcode || !checkClubPasscode(passcode)) {
       return reply.code(403).send({ error: "Incorrect club passcode", field: "passcode" });
@@ -147,8 +147,8 @@ export async function authRoutes(app: FastifyInstance) {
     if (u.role !== "creator") return reply.code(403).send({ error: "Forbidden" });
     const token = crypto.randomBytes(32).toString("base64url");
     const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-    const r = await q(`INSERT INTO referral_tokens(token_hash,created_by) VALUES($1,$2) RETURNING expires_at`, [tokenHash, u.id]);
-    return { token, expiresAt: r.rows[0].expires_at };
+    await q(`INSERT INTO referral_tokens(token_hash,created_by) VALUES($1,$2)`, [tokenHash, u.id]);
+    return { token };
   });
   app.get("/api/admin/users", { preHandler: requireAuth }, async (req, reply) => {
     const u = currentUser(req);

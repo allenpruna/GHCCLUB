@@ -196,8 +196,8 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
               <div className="setting-row"><div className="smeta"><div className="slabel">Password</div><div className="sdesc">Change via a member with admin access — self-service reset isn't offered for this private club.</div></div></div>
               {me?.role === "creator" && (
                 <>
-                  <div className="setting-row"><div className="smeta"><div className="slabel">Referral</div><div className="sdesc">Anyone with this one-time link can sign up without the club passcode — just a username and password. Each link works once and expires after 7 days.</div></div>
-                    <button className="mini-btn primary" disabled={refBusy} onClick={() => void genReferral()}>{refBusy ? "Generating…" : "Generate referral link"}</button></div>
+                  <div className="setting-row"><div className="smeta"><div className="slabel">Referral</div><div className="sdesc">Anyone with this permanent link can sign up without the club passcode — just a username and password. The link never expires and can be used once.</div></div>
+                        <button className="mini-btn primary" disabled={refBusy} onClick={() => void genReferral()}>{refBusy ? "Generating…" : "Generate referral link"}</button></div>
                   {refLink && (
                     <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 2 }}>
                       <input readOnly value={refLink} onFocus={(e) => e.currentTarget.select()} style={{ flex: 1, minWidth: 0, background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", padding: "8px 10px", fontSize: 13 }} aria-label="Referral link" />
