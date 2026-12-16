@@ -417,6 +417,9 @@ button{cursor:pointer}
 .lb-row.rank1 .lb-rank{width:42px;height:42px;font-size:19px;background:linear-gradient(145deg,#ffe9a3,#f5c542);color:#5a3d00}
 .lb-row.rank1 .lb-name{font-size:17px;font-weight:800}
 .lb-row.rank1 .lb-exp{color:#f5c542;font-size:16px}
+.lb-avatar{position:relative;display:inline-flex;flex:none}
+.lb-crown{position:absolute;top:-13px;left:50%;transform:translateX(-50%) rotate(-8deg);font-size:18px;line-height:1;z-index:2;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.lb-row.rank1 .avatar.ring-online{box-shadow:0 0 0 2px #f5c542,0 0 12px rgba(245,197,66,.55)}
 .lb-row.rank2{border-color:#aeb9c9;background:linear-gradient(135deg,rgba(190,203,220,.18),rgba(190,203,220,.04))}
 .lb-row.rank2 .lb-rank{background:linear-gradient(145deg,#eef2f8,#aeb9c9);color:#26303f}
 .lb-row.rank2 .lb-exp{color:#c7d2e0}
