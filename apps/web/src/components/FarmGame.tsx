@@ -1155,7 +1155,6 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             <div className="farm-stage-bar">
               {farm && isMine && (
                 <>
-                  <button className={`farm-tool-btn${panel === "shop" ? " sel" : ""}`} onClick={() => setPanel(panel === "shop" ? null : "shop")}>🛍️ Shop</button>
                   <button className={`farm-tool-btn${panel === "bag" ? " sel" : ""}`} onClick={() => setPanel(panel === "bag" ? null : "bag")}>🎒 Bag ({bagCount})</button>
                 </>
               )}
@@ -1589,7 +1588,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           )}
           </div>
 
-          <div className="farm-hint farm-controls-hint">🖱️ Drag to orbit · scroll/pinch to zoom · click eggs/decorations · drag decorations to move</div>
+          <div className="farm-hint farm-controls-hint" style={{ marginTop: 10 }}>🖱️ Drag to orbit · scroll/pinch to zoom · click eggs/decorations · drag decorations to move</div>
 
           {!farm && <div className="farm-loading">Loading farm…</div>}
           </div>
