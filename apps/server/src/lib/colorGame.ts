@@ -10,8 +10,9 @@ export type ColorGameColor = (typeof COLOR_GAME_COLORS)[number];
 export const BETTING_WINDOW_MS = 20_000;
 const DICE_COUNT = 3;
 const SPIN_DELAY_MS = 800;
+const MAX_EMPTY_ROUNDS = 2;
 
-export type ColorGameStatus = "betting" | "spinning" | "finished" | "cancelled";
+export type ColorGameStatus = "betting" | "spinning" | "finished" | "cancelled" | "auto_stopped";
 
 export interface ColorBet {
   userId: string;
@@ -28,6 +29,7 @@ export interface ColorGame {
   bets: Map<string, ColorBet[]>; // userId -> bets
   diceResults: ColorGameColor[] | null;
   timer: NodeJS.Timeout | null;
+  emptyBetRounds: number; // consecutive rounds with zero total bets
 }
 
 const games = new Map<string, ColorGame>();
@@ -36,19 +38,17 @@ function error(conn: Conn, message: string, gameId?: string) {
   hub.send(conn, { type: "color_game_error", gameId: gameId ?? null, error: message });
 }
 
-function broadcast(game: ColorGame, data: any) {
-  for (const conn of hub.conns.values()) {
-    if (conn.channels.has(game.channelId)) {
-      hub.send(conn, data);
-    }
-  }
-}
-
 function broadcastToChannel(channelId: string, data: any) {
   for (const conn of hub.conns.values()) {
     if (conn.channels.has(channelId)) {
       hub.send(conn, data);
     }
+  }
+}
+
+function broadcastToUser(userId: string, data: any) {
+  for (const conn of hub.byUser.get(userId) ?? []) {
+    hub.send(conn, data);
   }
 }
 
@@ -116,6 +116,43 @@ function calculateMatches(bets: ColorBet[], diceResults: ColorGameColor[]): { ma
   return { matches: maxMatches, winnings: totalWinnings };
 }
 
+function startNewBettingRound(game: ColorGame) {
+  game.emptyBetRounds += 1;
+  
+  if (game.emptyBetRounds >= MAX_EMPTY_ROUNDS) {
+    // Auto-stop the game
+    game.status = "auto_stopped";
+    cleanup(game);
+    broadcastToChannel(game.channelId, {
+      type: "color_game_auto_stop",
+      gameId: game.id,
+      reason: "No bets placed for 2 consecutive rounds",
+    });
+    setTimeout(() => games.delete(game.id), 60_000).unref?.();
+    return;
+  }
+
+  // Start new betting round
+  game.status = "betting";
+  game.bets.clear();
+  game.diceResults = null;
+  const now = Date.now();
+  game.bettingEndsAt = now + BETTING_WINDOW_MS;
+
+  game.timer = setTimeout(() => {
+    void startSpinning(game.id);
+  }, BETTING_WINDOW_MS);
+  game.timer.unref?.();
+
+  broadcastToChannel(game.channelId, {
+    type: "color_game_new_round",
+    gameId: game.id,
+    channelId: game.channelId,
+    timeLeft: BETTING_WINDOW_MS / 1000,
+    emptyBetRounds: game.emptyBetRounds,
+  });
+}
+
 export async function createGame(conn: Conn, channelId: string): Promise<ColorGame | null> {
   if (!channelId) { error(conn, "Channel ID required"); return null; }
   if (!conn.channels.has(channelId)) { error(conn, "You're not in that channel"); return null; }
@@ -138,6 +175,7 @@ export async function createGame(conn: Conn, channelId: string): Promise<ColorGa
     bets: new Map(),
     diceResults: null,
     timer: null,
+    emptyBetRounds: 0,
   };
   games.set(game.id, game);
 
@@ -176,11 +214,6 @@ export function placeBet(conn: Conn, gameId: string, color: unknown, amount: unk
   const existingBet = userBets.find(b => b.color === color);
   const newAmount = (existingBet?.amount ?? 0) + (amount as number);
 
-  // Check user has enough EXP for total bets
-  const totalUserBet = userBets.reduce((sum, b) => sum + b.amount, 0) + (amount as number) - (existingBet?.amount ?? 0);
-
-  // We'll validate EXP server-side when the game finishes
-  // For now just track the bet
   if (existingBet) {
     existingBet.amount = newAmount;
   } else {
@@ -219,11 +252,9 @@ async function startSpinning(gameId: string) {
       index: i,
       color,
     });
-    // Wait for the delay before next dice
     await new Promise(r => setTimeout(r, SPIN_DELAY_MS));
   }
 
-  // Calculate results and settle
   await finishGame(game);
 }
 
@@ -233,8 +264,10 @@ async function finishGame(game: ColorGame) {
   const deltas: { userId: string; amount: number; reason: string; dedupeKey: string }[] = [];
   const results: Record<string, { matches: number; winnings: number; totalBet: number }> = {};
 
+  let totalChannelBet = 0;
   for (const [userId, bets] of game.bets.entries()) {
     const totalBet = bets.reduce((sum, b) => sum + b.amount, 0);
+    totalChannelBet += totalBet;
     const { matches, winnings } = calculateMatches(bets, game.diceResults);
     const net = winnings - totalBet;
 
@@ -265,9 +298,8 @@ async function finishGame(game: ColorGame) {
       try {
         expResults = await applyExpDeltas(game, refundDeltas);
       } catch {}
-      // Notify everyone of refund
       for (const [userId] of game.bets.entries()) {
-        hub.broadcastUser(userId, {
+        broadcastToUser(userId, {
           type: "color_game_finish",
           gameId: game.id,
           matches: 0,
@@ -276,18 +308,18 @@ async function finishGame(game: ColorGame) {
           exp: expResults[userId]?.exp,
           level: expResults[userId]?.level,
           error: "Insufficient EXP — bets refunded",
+          diceResults: game.diceResults,
         });
       }
-      settleToTerminal(game, "finished");
+      // Start new round even after refund
+      startNewBettingRound(game);
       return;
     }
   }
 
-  settleToTerminal(game, "finished");
-
   // Send results to each player
   for (const [userId, result] of Object.entries(results)) {
-    hub.broadcastUser(userId, {
+    broadcastToUser(userId, {
       type: "color_game_finish",
       gameId: game.id,
       matches: result.matches,
@@ -304,8 +336,10 @@ async function finishGame(game: ColorGame) {
     type: "color_game_finish",
     gameId: game.id,
     diceResults: game.diceResults,
-    // Don't send individual results to spectators
   });
+
+  // Start next betting round
+  startNewBettingRound(game);
 }
 
 export function cancelGame(conn: Conn, gameId: string): boolean {

@@ -60,6 +60,7 @@ export default function App() {
   const [view, setView] = useState<"home" | "chat">("home"); // everyone starts on Home, in no channel
   const [showGame, setShowGame] = useState(false);
   const [showColorGame, setShowColorGame] = useState(false);
+  const [colorGameMinimized, setColorGameMinimized] = useState(false);
   const [duelInvite, setDuelInvite] = useState<DuelInvite | null>(null);
   const [duelSignal, setDuelSignal] = useState<DuelSignal | null>(null);
   const [acceptedDuelId, setAcceptedDuelId] = useState<string | null>(null);
@@ -553,6 +554,7 @@ export default function App() {
     setAcceptedGameId(acceptedId);
     if (!acceptedId) { setColorGameSignal(null); } // drop stale signals
     setShowColorGame(true);
+    setColorGameMinimized(false);
   };
   const acceptDuelInvite = () => {
     if (!duelInvite) return;
@@ -588,7 +590,10 @@ export default function App() {
     <ColorGame key="colorgame" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
       colorGameSignal={colorGameSignal} acceptedGameId={acceptedGameId} channelId={activeId}
       onExpChange={(exp, level) => setMe((u) => (u ? { ...u, exp, level } : u))}
-      onClose={() => { setShowColorGame(false); setColorGameSignal(null); setAcceptedGameId(null); }} />
+      onClose={() => { setShowColorGame(false); setColorGameSignal(null); setAcceptedGameId(null); setColorGameMinimized(false); }}
+      isMinimized={colorGameMinimized}
+      onMinimize={() => setColorGameMinimized(true)}
+      onMaximize={() => setColorGameMinimized(false)} />
   ) : null;
 
   if (view === "home") {
@@ -597,7 +602,6 @@ export default function App() {
         {duelInvitePopup}
         {spectatePopup}
         {wordsmith}
-        {colorGame}
         {lockedView ? (
           <div className="home-shell">
             <div style={{ flex: 1, display: "grid", placeItems: "center" }}>
@@ -637,7 +641,6 @@ export default function App() {
       {duelInvitePopup}
       {spectatePopup}
       {wordsmith}
-      {colorGame}
       {(leftOpen || rightOpen) && <div className="drawer-backdrop" onClick={() => { setLeftOpen(false); setRightOpen(false); }} />}
       <aside className={`col-left${leftOpen ? " open" : ""}`} aria-label="Channels">
         <LeftSidebar channels={channels} channelUsers={channelUsers} activeId={activeId} me={me} onSelect={(c) => void selectChannel(c)}
@@ -657,6 +660,7 @@ export default function App() {
             <button className="icon-btn mobile-only" aria-label="Open members and media" onClick={() => setRightOpen(true)}>👥</button>
           </div>
         </div>
+        {colorGame}
         {inVoice && (
           <div className="mobile-call-controls" style={{ padding: "8px 10px", flexDirection: "column", gap: 8, alignItems: "center" }}>
             <div style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }}>
