@@ -318,10 +318,13 @@ export default function App() {
           break;
         }
         case "color_game_state": {
-          // User joined a channel with an active color game - open it
+          // User joined a channel with an active color game - open it.
+          // A "results" snapshot is an ended game — don't resurrect its popup.
           setColorGameSignal({ nonce: Date.now() + Math.random(), ...msg });
-          setAcceptedGameId(msg.gameId);
-          setShowColorGame(true);
+          if (msg.status !== "results") {
+            setAcceptedGameId(msg.gameId);
+            setShowColorGame(true);
+          }
           break;
         }
         case "duel_invite": {

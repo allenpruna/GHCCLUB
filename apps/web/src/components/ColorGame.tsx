@@ -182,7 +182,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
           // Also update acceptedGameId via a callback or by dispatching to parent
           // For now, we'll rely on gameIdRef.current for mine checks
           setTimeLeft(s.timeLeft ?? 0);
-          const mappedPhase: Phase = s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : s.status === "results" || s.status === "voting" ? "result" : "idle";
+          const mappedPhase: Phase = s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : s.status === "voting" ? "result" : "idle";
           setPhase(mappedPhase);
           if (mappedPhase === "idle") {
             // Unknown/ended status — fall back to the start screen instead of a blank body

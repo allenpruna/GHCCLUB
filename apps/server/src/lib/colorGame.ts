@@ -254,8 +254,8 @@ async function startSpinning(gameId: string) {
     await new Promise(r => setTimeout(r, SPIN_DELAY_MS));
   }
 
-  // Mark as finished before broadcasting results
-  game.status = "finished";
+  // Stay "spinning" while settling; finishGame transitions to voting. (A
+  // "finished" snapshot must never be served — ended games are deleted below.)
   await finishGame(game);
 }
 
@@ -420,7 +420,9 @@ function tallyVotes(game: ColorGame) {
       gameId: game.id,
       reason: "Not enough votes to continue",
     });
-    setTimeout(() => games.delete(game.id), 60_000).unref?.();
+    // Delete now, don't retain a finished snapshot — otherwise join_channel /
+    // get_state would resurrect the dead round (stale results, no voting).
+    games.delete(game.id);
   }
 }
 
@@ -476,7 +478,7 @@ export function getGame(gameId: string) { return games.get(gameId); }
 
 export function activeGameForChannel(channelId: string): ColorGame | undefined {
   for (const g of games.values()) {
-    if (g.channelId === channelId && (g.status === "betting" || g.status === "spinning" || g.status === "voting" || g.status === "finished")) {
+    if (g.channelId === channelId && (g.status === "betting" || g.status === "spinning" || g.status === "voting")) {
       return g;
     }
   }
