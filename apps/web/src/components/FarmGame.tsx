@@ -48,13 +48,7 @@ const PET_SIZES = [
 
 const PET_TYPE_IDS = Object.keys(PETS);
 
-function pickWeightedPet(): string {
-  const roll = Math.random() * 100;
-  let rarity: { id: string; chance: string };
-  if (roll < 0.1) rarity = PET_RARITIES[3]; // godsent 0.1%
-  else if (roll < 2.1) rarity = PET_RARITIES[2]; // ethereal 2%
-  else if (roll < 7.1) rarity = PET_RARITIES[1]; // gold 5%
-  else rarity = PET_RARITIES[0]; // normal 92.9%
+function pickRandomPet(): string {
   return PET_TYPE_IDS[Math.floor(Math.random() * PET_TYPE_IDS.length)];
 }
 
@@ -592,6 +586,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const hatchRafRef = useRef(0);
   const hatchStartRef = useRef(0);
   const wasSpinningRef = useRef(false);
+  const hatchTargetRef = useRef<{ petType: string; petRarity: string } | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -1166,18 +1161,20 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     const isSpinning = !!hatchRoulette?.spinning && !hatchRoulette.landed;
     if (isSpinning && !wasSpinningRef.current) {
       hatchStartRef.current = Date.now();
+      hatchTargetRef.current = { petType: hatchRoulette.petType, petRarity: hatchRoulette.petRarity };
     }
     wasSpinningRef.current = isSpinning;
     if (!isSpinning) return;
     const start = hatchStartRef.current;
+    const target = hatchTargetRef.current;
     const loop = () => {
       if (!hatchRoulette?.spinning || hatchRoulette.landed) return;
       const elapsed = Date.now() - start;
       if (elapsed >= 4000) {
-        setHatchRoulette((prev) => (prev ? { ...prev, spinning: false, landed: true } : null));
+        setHatchRoulette((prev) => (prev ? { ...prev, spinning: false, landed: true, petType: target?.petType ?? prev.petType, petRarity: target?.petRarity ?? prev.petRarity } : null));
         return;
       }
-      setHatchRoulette((prev) => (prev ? { ...prev, petType: pickWeightedPet() } : null));
+      setHatchRoulette((prev) => (prev ? { ...prev, petType: pickRandomPet() } : null));
       const progress = elapsed / 4000;
       const delay = Math.max(30, 50 + progress * 300);
       hatchRafRef.current = setTimeout(loop, delay) as unknown as number;
