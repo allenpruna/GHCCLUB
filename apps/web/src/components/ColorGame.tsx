@@ -334,9 +334,21 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
             Color Game
           </div>
           <div style={{display: "flex", alignItems: "center", gap: 8}}>
-            <span style={{fontSize: 10, color: "#6a8a82", textTransform: "uppercase", letterSpacing: "0.1em"}}>
-              {isCollapsed ? "▸" : "▾"}
-            </span>
+            <button
+              style={{
+                width: 28, height: 28, borderRadius: 6,
+                border: "1px solid #00ffc844", background: "rgba(0,0,0,0.4)",
+                color: "#e8f4f0", display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 14, cursor: "pointer", lineHeight: 1,
+                transition: "all 0.15s",
+              }}
+              onClick={handleCollapse}
+              title={isCollapsed ? "Expand" : "Collapse"}
+            >
+              <span style={{fontSize: 20, color: "#ffffff", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", lineHeight: 1}}>
+                {isCollapsed ? "▸" : "▾"}
+              </span>
+            </button>
           </div>
         </div>
         <div style={bodyStyle}>
@@ -392,9 +404,21 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
           {totalWinnings !== 0 && <span style={{display:"flex",alignItems:"center",gap:4,textTransform:"uppercase",letterSpacing:"0.05em"}}>Session <span style={{color:totalWinnings>=0?"#00ffc8":"#ff3366",fontWeight:600}}>{totalWinnings>=0?"+":""}{totalWinnings.toLocaleString()}</span> EXP</span>}
         </div>
         <div style={{display: "flex", alignItems: "center", gap: 8}}>
-          <span style={{fontSize: 10, color: "#6a8a82", textTransform: "uppercase", letterSpacing: "0.1em"}}>
-            {isCollapsed ? "▸" : "▾"}
-          </span>
+          <button
+            style={{
+              width: 28, height: 28, borderRadius: 6,
+              border: "1px solid #00ffc844", background: "rgba(0,0,0,0.4)",
+              color: "#e8f4f0", display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 14, cursor: "pointer", lineHeight: 1,
+              transition: "all 0.15s",
+            }}
+            onClick={handleCollapse}
+            title={isCollapsed ? "Expand" : "Collapse"}
+          >
+            <span style={{fontSize: 20, color: "#ffffff", textTransform: "uppercase", letterSpacing: "0.1em", display: "block", lineHeight: 1}}>
+              {isCollapsed ? "▸" : "▾"}
+            </span>
+          </button>
           <button style={{
             width: 24, height: 24, borderRadius: 6,
             border: "1px solid #00ffc844", background: "rgba(0,0,0,0.4)",
