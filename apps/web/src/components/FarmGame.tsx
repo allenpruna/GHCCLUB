@@ -480,6 +480,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   }, []);
 
   useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 3000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  useEffect(() => {
     if (wsOpen) sendWS({ type: "farm_get_state", ownerId: viewingRef.current });
   }, [wsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1082,7 +1088,12 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
             </div>
 
             <div className="farm-stage-stack">
-          {notice && <div className="farm-notice">{notice}</div>}
+          {notice && (
+            <div className="farm-notice">
+              <span>{notice}</span>
+              <button className="farm-notice-close" onClick={() => setNotice(null)} aria-label="Dismiss">✕</button>
+            </div>
+          )}
 
           {pendingUnlock && (
             <div className="farm-confirm">
