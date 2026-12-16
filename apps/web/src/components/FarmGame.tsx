@@ -24,6 +24,7 @@ const ANIMALS: Record<string, { name: string; emoji: string; cost: number; produ
   chicken: { name: "Chicken", emoji: "🐔", cost: 50, productEmoji: "🥚", productValue: 26, intervalMs: 10 * 60_000 },
   cow: { name: "Cow", emoji: "🐄", cost: 200, productEmoji: "🥛", productValue: 95, intervalMs: 30 * 60_000 },
   pig: { name: "Pig", emoji: "🐖", cost: 500, productEmoji: "🍄", productValue: 270, intervalMs: 60 * 60_000 },
+  horse: { name: "Horse", emoji: "🐎", cost: 750, productEmoji: "🍀", productValue: 430, intervalMs: 90 * 60_000 },
 };
 const DECORATIONS: Record<string, { name: string; emoji: string; cost: number }> = {
   tree: { name: "Oak Tree", emoji: "🌳", cost: 30 },
@@ -32,10 +33,14 @@ const DECORATIONS: Record<string, { name: string; emoji: string; cost: number }>
   pond: { name: "Duck Pond", emoji: "🦆", cost: 120 },
   statue: { name: "Golden Statue", emoji: "🗿", cost: 300 },
 };
-const PLOT_UNLOCK_COSTS = [25, 50, 85, 130, 190, 270, 380, 520, 700, 950]; // plots 6..15
+const PLOT_UNLOCK_COSTS = [40, 90, 180, 320, 520, 800, 1200]; // plots 2..8
 const ANIMAL_UNLOCK_COSTS = [150, 300, 550, 900]; // pens 2..5
-const START_PLOTS = 6;
+const START_PLOTS = 2;
 const START_ANIMAL_SLOTS = 2;
+/** Housing slot -> resident animal & home style: coop, pig pen, coop, horse den, pig pen, cow pasture. */
+const SLOT_ANIMALS = ["chicken", "pig", "chicken", "horse", "pig", "cow"];
+const HOME_TYPES = ["coop", "pigpen", "coop", "den", "pigpen", "pasture"];
+const HOME_LABELS = ["🐔 Chicken Coop", "🐷 Pig Pen", "🐔 Chicken Coop", "🐎 Horse Den", "🐷 Pig Pen", "🐄 Cow Pasture"];
 
 function fmtDuration(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -108,8 +113,15 @@ function disposeObject(root: THREE.Object3D) {
   });
 }
 
-const PLOT_POS = (i: number) => ({ x: -4.65 + (i % 4) * 2.15, z: -3.15 + Math.floor(i / 4) * 2.15 });
-const PEN_POS = (s: number) => ({ x: 4.75 + (s % 2) * 2.65, z: -3.15 + Math.floor(s / 2) * 2.65 });
+const PLOT_POS = (i: number) => ({ x: 0.5 + ((i % 3) - 1) * 2.4, z: 0.9 + (Math.floor(i / 3) - 1) * 2.4 });
+const HOME_POS = (s: number) => ({ x: s % 2 === 0 ? -8.6 : -5.3, z: -4.7 + Math.floor(s / 2) * 3.7 });
+const ANIMAL_LOCAL_POS: Record<string, { x: number; y: number; z: number; lift: number }> = {
+  coop: { x: 0, y: 0.16, z: 1.3, lift: 1.2 },
+  pigpen: { x: 0, y: 0.18, z: 0.15, lift: 1.15 },
+  den: { x: 0, y: 0.06, z: 1.75, lift: 2.1 },
+  pasture: { x: 0, y: 0.1, z: 0.25, lift: 1.8 },
+};
+const DECO_BOUNDS = { minX: -11.5, maxX: 14.5, minZ: -7.4, maxZ: 7.4 };
 const PLANT_OFFSETS = [[-0.5, -0.4], [0.45, -0.35], [-0.15, 0.12], [0.55, 0.35], [-0.55, 0.45], [0.1, -0.55]] as const;
 const GREEN = 0x3f9e4d, GREEN_D = 0x2f7d3c, WOOD = 0x8a5f3c;
 
@@ -217,6 +229,22 @@ function buildAnimalMesh(animalId: string): THREE.Group {
     const udder = ball(0.16, 0xe8a7b8, 1, 0.8, 1); udder.position.set(0, 0.42, -0.42); g.add(udder);
     legs(g, 0.5, 0xa06a42, [-0.32, 0.32], [-0.32, 0.32]);
     eyes(g, 1.08, 0.88, 0.17, 0.045);
+  } else if (animalId === "horse") {
+    const bodyC = 0xa06a42, dark = 0x4a3520;
+    legs(g, 0.78, bodyC, [-0.27, 0.27], [-0.42, 0.42]);
+    for (const lx of [-0.27, 0.27]) for (const lz of [-0.42, 0.42]) {
+      const hoof = cyl(0.075, 0.08, 0.09, dark, 6); hoof.position.set(lx, 0.045, lz); g.add(hoof);
+    }
+    const body = ball(0.62, bodyC, 0.92, 0.95, 1.38); body.position.y = 1.08; g.add(body);
+    const neck = cyl(0.15, 0.22, 0.75, bodyC, 7); neck.position.set(0, 1.5, 0.68); neck.rotation.x = 0.65; g.add(neck);
+    const mane = box(0.09, 0.7, 0.34, dark); mane.position.set(0, 1.66, 0.52); mane.rotation.x = 0.65; g.add(mane);
+    const head = box(0.34, 0.38, 0.64, 0xb07a4e); head.position.set(0, 1.78, 0.98); head.rotation.x = 0.45; g.add(head);
+    const muzzle = box(0.26, 0.27, 0.32, 0xe8d3ae); muzzle.position.set(0, 1.62, 1.26); muzzle.rotation.x = 0.45; g.add(muzzle);
+    for (const sx of [-1, 1]) {
+      const ear = cone(0.06, 0.18, bodyC); ear.position.set(sx * 0.12, 2.02, 0.8); ear.rotation.z = sx * -0.25; g.add(ear);
+    }
+    const tail = cone(0.11, 0.72, dark); tail.position.set(0, 1.18, -0.88); tail.rotation.x = 2.75; g.add(tail);
+    eyes(g, 1.84, 1.14, 0.18, 0.045);
   } else { // pig
     const body = ball(0.5, 0xf2a7bb, 1.15, 0.88, 0.95); body.position.y = 0.6; g.add(body);
     const head = ball(0.34, 0xf5b3c4); head.position.set(0, 0.76, 0.48); g.add(head);
@@ -285,6 +313,86 @@ function buildDecoration(id: string): THREE.Group {
   return g;
 }
 
+function addFenceSquare(g: THREE.Group, size: number, color = WOOD) {
+  const h = size / 2;
+  for (const [px, pz] of [[-h, -h], [h, -h], [-h, h], [h, h]] as const) {
+    const post = box(0.13, 0.8, 0.13, color);
+    post.position.set(px, 0.45, pz);
+    g.add(post);
+  }
+  for (const y of [0.32, 0.62]) {
+    for (const s of [-1, 1]) {
+      const railX = box(size + 0.1, 0.09, 0.06, color); railX.position.set(0, y, s * h); g.add(railX);
+      const railZ = box(0.06, 0.09, size + 0.1, color); railZ.position.set(s * h, y, 0); g.add(railZ);
+    }
+  }
+}
+
+function buildHome(type: string): THREE.Group {
+  const g = new THREE.Group();
+  if (type === "coop") {
+    for (const [lx, lz] of [[-0.65, -0.55], [0.65, -0.55], [-0.65, 0.55], [0.65, 0.55]] as const) {
+      const leg = cyl(0.06, 0.06, 0.3, WOOD, 6); leg.position.set(lx, 0.15, lz); g.add(leg);
+    }
+    const walls = box(1.7, 1.0, 1.5, 0xd9b380); walls.position.y = 0.82; g.add(walls);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.45, 0.85, 4), std(0xa84a38));
+    roof.rotation.y = Math.PI / 4; roof.scale.set(1.18, 1, 1.05); roof.position.y = 1.72; roof.castShadow = true; roof.receiveShadow = true;
+    g.add(roof);
+    const door = box(0.6, 0.7, 0.07, 0x2a1c10); door.position.set(0, 0.72, 0.76); g.add(door);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.06), std(0xffd94d, { emissive: 0xffca3d, emissiveIntensity: 0.8 }));
+    win.position.set(-0.48, 1.0, 0.76); g.add(win);
+    const ramp = box(0.65, 0.06, 1.0, 0x9c7248); ramp.position.set(0, 0.22, 1.15); ramp.rotation.x = 0.38; g.add(ramp);
+    const perch = cyl(0.035, 0.035, 1.5, WOOD, 6); perch.rotation.z = Math.PI / 2; perch.position.set(0, 0.38, 1.0); g.add(perch);
+    const straw = cyl(0.75, 0.85, 0.09, 0xe8cf7a, 12); straw.position.set(0, 0.05, 1.45); straw.castShadow = false; g.add(straw);
+  } else if (type === "pigpen") {
+    const base = cyl(1.35, 1.45, 0.12, 0x8a6b48, 14); base.position.y = 0.06; base.castShadow = false; g.add(base);
+    const mud = cyl(0.95, 1.0, 0.07, 0x6e5133, 14); mud.position.set(-0.15, 0.13, 0.1); mud.castShadow = false; g.add(mud);
+    addFenceSquare(g, 2.5);
+    const trough = box(0.9, 0.24, 0.4, 0x7a8894); trough.position.set(0.85, 0.18, 0.85); trough.rotation.y = 0.4; g.add(trough);
+  } else if (type === "den") {
+    const walls = box(2.3, 1.5, 1.9, 0x8a6242); walls.position.y = 0.8; g.add(walls);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.95, 1.0, 4), std(0x6e3b2e));
+    roof.rotation.y = Math.PI / 4; roof.scale.set(1.15, 1, 1.0); roof.position.y = 2.02; roof.castShadow = true; roof.receiveShadow = true;
+    g.add(roof);
+    const door = box(0.95, 1.3, 0.08, 0x241608); door.position.set(0, 0.68, 0.96); g.add(door);
+    for (const rz of [-0.72, 0.72]) {
+      const brace = box(1.25, 0.09, 0.05, 0xd9b380);
+      brace.position.set(0, 0.68, 1.0); brace.rotation.z = rz;
+      g.add(brace);
+    }
+    const hay = cyl(0.42, 0.42, 0.7, 0xe8cf7a, 10); hay.rotation.z = Math.PI / 2; hay.position.set(1.4, 0.42, 0.6); g.add(hay);
+    // Front paddock rails.
+    for (const [px, pz] of [[-1.6, 2.3], [1.6, 2.3], [-1.6, 1.0], [1.6, 1.0]] as const) {
+      const post = box(0.13, 0.85, 0.13, WOOD); post.position.set(px, 0.47, pz); g.add(post);
+    }
+    for (const y of [0.35, 0.65]) {
+      const front = box(3.3, 0.09, 0.06, WOOD); front.position.set(0, y, 2.3); g.add(front);
+      for (const s of [-1, 1]) {
+        const side = box(0.06, 0.09, 1.35, WOOD); side.position.set(s * 1.6, y, 1.65); g.add(side);
+      }
+    }
+  } else { // pasture
+    const grassDisc = cyl(1.4, 1.5, 0.09, 0x74b95e, 14); grassDisc.position.y = 0.05; grassDisc.castShadow = false; g.add(grassDisc);
+    addFenceSquare(g, 2.6);
+    const trough = box(0.95, 0.26, 0.42, 0x7a8894); trough.position.set(-0.8, 0.2, 0.85); trough.rotation.y = -0.3; g.add(trough);
+    const waterTop = box(0.8, 0.05, 0.3, 0x4db8e8); waterTop.position.set(-0.8, 0.32, 0.85); waterTop.rotation.y = -0.3; waterTop.castShadow = false; g.add(waterTop);
+    const hay = cyl(0.36, 0.36, 0.6, 0xe8cf7a, 10); hay.rotation.z = Math.PI / 2; hay.position.set(0.9, 0.36, -0.7); g.add(hay);
+  }
+  return g;
+}
+
+/** Gray out a home group (locked homes read as unavailable at a glance). */
+function grayify(root: THREE.Object3D) {
+  root.traverse((o: any) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.material) {
+      const old = m.material as THREE.Material;
+      m.material = std(0x8f8f8f);
+      old.dispose();
+    }
+  });
+}
+
 /* ---------------- component ---------------- */
 
 export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClose }: Props) {
@@ -292,6 +400,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
   const [viewingId, setViewingId] = useState<string>(me.id);
   const [selectedCrop, setSelectedCrop] = useState<string>("carrot");
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingUnlock, setPendingUnlock] = useState<null | { kind: "plot" | "pen"; index: number; cost: number }>(null);
   const [now, setNow] = useState(Date.now());
   const handledNonceRef = useRef(0);
   const viewingRef = useRef(me.id);
@@ -343,11 +452,11 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87bfe8);
-    scene.fog = new THREE.Fog(0x87bfe8, 34, 78);
+    scene.fog = new THREE.Fog(0x87bfe8, 42, 100);
 
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 160);
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
     const camTarget = new THREE.Vector3(1.2, 0.3, -0.3);
-    const goal = { theta: 0.55, phi: 0.92, radius: 16 };
+    const goal = { theta: 0.55, phi: 0.95, radius: 21 };
     const cur = { ...goal };
     const applyCam = () => {
       camera.position.set(
@@ -363,9 +472,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     sun.position.set(9, 15, 7);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -14; sun.shadow.camera.right = 14;
-    sun.shadow.camera.top = 14; sun.shadow.camera.bottom = -14;
-    sun.shadow.camera.far = 45;
+    sun.shadow.camera.left = -20; sun.shadow.camera.right = 20;
+    sun.shadow.camera.top = 20; sun.shadow.camera.bottom = -20;
+    sun.shadow.camera.far = 60;
     sun.shadow.bias = -0.0004;
     scene.add(sun);
 
@@ -374,21 +483,23 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     const grass = new THREE.Mesh(new THREE.CircleGeometry(36, 40), std(0x5da34e));
     grass.rotation.x = -Math.PI / 2; grass.position.y = -0.03; grass.receiveShadow = true;
     env.add(grass);
-    const patch = box(14.6, 0.1, 9.8, 0x97744f);
-    patch.position.set(1.2, 0.02, -0.3); patch.castShadow = false;
+    const patch = box(27, 0.1, 16, 0x97744f);
+    patch.position.set(1.5, 0.02, 0); patch.castShadow = false;
     env.add(patch);
     const rnd = (n: number) => {
       const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
       return v - Math.floor(v);
     };
-    for (let i = 0; i < 42; i++) {
-      const a = rnd(i) * Math.PI * 2, r = 10.5 + rnd(i + 100) * 13;
+    for (let i = 0, placed = 0; placed < 42 && i < 300; i++, placed++) {
+      const tx = 1.5 + (rnd(i * 3 + 1) - 0.5) * 46;
+      const tz = (rnd(i * 3 + 2) - 0.5) * 32;
+      if (tx > -12.3 && tx < 15.3 && tz > -8.3 && tz < 8.3) { placed--; continue; } // keep tufts off the farm patch
       const tuft = cone(0.28 + rnd(i + 200) * 0.25, 0.9 + rnd(i + 300) * 0.9, i % 2 ? 0x4c9440 : 0x6cb45a);
-      tuft.position.set(1.2 + Math.cos(a) * r, 0.4, -0.3 + Math.sin(a) * r * 0.7);
+      tuft.position.set(tx, 0.4, tz);
       tuft.castShadow = false;
       env.add(tuft);
     }
-    for (const [tx, tz, ts] of [[-7.5, -5.6, 2.1], [10.5, -6.2, 2.4], [-8.2, 4.6, 1.8], [11, 4.4, 2.0], [-9.5, -1, 1.6]] as const) {
+    for (const [tx, tz, ts] of [[-13.5, -7, 2.1], [16.5, -7.5, 2.4], [-14, 6.5, 1.9], [17, 6, 2.1], [-15, -1, 1.7]] as const) {
       const t = buildTree(ts);
       t.position.set(tx, 0, tz);
       env.add(t);
@@ -484,46 +595,36 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
           farmGroup.add(g);
           clickTargets.push(g);
         }
-        // Pens & animals
+        // Animal homes (west side): coop / pig pen / horse den / cow pasture per slot.
         for (const a of f.animals) {
-          const { x, z } = PEN_POS(a.slot);
+          const { x, z } = HOME_POS(a.slot);
+          const homeType = HOME_TYPES[a.slot] ?? "pasture";
           const g = new THREE.Group();
           g.position.set(x, 0, z);
+          g.rotation.y = Math.PI / 2; // face the field (local +z -> world +x)
           g.userData = { kind: "pen", slot: a.slot };
-          const base = box(2.5, 0.12, 2.5, a.unlocked ? 0xa07b52 : 0x6e6e6e);
-          base.position.y = 0.1; base.castShadow = false;
-          g.add(base);
-          const fenceColor = a.unlocked ? WOOD : 0x777777;
-          for (const [px, pz] of [[-1.25, -1.25], [1.25, -1.25], [-1.25, 1.25], [1.25, 1.25]] as const) {
-            const post = box(0.13, 0.8, 0.13, fenceColor);
-            post.position.set(px, 0.45, pz);
-            g.add(post);
-          }
-          for (const y of [0.32, 0.62]) {
-            for (const s of [-1, 1]) {
-              const railX = box(2.6, 0.09, 0.06, fenceColor); railX.position.set(0, y, s * 1.25); g.add(railX);
-              const railZ = box(0.06, 0.09, 2.6, fenceColor); railZ.position.set(s * 1.25, y, 0); g.add(railZ);
-            }
-          }
+          const home = buildHome(homeType);
+          if (!a.unlocked) grayify(home);
+          g.add(home);
           if (!a.unlocked) {
-            const lock = emojiSprite("🔒", 0.75);
-            lock.position.y = 1.1;
+            const lock = emojiSprite("🔒", 0.85);
+            lock.position.set(0, 2.2, 0.6);
             g.add(lock);
           } else if (a.animalId) {
+            const lp = ANIMAL_LOCAL_POS[homeType];
             const mesh = buildAnimalMesh(a.animalId);
-            mesh.position.set(0, 0.14, 0);
+            mesh.position.set(lp.x, lp.y, lp.z);
             mesh.rotation.y = a.slot * 0.9;
             g.add(mesh);
             const ready = !!a.readyAt && a.readyAt <= Date.now();
-            let productSprite: THREE.Sprite | null = null;
             if (ready) {
-              productSprite = emojiSprite(ANIMALS[a.animalId]?.productEmoji ?? "✨", 0.7);
-              productSprite.position.set(0, 1.55, 0);
-              (productSprite as any).userData.baseY = 1.55;
+              const productSprite = emojiSprite(ANIMALS[a.animalId]?.productEmoji ?? "✨", 0.7);
+              productSprite.position.set(lp.x, lp.y + lp.lift, lp.z);
+              (productSprite as any).userData.baseY = lp.y + lp.lift;
               g.add(productSprite);
               bobSprites.push(productSprite);
             }
-            animalAnims.push({ group: mesh, base: new THREE.Vector3(0, 0.14, 0), phase: a.slot * 1.7 + 0.6, product: ready });
+            animalAnims.push({ group: mesh, base: new THREE.Vector3(lp.x, lp.y, lp.z), phase: a.slot * 1.7 + 0.6, product: ready });
           }
           farmGroup.add(g);
           clickTargets.push(g);
@@ -592,7 +693,7 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
     };
     const clampGoal = () => {
       goal.phi = Math.min(1.32, Math.max(0.28, goal.phi));
-      goal.radius = Math.min(30, Math.max(7.5, goal.radius));
+      goal.radius = Math.min(46, Math.max(7.5, goal.radius));
     };
     const handleClick = (clientX: number, clientY: number) => {
       const f = farmRef.current;
@@ -609,7 +710,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         const p = f.plots.find((pp: any) => pp.index === node!.userData.index);
         if (!p) return;
         if (!p.unlocked) {
-          if (mine && p.index === f.unlockedPlots) send({ type: "farm_unlock_plot", plotIndex: p.index });
+          if (mine && p.index === f.unlockedPlots) {
+            setPendingUnlock({ kind: "plot", index: p.index, cost: PLOT_UNLOCK_COSTS[p.index - START_PLOTS] });
+          }
           return;
         }
         if (!p.cropId) {
@@ -626,7 +729,9 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
         const a = f.animals.find((aa: any) => aa.slot === node!.userData.slot);
         if (!a || !mine) return;
         if (!a.unlocked) {
-          if (a.slot === f.unlockedAnimalSlots) send({ type: "farm_unlock_animal_slot", slotIndex: a.slot });
+          if (a.slot === f.unlockedAnimalSlots) {
+            setPendingUnlock({ kind: "pen", index: a.slot, cost: ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS] });
+          }
           return;
         }
         if (a.animalId && a.readyAt && a.readyAt <= Date.now()) send({ type: "farm_collect", slotIndex: a.slot });
@@ -663,8 +768,8 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
       if (decoDrag && decoDrag.pointerId === e.pointerId) {
         const p = pickGround(e.clientX, e.clientY);
         if (p) {
-          decoDrag.group.position.x = p.x + decoDrag.offX;
-          decoDrag.group.position.z = p.z + decoDrag.offZ;
+          decoDrag.group.position.x = Math.min(DECO_BOUNDS.maxX, Math.max(DECO_BOUNDS.minX, p.x + decoDrag.offX));
+          decoDrag.group.position.z = Math.min(DECO_BOUNDS.maxZ, Math.max(DECO_BOUNDS.minZ, p.z + decoDrag.offZ));
         }
         return;
       }
@@ -821,6 +926,28 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
 
           {notice && <div className="farm-notice">{notice}</div>}
 
+          {pendingUnlock && (
+            <div className="farm-confirm">
+              <span>
+                🔓 Unlock this {pendingUnlock.kind === "plot" ? "plot" : "pen"} for <b>{pendingUnlock.cost} EXP</b>?
+                <span className="farm-hint"> (you have {me.exp} EXP)</span>
+              </span>
+              <span className="farm-confirm-btns">
+                <button
+                  className="farm-mini-btn collect"
+                  onClick={() => {
+                    if (pendingUnlock.kind === "plot") sendWS({ type: "farm_unlock_plot", plotIndex: pendingUnlock.index });
+                    else sendWS({ type: "farm_unlock_animal_slot", slotIndex: pendingUnlock.index });
+                    setPendingUnlock(null);
+                  }}
+                >
+                  Unlock
+                </button>
+                <button className="farm-mini-btn" onClick={() => setPendingUnlock(null)}>Cancel</button>
+              </span>
+            </div>
+          )}
+
           {isMine && (
             <div className="farm-shop">
               <div className="farm-shop-title">Seeds — pick one, then click a plot</div>
@@ -851,25 +978,32 @@ export default function FarmGame({ me, sendWS, wsOpen, farmSignal, users, onClos
                     <div key={a.slot} className={`farm-animal-chip${ready ? " ready" : ""}`}>
                       {!a.unlocked ? (
                         <>
-                          <span>🔒</span>
+                          <span>{HOME_LABELS[a.slot]}</span>
                           {isMine && a.slot === farm.unlockedAnimalSlots && (
-                            <button className="farm-mini-btn" onClick={() => sendWS({ type: "farm_unlock_animal_slot", slotIndex: a.slot })}>
-                              Buy {ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS]} EXP
+                            <button
+                              className="farm-mini-btn"
+                              onClick={() => setPendingUnlock({ kind: "pen", index: a.slot, cost: ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS] })}
+                            >
+                              🔒 {ANIMAL_UNLOCK_COSTS[a.slot - START_ANIMAL_SLOTS]} EXP
                             </button>
                           )}
                         </>
                       ) : !animal ? (
                         isMine ? (
                           <>
-                            <span>🛖</span>
-                            {Object.entries(ANIMALS).map(([id, an]) => (
-                              <button key={id} className="farm-mini-btn" onClick={() => sendWS({ type: "farm_buy_animal", slotIndex: a.slot, animalId: id })}>
-                                {an.emoji} {an.cost}
-                              </button>
-                            ))}
+                            <span>{HOME_LABELS[a.slot]}</span>
+                            {(() => {
+                              const allowedId = a.allowedAnimalId ?? SLOT_ANIMALS[a.slot];
+                              const an = ANIMALS[allowedId];
+                              return an ? (
+                                <button className="farm-mini-btn" onClick={() => sendWS({ type: "farm_buy_animal", slotIndex: a.slot, animalId: allowedId })}>
+                                  {an.emoji} Buy {an.name} · {an.cost}
+                                </button>
+                              ) : null;
+                            })()}
                           </>
                         ) : (
-                          <span>🛖 Empty</span>
+                          <span>{HOME_LABELS[a.slot]} · empty</span>
                         )
                       ) : (
                         <>

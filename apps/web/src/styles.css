@@ -543,3 +543,5 @@ button{cursor:pointer}
 .farm-animal-chip{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--border);border-radius:99px;padding:5px 12px;font-size:13px}
 .farm-animal-chip.ready{border-color:#4ade80;box-shadow:0 0 10px rgba(74,222,128,.3)}
 @media (max-width:640px){.farm-3d-wrap{height:340px}}
+.farm-confirm{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#2b2113;border:1px solid #8a6b34;color:#f5d98b;border-radius:12px;padding:10px 14px;font-size:13.5px;margin-bottom:12px}
+.farm-confirm-btns{display:flex;gap:8px}
