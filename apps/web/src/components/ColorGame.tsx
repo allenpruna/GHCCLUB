@@ -187,7 +187,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         break;
       }
       case "color_game_new_round": {
-        if (s.gameId && s.gameId !== gameIdRef.current && s.gameId !== acceptedGameId) break;
+        // Broadcast to channel - all users in channel should start new betting round
         setPhase("betting");
         setTimeLeft(s.timeLeft ?? 20);
         setBets({ red: 0, blue: 0, green: 0, yellow: 0, purple: 0, orange: 0 });
