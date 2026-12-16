@@ -78,7 +78,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
     handledNonceRef.current = colorGameSignal.nonce;
     const s = colorGameSignal;
     const sid = s.gameId ?? null;
-    const mine = !!sid && (sid === gameIdRef.current || sid === acceptedGameId);
+    const isMyGame = !!sid && (sid === gameIdRef.current || sid === acceptedGameId);
     switch (s.type) {
       case "color_game_created": {
         if (s.gameId) {
@@ -94,13 +94,14 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         break;
       }
       case "color_game_bet_accepted": {
+        if (!isMyGame) break;
         if (s.color && typeof s.amount === "number") {
           setBets(prev => ({ ...prev, [s.color]: s.amount }));
         }
         break;
       }
       case "color_game_start": {
-        if (!mine) break;
+        if (!isMyGame) break;
         setPhase("spinning");
         setDiceResults([null, null, null]);
         setSpinningIndex(0);
@@ -108,7 +109,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         break;
       }
       case "color_game_dice": {
-        if (!mine) break;
+        if (!isMyGame) break;
         if (typeof s.index === "number" && s.color) {
           setDiceResults(prev => {
             const next = [...prev];
@@ -120,7 +121,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
       }
       case "color_game_finish": {
         const diceResults = s.diceResults as ColorId[] ?? [];
-        if (mine) {
+        if (isMyGame) {
           // Player who bet - full results
           setPhase("result");
           setResult({ 
@@ -155,6 +156,8 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         // Initial state sync for users joining an active game
         if (s.gameId) {
           setGameId(s.gameId); gameIdRef.current = s.gameId;
+          // Also update acceptedGameId via a callback or by dispatching to parent
+          // For now, we'll rely on gameIdRef.current for mine checks
           setTimeLeft(s.timeLeft ?? 0);
           setPhase(s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : "idle");
           setShowStartButton(false);
@@ -184,7 +187,7 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         break;
       }
       case "color_game_new_round": {
-        if (!mine) break;
+        if (s.gameId && s.gameId !== gameIdRef.current && s.gameId !== acceptedGameId) break;
         setPhase("betting");
         setTimeLeft(s.timeLeft ?? 20);
         setBets({ red: 0, blue: 0, green: 0, yellow: 0, purple: 0, orange: 0 });
@@ -193,10 +196,11 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         setResult(null);
         setBetInput(null);
         setIsCollapsed(false);
+        if (s.gameId) { setGameId(s.gameId); gameIdRef.current = s.gameId; }
         break;
       }
       case "color_game_auto_stop": {
-        if (!mine) break;
+        if (!isMyGame) break;
         setPhase("idle");
         setShowStartButton(true);
         setGameId(null);
