@@ -6,7 +6,7 @@ import { q } from "../lib/db.js";
 import * as music from "../lib/music.js";
 import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect, spectatableDuelsFor } from "../lib/duel.js";
 import { joinTournament, startTournamentNow, cancelTournament, reportTournamentProgress, reportTournamentFinish, forfeitTournament, handleTournamentDisconnect, resumeTournaments } from "../lib/tournament.js";
-import { createGame, placeBet, cancelGame } from "../lib/colorGame.js";
+import { createGame, placeBet, cancelGame, getGameStateForChannel } from "../lib/colorGame.js";
 
 export async function wsRoutes(app: FastifyInstance) {
   void resumeTournaments().catch(() => {});
@@ -66,6 +66,13 @@ export async function wsRoutes(app: FastifyInstance) {
           case "color_game_create": await createGame(conn, msg.channelId); break;
           case "color_game_bet": await placeBet(conn, msg.gameId, msg.color, msg.amount); break;
           case "color_game_cancel": cancelGame(conn, msg.gameId); break;
+          case "color_game_get_state": {
+            const state = getGameStateForChannel(String(msg.channelId ?? ""));
+            if (state) {
+              hub.send(conn, { type: "color_game_state", ...state });
+            }
+            break;
+          }
           case "color_game_finish": {
             // Client acknowledges dice results, server already sent finish
             break;

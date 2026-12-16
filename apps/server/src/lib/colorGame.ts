@@ -365,3 +365,21 @@ export function activeGameForChannel(channelId: string): ColorGame | undefined {
   }
   return undefined;
 }
+
+export function getGameStateForChannel(channelId: string) {
+  const game = activeGameForChannel(channelId);
+  if (!game) return null;
+
+  // Calculate time left for betting phase
+  const timeLeft = game.status === "betting" ? Math.max(0, Math.ceil((game.bettingEndsAt - Date.now()) / 1000)) : 0;
+
+  return {
+    gameId: game.id,
+    channelId: game.channelId,
+    status: game.status,
+    timeLeft,
+    emptyBetRounds: game.emptyBetRounds,
+    diceResults: game.diceResults,
+    bets: Object.fromEntries(game.bets.entries()),
+  };
+}

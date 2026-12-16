@@ -65,6 +65,13 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
   const totalBetRef = useRef(0);
   totalBetRef.current = Object.values(bets).reduce((a, b) => a + b, 0);
 
+  // Request current game state when component mounts or channel changes
+  useEffect(() => {
+    if (wsOpen && channelId) {
+      sendWS({ type: "color_game_get_state", channelId });
+    }
+  }, [wsOpen, channelId, sendWS]);
+
   useEffect(() => {
     if (!colorGameSignal || colorGameSignal.nonce === handledNonceRef.current) return;
     handledNonceRef.current = colorGameSignal.nonce;
@@ -111,23 +118,67 @@ export default function ColorGame({ me, sendWS, wsOpen, colorGameSignal, accepte
         break;
       }
       case "color_game_finish": {
-        if (!mine) break;
         const diceResults = s.diceResults as ColorId[] ?? [];
-        setPhase("result");
-        setResult({ 
-          matches: s.matches ?? 0, 
-          winnings: s.winnings ?? 0, 
-          totalBet: s.totalBet ?? 0,
-          diceResults
-        });
-        setTotalWinnings(prev => prev + (s.winnings ?? 0) - (s.totalBet ?? 0));
-        if (typeof s.exp === "number" && typeof s.level === "number") {
-          onExpChangeRef.current?.(s.exp, s.level);
+        if (mine) {
+          // Player who bet - full results
+          setPhase("result");
+          setResult({ 
+            matches: s.matches ?? 0, 
+            winnings: s.winnings ?? 0, 
+            totalBet: s.totalBet ?? 0,
+            diceResults
+          });
+          setTotalWinnings(prev => prev + (s.winnings ?? 0) - (s.totalBet ?? 0));
+          if (typeof s.exp === "number" && typeof s.level === "number") {
+            onExpChangeRef.current?.(s.exp, s.level);
+          }
+          if ((s.totalBet ?? 0) === 0) {
+            setEmptyBetRounds(prev => prev + 1);
+          } else {
+            setEmptyBetRounds(0);
+          }
+        } else if (diceResults.length > 0) {
+          // Spectator - just show dice results
+          setPhase("result");
+          setResult({ 
+            matches: 0, 
+            winnings: 0, 
+            totalBet: 0,
+            diceResults
+          });
+          setDiceResults(diceResults);
         }
-        if ((s.totalBet ?? 0) === 0) {
-          setEmptyBetRounds(prev => prev + 1);
-        } else {
-          setEmptyBetRounds(0);
+        break;
+      }
+      case "color_game_state": {
+        // Initial state sync for users joining an active game
+        if (s.gameId) {
+          setGameId(s.gameId); gameIdRef.current = s.gameId;
+          setTimeLeft(s.timeLeft ?? 0);
+          setPhase(s.status === "betting" ? "betting" : s.status === "spinning" ? "spinning" : "idle");
+          setShowStartButton(false);
+          setEmptyBetRounds(s.emptyBetRounds ?? 0);
+          setIsCollapsed(false);
+          
+          // Convert bets from Map-like object to Record
+          if (s.bets) {
+            const betRecord: Record<ColorId, number> = { red: 0, blue: 0, green: 0, yellow: 0, purple: 0, orange: 0 };
+            for (const [userId, userBets] of Object.entries(s.bets)) {
+              if (userId === me.id && Array.isArray(userBets)) {
+                for (const bet of userBets) {
+                  betRecord[bet.color as ColorId] = bet.amount;
+                }
+              }
+            }
+            setBets(betRecord);
+          }
+          
+          if (s.diceResults) {
+            setDiceResults(s.diceResults as ColorId[]);
+            if (s.status === "spinning") {
+              setSpinningIndex(s.diceResults.length - 1);
+            }
+          }
         }
         break;
       }
