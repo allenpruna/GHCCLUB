@@ -84,9 +84,13 @@ export class FarmScene {
   }
 
   private async initApp(opts: FarmSceneOptions): Promise<void> {
+    const container = opts.container;
+    const width = container.clientWidth || FARM_PIXEL_W;
+    const height = container.clientHeight || FARM_PIXEL_H;
+
     await this.app.init({
-      width: opts.container.clientWidth || FARM_PIXEL_W,
-      height: opts.container.clientHeight || FARM_PIXEL_H,
+      width,
+      height,
       backgroundColor: opts.backgroundColor ?? 0x87bfe8,
       resolution: opts.resolution ?? Math.min(window.devicePixelRatio, 2),
       autoDensity: opts.autoDensity ?? true,
@@ -94,11 +98,25 @@ export class FarmScene {
       preference: 'webgl',
     });
 
-    opts.container.appendChild(this.app.canvas);
+    container.appendChild(this.app.canvas);
     this.app.canvas.style.width = '100%';
     this.app.canvas.style.height = '100%';
     this.app.canvas.style.display = 'block';
     this.app.canvas.style.touchAction = 'none';
+
+    // Force resize after a frame to ensure container has layout
+    requestAnimationFrame(() => {
+      this.resize();
+    });
+  }
+
+  public resize(): void {
+    const container = this.app.canvas.parentElement;
+    if (container) {
+      const w = container.clientWidth || FARM_PIXEL_W;
+      const h = container.clientHeight || FARM_PIXEL_H;
+      this.app.renderer.resize(w, h);
+    }
   }
 
   private setupSceneGraph(): void {
@@ -420,6 +438,16 @@ export class FarmScene {
   };
 
   private updateGame(dt: number): void {
+    // Ensure canvas is sized (handles modal opening after scene creation)
+    const canvasParent = this.app.canvas.parentElement;
+    if (canvasParent) {
+      const w = canvasParent.clientWidth;
+      const h = canvasParent.clientHeight;
+      if (w > 0 && h > 0 && (w !== this.app.screen.width || h !== this.app.screen.height)) {
+        this.app.renderer.resize(w, h);
+      }
+    }
+
     const player = this.localPlayer;
     if (player) {
       player.update(dt);

@@ -160,6 +160,8 @@ export function useFarm2D(
       // Update scene
       const scene = farmSceneRef.current;
       if (scene) {
+        // Force resize in case modal just became visible
+        (scene as any).resize?.();
         const playerData: PlayerData[] = users.map(u => ({
           id: u.id,
           username: u.username,
