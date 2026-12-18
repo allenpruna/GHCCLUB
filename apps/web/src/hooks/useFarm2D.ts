@@ -97,26 +97,31 @@ export function useFarm2D(
       backgroundColor: 0x87bfe8,
     });
 
-    scene.initializeLocalPlayer(me.id, me.username, 3, 3); // Start at center of farm
-    scene.start();
+    let unsubAction: (() => void) | null = null;
+    let unsubPendingPlant: (() => void) | null = null;
 
-    // Handle game actions from scene
-    const unsubAction = scene.on('game_action', (event: { type: string; data: GameAction }) => {
-      const action = event.data;
-      sendWSRef.current(action);
+    scene.whenReady().then(() => {
+      scene.initializeLocalPlayer(me.id, me.username, 3, 3); // Start at center of farm
+      scene.start();
+
+      // Handle game actions from scene
+      unsubAction = scene.on('game_action', (event: { type: string; data: GameAction }) => {
+        const action = event.data;
+        sendWSRef.current(action);
+      });
+
+      unsubPendingPlant = scene.on('pending_plant', (event: { type: string; data: { plotIndex: number } }) => {
+        // Open seed shop with pending plot context
+        setPanel('seedshop');
+      });
+
+      farmSceneRef.current = scene;
     });
-
-    const unsubPendingPlant = scene.on('pending_plant', (event: { type: string; data: { plotIndex: number } }) => {
-      // Open seed shop with pending plot context
-      setPanel('seedshop');
-    });
-
-    farmSceneRef.current = scene;
 
     return () => {
       console.log('[useFarm2D] Cleaning up FarmScene');
-      unsubAction();
-      unsubPendingPlant();
+      unsubAction?.();
+      unsubPendingPlant?.();
       scene.destroy();
       farmSceneRef.current = null;
     };

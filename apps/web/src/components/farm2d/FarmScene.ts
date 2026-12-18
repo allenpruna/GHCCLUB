@@ -71,17 +71,22 @@ export class FarmScene {
   private meId: string = '';
   private farmSnapshot: FarmSnapshot | null = null;
   private pendingAction: GameAction | null = null;
+  private initPromise: Promise<void>;
 
   constructor(opts: FarmSceneOptions) {
     this.app = new PIXI.Application();
     this.tileMap = new TileMap();
     this.camera = new Camera();
 
-    this.initApp(opts).then(() => {
+    this.initPromise = this.initApp(opts).then(() => {
       this.setupResize(opts.container);
       this.setupSceneGraph();
       this.initStaticEntities();
     });
+  }
+
+  public async whenReady(): Promise<void> {
+    await this.initPromise;
   }
 
   private async initApp(opts: FarmSceneOptions): Promise<void> {
