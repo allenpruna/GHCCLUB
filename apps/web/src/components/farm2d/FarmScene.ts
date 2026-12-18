@@ -22,7 +22,7 @@ export interface FarmSceneOptions {
 export interface FarmSnapshot {
   currentLandscape: string;
   plots: Array<{ index: number; cropId: string | null; stage: string; progress: number }>;
-  decorations: Array<{ id: string; x: number; y: number }>;
+  decorations: Record<string, Array<{ x: number; z: number }>> | Array<{ id: string; x: number; y: number }>;
   pets: Array<{ id: string; petType: string; rarity: string; size: string; x: number; y: number }>;
   ownerId: string;
   seedShop?: { listings: Array<{ seedId: string; qty: number; pricePerSeed: number; totalPrice: number; bought?: boolean }>; resetsAt: number };
@@ -295,7 +295,22 @@ export class FarmScene {
 
   private updateDecorations(decorationsData: FarmSnapshot['decorations']): void {
     const entitiesLayer = this.tileMap.getEntitiesLayer();
-    const currentIds = new Set(decorationsData.map(d => d.id));
+
+    // Convert object format { id: [{x, z}, ...] } to array format [{ id, x, y }, ...]
+    let decoArray: Array<{ id: string; x: number; y: number }> = [];
+    if (Array.isArray(decorationsData)) {
+      decoArray = decorationsData;
+    } else if (decorationsData && typeof decorationsData === 'object') {
+      for (const [id, positions] of Object.entries(decorationsData)) {
+        if (Array.isArray(positions)) {
+          for (const pos of positions) {
+            decoArray.push({ id, x: pos.x, y: pos.z });
+          }
+        }
+      }
+    }
+
+    const currentIds = new Set(decoArray.map(d => d.id));
 
     for (const [id, dec] of this.decorations) {
       if (!currentIds.has(id)) {
@@ -304,7 +319,7 @@ export class FarmScene {
       }
     }
 
-    for (const dData of decorationsData) {
+    for (const dData of decoArray) {
       let dec = this.decorations.get(dData.id);
       if (!dec) {
         dec = new Decoration();
@@ -313,7 +328,7 @@ export class FarmScene {
       }
       dec.update({
         id: dData.id,
-        type: dData.id as any, // decoration type matches id for now
+        type: dData.id as any,
         tileX: dData.x,
         tileY: dData.y,
       });
