@@ -163,6 +163,11 @@ export default function FarmGame2D({
   const isMine = viewingId === me.id;
   const [placingDecoId, setPlacingDecoId] = useState<string | null>(null);
 
+  // Debug: track render and sceneRef
+  useEffect(() => {
+    console.log('[FarmGame2D] Render, farm:', !!farm, 'sceneRef:', sceneRef.current);
+  }, [farm, sceneRef.current]);
+
   if (!farm) {
     return (
       <div className="overlay" onClick={onClose}>

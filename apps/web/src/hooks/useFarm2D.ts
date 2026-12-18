@@ -89,6 +89,7 @@ export function useFarm2D(
 
   // Initialize FarmScene
   useEffect(() => {
+    console.log('[useFarm2D] Initializing FarmScene, sceneRef:', sceneRef.current);
     if (!sceneRef.current) return;
 
     const scene = new FarmScene({
@@ -113,6 +114,7 @@ export function useFarm2D(
     farmSceneRef.current = scene;
 
     return () => {
+      console.log('[useFarm2D] Cleaning up FarmScene');
       unsubAction();
       unsubPendingPlant();
       scene.destroy();
@@ -122,11 +124,13 @@ export function useFarm2D(
 
   // Handle WebSocket messages
   useEffect(() => {
+    console.log('[useFarm2D] farmSignal received:', farmSignal?.type, farmSignal?.nonce);
     if (!farmSignal || farmSignal.nonce === handledNonceRef.current) return;
     handledNonceRef.current = farmSignal.nonce;
 
     if (farmSignal.type === 'farm_state' && farmSignal.farm) {
       const f = farmSignal.farm;
+      console.log('[useFarm2D] farm_state data:', { currentLandscape: f.currentLandscape, plots: f.plots?.length, decorations: f.decorations, pets: f.pets?.length });
       const snapshot: FarmSnapshot = {
         currentLandscape: f.currentLandscape ?? 'dirt',
         plots: (f.plots ?? []).map((p: any) => ({
@@ -160,6 +164,7 @@ export function useFarm2D(
       // Update scene
       const scene = farmSceneRef.current;
       if (scene) {
+        console.log('[useFarm2D] Calling scene.update and resize');
         // Force resize in case modal just became visible
         (scene as any).resize?.();
         const playerData: PlayerData[] = users.map(u => ({

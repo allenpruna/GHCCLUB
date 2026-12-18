@@ -85,6 +85,7 @@ export class FarmScene {
 
   private async initApp(opts: FarmSceneOptions): Promise<void> {
     const container = opts.container;
+    console.log('[FarmScene] initApp container:', container, 'clientWidth:', container.clientWidth, 'clientHeight:', container.clientHeight);
     const width = container.clientWidth || FARM_PIXEL_W;
     const height = container.clientHeight || FARM_PIXEL_H;
 
@@ -98,7 +99,9 @@ export class FarmScene {
       preference: 'webgl',
     });
 
+    console.log('[FarmScene] PixiJS initialized:', this.app.screen.width, 'x', this.app.screen.height);
     container.appendChild(this.app.canvas);
+    console.log('[FarmScene] Canvas appended, parent:', this.app.canvas.parentElement);
     this.app.canvas.style.width = '100%';
     this.app.canvas.style.height = '100%';
     this.app.canvas.style.display = 'block';
@@ -106,6 +109,7 @@ export class FarmScene {
 
     // Force resize after a frame to ensure container has layout
     requestAnimationFrame(() => {
+      console.log('[FarmScene] RAF resize trigger');
       this.resize();
     });
   }
@@ -115,6 +119,7 @@ export class FarmScene {
     if (container) {
       const w = container.clientWidth || FARM_PIXEL_W;
       const h = container.clientHeight || FARM_PIXEL_H;
+      console.log('[FarmScene] resize:', w, 'x', h, '| canvas:', this.app.screen.width, 'x', this.app.screen.height);
       this.app.renderer.resize(w, h);
     }
   }
