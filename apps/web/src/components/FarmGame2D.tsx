@@ -161,13 +161,14 @@ export default function FarmGame2D({
   } = useFarm2D(me, sendWS, wsOpen, farmSignal, users, onClose);
 
   const isMine = viewingId === me.id;
-  const mountRef = useRef<HTMLDivElement>(null);
   const [placingDecoId, setPlacingDecoId] = useState<string | null>(null);
 
   if (!farm) {
     return (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0d110d' }}>
-        <div style={{ color: '#ffd94d', fontSize: 18 }}>Loading f...</div>
+      <div className="overlay" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+        <div className="modal wide farm-modal" style={{ width: '95vw', maxWidth: '1200px', height: '90vh', maxHeight: '90vh', background: '#0d110d', border: '1px solid var(--border)', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ color: '#ffd94d', fontSize: 18 }}>Loading farm...</div>
+        </div>
       </div>
     );
   }
@@ -481,102 +482,29 @@ export default function FarmGame2D({
   }
 
   return (
-    <div
-      ref={mountRef}
-      style={{
-        position: 'relative',
-        width: '100%',
-        height: '100%',
-        background: '#0d110d',
-        overflow: 'hidden',
-      }}
-    >
-      {/* 2D Canvas will be mounted here by FarmScene */}
-      <div ref={sceneRef} style={{ width: '100%', height: '100%' }} />
-
-      {/* HUD */}
-      <div style={{ position: 'absolute', top: 12, left: 12, right: 12, display: 'flex', justifyContent: 'space-between', zIndex: 10, pointerEvents: 'none' }}>
-        <div style={{ pointerEvents: 'auto', display: 'flex', gap: 12, alignItems: 'center' }}>
-          <button className="farm-mini-btn" onClick={onClose} style={{ padding: '6px 10px' }}>✕ Close</button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(13,17,13,.9)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 12px' }}>
-            <span style={{ fontSize: 20 }}>⭐</span>
-            <span style={{ fontWeight: 700, color: '#ffd94d' }}>{me.exp}</span>
-            <span style={{ color: 'var(--muted)', fontSize: 12 }}>EXP</span>
-            {me.level != null && <span style={{ color: 'var(--muted)', fontSize: 12 }}>| Lv.{me.level}</span>}
-          </div>
+    <div className="overlay" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+      <div className="modal wide farm-modal" onClick={(e) => e.stopPropagation()} style={{ width: '95vw', maxWidth: '1200px', height: '90vh', maxHeight: '90vh', background: '#0d110d', border: '1px solid var(--border)', borderRadius: '16px', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 0 40px rgba(0,0,0,0.5)' }}>
+        <div className="modal-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>🚜 {isMine ? 'My Farm' : `${f?.ownerUsername ?? 'Farmer'}'s Farm`}</h2>
+          <span style={{ fontWeight: 700, color: '#ffd94d', fontSize: 14 }}>⭐ {me.exp} EXP</span>
+          <button className="icon-btn" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: 20, cursor: 'pointer', padding: '4px 8px', lineHeight: 1 }}>✕</button>
         </div>
-        <div style={{ pointerEvents: 'auto', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button className="farm-mini-btn" onClick={() => setPanel('bag')}>🎒 Bag</button>
-          <button className="farm-mini-btn" onClick={() => setPanel('shop')}>🛒 Shop</button>
-          <button className="farm-mini-btn" onClick={() => setPanel('decorations')}>🏡 Decor</button>
-          <button className="farm-mini-btn" onClick={() => setPanel('landscapeshop')}>🌍 Landscape</button>
+        <div className="modal-body" style={{ flex: 1, overflow: 'hidden', position: 'relative', display: 'flex', flexDirection: 'column' }}>
+          <div className="farm-stage" style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+            <div className="farm-2d-wrap" style={{ width: '100%', height: '100%' }}>
+              {/* 2D Canvas will be mounted here by FarmScene */}
+              <div ref={sceneRef} style={{ width: '100%', height: '100%' }} />
+            </div>
+
+            <div className="farm-stage-bar" style={{ display: 'flex', gap: 8, padding: '8px 12px', borderTop: '1px solid var(--border)', flexShrink: 0, background: 'rgba(13,17,13,.9)', backdropFilter: 'blur(4px)' }}>
+              <button className={`farm-tool-btn${panel === 'bag' ? ' sel' : ''}`} onClick={() => setPanel(panel === 'bag' ? null : 'bag')} style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border)', background: panel === 'bag' ? 'rgba(74,222,128,0.2)' : 'transparent', color: 'var(--text)', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>🎒 Bag</button>
+              <button className={`farm-tool-btn${panel === 'shop' ? ' sel' : ''}`} onClick={() => setPanel(panel === 'shop' ? null : 'shop')} style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border)', background: panel === 'shop' ? 'rgba(74,222,128,0.2)' : 'transparent', color: 'var(--text)', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>🛒 Shop</button>
+              <button className={`farm-tool-btn${panel === 'decorations' ? ' sel' : ''}`} onClick={() => setPanel(panel === 'decorations' ? null : 'decorations')} style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border)', background: panel === 'decorations' ? 'rgba(74,222,128,0.2)' : 'transparent', color: 'var(--text)', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>🏡 Decor</button>
+              <button className={`farm-tool-btn${panel === 'landscapeshop' ? ' sel' : ''}`} onClick={() => setPanel(panel === 'landscapeshop' ? null : 'landscapeshop')} style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border)', background: panel === 'landscapeshop' ? 'rgba(74,222,128,0.2)' : 'transparent', color: 'var(--text)', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>🌍 Landscape</button>
+            </div>
+          </div>
         </div>
       </div>
-
-      {/* Plot unlock hint */}
-      {isMine && f.plotsUnlocked !== undefined && f.plotsUnlocked < 9 && (() => {
-        const plotsUnlocked = f.plotsUnlocked!;
-        const cost = PLOT_UNLOCK_COSTS[plotsUnlocked - START_PLOTS] ?? 40;
-        return (
-          <div style={{ position: 'absolute', bottom: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 10, pointerEvents: 'auto' }}>
-            <button
-              className="farm-mini-btn"
-              onClick={() => setPendingUnlock({ kind: 'plot', index: plotsUnlocked, cost, buildMs: PLOT_BUILD_MS })}
-              style={{ background: '#2a1810', borderColor: '#8b5a2b' }}
-            >
-              🔓 Unlock Plot {plotsUnlocked + 1} · {cost} EXP
-            </button>
-          </div>
-        );
-      })()}
-
-      {/* Notice toast */}
-      {notice && (
-        <div style={{ position: 'absolute', bottom: 80, left: '50%', transform: 'translateX(-50%)', zIndex: 20, pointerEvents: 'none' }}>
-          <div style={{ background: 'rgba(13,17,13,.96)', border: '1px solid #8b5a2b', borderRadius: 8, padding: '10px 16px', color: '#ffd94d', fontWeight: 600, boxShadow: '0 0 20px rgba(0,0,0,0.5)' }}>
-            {notice}
-          </div>
-        </div>
-      )}
-
-      {/* Panels */}
-      {panel === 'bag' && isMine && <BagPanel />}
-      {panel === 'shop' && isMine && <ShopPanel />}
-      {panel === 'seedshop' && isMine && <SeedShopPanel />}
-      {panel === 'eggshop' && isMine && <EggShopPanel />}
-      {panel === 'decorations' && isMine && <DecorationsPanel />}
-      {panel === 'landscapeshop' && isMine && <LandscapeShopPanel />}
-
-      {/* Pending unlock modal */}
-      {pendingUnlock && (
-        <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 30 }}>
-          <div style={{ background: 'rgba(13,17,13,.98)', border: '1px solid var(--border)', borderRadius: 12, padding: 20, minWidth: 300 }}>
-            <div style={{ fontWeight: 700, marginBottom: 12, color: '#ffd94d' }}>Unlock New Plot</div>
-            <div style={{ marginBottom: 16, color: 'var(--text)' }}>
-              Unlock plot {pendingUnlock.index + 1} for <strong>{pendingUnlock.cost} EXP</strong>?
-              <br /><small style={{ color: 'var(--muted)' }}>Build time: {fmtDuration(pendingUnlock.buildMs)}</small>
-            </div>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button className="farm-mini-btn" onClick={() => setPendingUnlock(null)}>Cancel</button>
-              <button className="farm-mini-btn collect" onClick={() => { sendWS({ type: 'farm_unlock_plot', plotIndex: pendingUnlock.index }); setPendingUnlock(null); }}>Unlock</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Hatch roulette */}
-      {hatchRoulette && (
-        <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.85)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', zIndex: 40 }}>
-          <div style={{ fontSize: 24, fontWeight: 700, color: '#ffd94d', marginBottom: 20 }}>🎰 Hatching...</div>
-          <div style={{ fontSize: 64 }}>{PETS[hatchRoulette.petType]?.emoji ?? '🐾'}</div>
-          <div style={{ marginTop: 12, color: hatchRoulette.petRarity === 'gold' ? '#fbbf24' : hatchRoulette.petRarity === 'ethereal' ? '#a78bfa' : hatchRoulette.petRarity === 'godsent' ? '#f59e0b' : 'var(--muted)', fontWeight: 700, textTransform: 'uppercase' }}>
-            {PET_RARITIES.find(r => r.id === hatchRoulette.petRarity)?.label ?? 'Normal'}
-          </div>
-          <div style={{ marginTop: 8, color: 'var(--muted)' }}>{PETS[hatchRoulette.petType]?.name ?? 'Pet'}</div>
-          {!hatchRoulette.landed && <button className="farm-mini-btn collect" style={{ marginTop: 24 }} onClick={() => sendWS({ type: 'farm_collect_pet', eggId: hatchRoulette.eggId })}>Collect</button>}
-          {hatchRoulette.landed && <button className="farm-mini-btn" style={{ marginTop: 24 }} onClick={() => setHatchRoulette(null)}>Close</button>}
-        </div>
-      )}
     </div>
   );
 }
