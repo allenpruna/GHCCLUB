@@ -541,7 +541,14 @@ button{cursor:pointer}
 @media (max-width:640px){.farm-plots{grid-template-columns:repeat(2,1fr)}.farm-animals{grid-template-columns:repeat(2,1fr)}}
 .farm-3d-wrap{height:560px;border-radius:14px;overflow:hidden;border:1px solid var(--border);background:#87bfe8}
 .farm-3d-wrap canvas{display:block;width:100%;height:100%}
+.farm-2d-wrap{flex:1;min-height:0;border-radius:14px;overflow:hidden;border:1px solid var(--border);background:#87bfe8}
+.farm-2d-wrap canvas{display:block;width:100%;height:100%}
 .farm-controls-hint{margin:-6px 2px 10px}
+
+/* Farm modal specific layout */
+.modal.farm-modal .modal-body{display:flex;flex-direction:column;height:100%;padding:0}
+.modal.farm-modal .farm-stage{flex:1;display:flex;flex-direction:column;min-height:0}
+.modal.farm-modal .farm-stage-bar{flex-shrink:0}
 .farm-animal-chip.ready{border-color:#4ade80;box-shadow:0 0 10px rgba(74,222,128,.3)}
 @media (max-width:640px){.farm-3d-wrap{height:340px}}
 .farm-confirm{position:relative;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#2b2113;border:1px solid #8a6b34;color:#f5d98b;border-radius:12px;padding:10px 14px;font-size:13.5px;margin-bottom:12px}

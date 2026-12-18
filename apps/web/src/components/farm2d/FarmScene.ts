@@ -77,10 +77,11 @@ export class FarmScene {
     this.tileMap = new TileMap();
     this.camera = new Camera();
 
-    this.initApp(opts);
-    this.setupResize(opts.container);
-    this.setupSceneGraph();
-    this.initStaticEntities();
+    this.initApp(opts).then(() => {
+      this.setupResize(opts.container);
+      this.setupSceneGraph();
+      this.initStaticEntities();
+    });
   }
 
   private async initApp(opts: FarmSceneOptions): Promise<void> {

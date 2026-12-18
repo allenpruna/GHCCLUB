@@ -176,8 +176,8 @@ export default function FarmGame2D({
             <h2>🚜 Farm</h2>
             <button className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
           </div>
-          <div className="modal-body" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-            <div ref={sceneRef} style={{ width: '100%', height: '100%' }}>
+          <div className="modal-body">
+            <div ref={sceneRef} style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <div style={{ color: '#ffd94d', fontSize: 18 }}>Loading farm...</div>
             </div>
           </div>
