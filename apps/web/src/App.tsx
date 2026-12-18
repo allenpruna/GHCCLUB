@@ -10,8 +10,7 @@ import HomePage from "./components/HomePage";
 import TypingGame, { type DuelSignal } from "./components/TypingGame";
 import ColorGame, { type ColorGameSignal } from "./components/ColorGame";
 import { type FarmSignal } from "./components/FarmGame";
-// Three.js-backed farm view loads on demand so the main bundle stays lean.
-const FarmGame = lazy(() => import("./components/FarmGame"));
+import FarmGame2D from "./components/FarmGame2D";
 import { TopPlayerContext, TopGamblerContext } from "./components/Avatar";
 
 export interface DuelInvite { duelId: string; fromUserId: string; fromUsername: string; wager: number; difficulty: string; expiresAt: number }
@@ -627,7 +626,7 @@ export default function App() {
   ) : null;
   const farm = showFarm ? (
     <Suspense fallback={null}>
-      <FarmGame key="farm" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
+      <FarmGame2D key="farm" me={me} sendWS={sendWS} wsOpen={connState === "ok"}
         farmSignal={farmSignal} users={allUsers}
         onClose={() => { setShowFarm(false); setFarmSignal(null); }} />
     </Suspense>
