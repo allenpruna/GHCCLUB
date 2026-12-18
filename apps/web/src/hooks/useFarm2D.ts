@@ -139,11 +139,7 @@ export function useFarm2D(
           stage: p.stage ?? 'seedling',
           progress: p.progress ?? 0,
         })),
-        decorations: (f.decorations ?? []).map((d: any) => ({
-          id: d.id,
-          x: d.x,
-          y: d.y,
-        })),
+        decorations: f.decorations, // pass through as-is (object or array)
         pets: (f.pets ?? []).map((p: any) => ({
           id: p.id,
           petType: p.petType,
