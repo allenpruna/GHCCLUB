@@ -47,6 +47,7 @@ export default function App() {
   const [music, setMusic] = useState<MusicState>({ nowPlaying: null, queue: [], poll: null });
   const [stage, setStage] = useState<StageState | null>(null);
   const [showStage, setShowStage] = useState(false);
+  const [stageMinimized, setStageMinimized] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [unread, setUnread] = useState(0);
   const [notifications, setNotifications] = useState<Notif[]>([]);
@@ -723,6 +724,8 @@ export default function App() {
           onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onHome={goHome} isHome={false}
           onWordsmith={() => { setLeftOpen(false); openWordsmith(null); }}
           onColorGame={() => { setLeftOpen(false); openColorGame(null); }}
+          onFarm={() => { setLeftOpen(false); setShowGame(true); }}
+          onStage={() => setShowStage(true)}
           notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
       </aside>
 
@@ -776,7 +779,7 @@ export default function App() {
           members={members} allUsers={allUsers} voicePeers={channelVoicePeers} speakingIds={speakingIds} inVoice={voiceChannelId === activeId}
           onToggleVoice={() => void toggleVoice()} onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
           voiceError={voiceError} muted={muted} deafened={deafened}
-          music={music} refreshMusic={() => void refreshMusic(activeId)} onLightbox={(src, name) => setLightbox({ src, name })} onOpenStage={() => setShowStage(true)} />
+          music={music} refreshMusic={() => void refreshMusic(activeId)} onLightbox={(src, name) => setLightbox({ src, name })} />
       </aside>
 
       <div className="toasts" aria-live="polite">
@@ -790,7 +793,7 @@ export default function App() {
 
       {showSettings && <SettingsModal me={me} settings={settings} onSave={(s) => void saveSettings(s)} onClose={() => setShowSettings(false)} onLogout={() => void handleLogout()} onAvatarChange={handleAvatarChange} />}
       {showProfile && <SettingsModal me={me} settings={settings} onSave={(s) => void saveSettings(s)} onClose={() => setShowProfile(false)} onLogout={() => void handleLogout()} initialTab="profile" onAvatarChange={handleAvatarChange} />}
-      {showStage && <StagePopup open channelId={activeIdRef.current} me={me} onClose={() => setShowStage(false)} />}
+      {showStage && <StagePopup open channelId={activeIdRef.current} me={me} minimized={stageMinimized} onClose={() => setShowStage(false)} onMinimize={() => setStageMinimized(true)} />}
       {lightbox && (
         <div className="overlay lightbox" onClick={() => setLightbox(null)} role="dialog" aria-label={`Image ${lightbox.name}`}>
           <figure style={{ margin: 0, textAlign: "center" }}>

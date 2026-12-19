@@ -8,10 +8,11 @@ declare global {
 /** Stage / movie popup: everyone in the channel watches the same video in
  *  sync, driven by the server clock (started_at + start_offset_sec).
  *  Opening and viewing is free; queueing or starting playback costs 50 EXP. */
-export default function StagePopup({ open, channelId, me, onClose }: {
-  open: boolean; channelId: string; me: any; onClose: () => void;
+export default function StagePopup({ open, channelId, me, onClose, onMinimize, minimized }: {
+  open: boolean; channelId: string; me: any; onClose: () => void; onMinimize: () => void; minimized: boolean;
 }) {
   const [state, setState] = useState<StageState | null>(null);
+  const [isMinimized, setIsMinimized] = useState(minimized);
   const [urlInput, setUrlInput] = useState("");
   const [err, setErr] = useState("");           // inline invalid-link message under the input
   const [linkErr, setLinkErr] = useState("");   // modal popup: invalid link
@@ -172,11 +173,24 @@ export default function StagePopup({ open, channelId, me, onClose }: {
   const meExp = me?.exp ?? 0;
   const canAfford = meExp >= 50;
 
+  const minimizedBar = (
+    <div className="stage-minimized" role="button" tabIndex={0}       onClick={() => setIsMinimized(false)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setIsMinimized(false); } }} aria-label="Restore stage">
+      <span style={{ fontSize: 20 }}>🎬</span>
+      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600, marginLeft: 6 }}>
+        {np?.title || "Stage"}
+      </span>
+      <span style={{ fontSize: 14 }}>▶</span>
+    </div>
+  );
+
   const modalContent = (
     <div className="modal wide stage-modal" onClick={(e) => e.stopPropagation()}>
       <div className="modal-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <h2>Stage <span style={{ fontSize: 14, fontWeight: 400, color: "var(--muted)", marginLeft: 6 }}>{channelId}</span></h2>
-        <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button className="icon-btn" onClick={onMinimize} aria-label="Minimize stage">─</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
+        </div>
       </div>
       <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: 10, height: "64vh", overflow: "hidden" }}>
         <div style={{ flex: 1, minHeight: 0, background: "#000", borderRadius: 10, overflow: "hidden", position: "relative" }}>
@@ -259,9 +273,10 @@ export default function StagePopup({ open, channelId, me, onClose }: {
 
   return (
     <>
-      {modalContent}
+      {!isMinimized && modalContent}
       {invalidPopup}
       {confirmPopup}
+      {isMinimized && minimizedBar}
     </>
   );
 }
