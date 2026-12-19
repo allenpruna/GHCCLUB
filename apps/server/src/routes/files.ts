@@ -86,11 +86,11 @@ export async function fileRoutes(app: FastifyInstance) {
   // Presence directory: every user with live online/active flags (hub is source of truth, DB enriches).
   app.get("/api/users", { preHandler: requireAuth }, async (req) => {
     const u = currentUser(req);
-    const { rows } = await q(`SELECT id,username,role,exp,level,last_seen_at,avatar_key FROM users ORDER BY username`);
+    const { rows } = await q(`SELECT id,username,role,exp,level,last_seen_at,avatar_key,bio,cover_image_key,social_links FROM users ORDER BY username`);
     const online = new Set([...hub.conns.values()].map((c) => c.userId));
     const inVoiceByUser = new Map<string, string>();
     for (const c of hub.conns.values()) if (c.voiceChannel) inVoiceByUser.set(c.userId, c.voiceChannel);
-    return { users: rows.map((r: any) => ({ ...r, avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null, online: online.has(r.id), voiceChannel: inVoiceByUser.get(r.id) ?? null, isMe: r.id === u.id, class: classForExp(r.exp ?? 0) })) };
+    return { users: rows.map((r: any) => ({ ...r, avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null, coverImage: r.cover_image_key ? `/api/covers/${r.cover_image_key}` : null, bio: r.bio ?? null, socialLinks: r.social_links ?? {}, online: online.has(r.id), voiceChannel: inVoiceByUser.get(r.id) ?? null, isMe: r.id === u.id, class: classForExp(r.exp ?? 0) })) };
   });
 
   // Game EXP is watched via the experience ledger: every game settlement
