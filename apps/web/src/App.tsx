@@ -83,6 +83,7 @@ export default function App() {
   const activeIdRef = useRef(activeId); activeIdRef.current = activeId;
   const viewRef = useRef(view); viewRef.current = view;
   const meRef = useRef<User | null>(null); meRef.current = me;
+  const desktopNotifyRef = useRef(0);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const msgCacheRef = useRef<Map<string, { messages: Message[]; hasMore: boolean }>>(new Map());
   const settingsRef = useRef(settings); settingsRef.current = settings;
@@ -462,6 +463,9 @@ export default function App() {
   function desktopNotify(title: string, body: string) {
     if (!("Notification" in window)) return;
     if (Notification.permission !== "granted") return;
+    const now = Date.now();
+    if (now - desktopNotifyRef.current < 1500) return; // dedupe mention ws + notification ws
+    desktopNotifyRef.current = now;
     try { new Notification(title, { body: body.slice(0, 200), icon: "/favicon.ico" }); } catch {}
   }
 
