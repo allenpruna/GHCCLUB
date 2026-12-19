@@ -214,12 +214,6 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
           Stage
         </div>
 
-        {/* Top-right: minimize + close buttons */}
-        <div style={{ position: "absolute", top: 10, right: 10, display: "flex", gap: 6, zIndex: 5 }}>
-          <button className="icon-btn" onClick={onMinimize} aria-label="Minimize stage">─</button>
-          <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
-        </div>
-
         {/* Bottom-left: volume control */}
         <div style={{ position: "absolute", bottom: 12, left: 12, zIndex: 5, display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.35)", borderRadius: 8, padding: "6px 10px" }}>
           <span style={{ fontSize: 11, color: "var(--muted)" }}>Vol</span>
