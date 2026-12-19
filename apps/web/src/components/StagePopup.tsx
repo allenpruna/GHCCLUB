@@ -244,8 +244,8 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
               </div>
             ))}
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "8px 10px", borderTop: "1px solid rgba(255,255,255,.12)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderTop: "1px solid rgba(255,255,255,.12)" }}>
+            <div style={{ width: "100%", display: "flex", alignItems: "center", gap: 6 }}>
               <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAddUrl()} placeholder="YouTube or video URL…" style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13 }} />
               <button className="mini-btn primary" onClick={handleAddUrl} disabled={!urlInput.trim()}>Add</button>
             </div>
