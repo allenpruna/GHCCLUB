@@ -97,15 +97,17 @@ export default function ProfilePopup({ open, user, me, onClose }: {
 
         {/* Avatar + info */}
         <div style={{ padding: "0 20px 20px", marginTop: -44 }}>
-          <div style={{ position: "relative", flexShrink: 0 }}>
-            <Avatar username={user.username} avatarUrl={avatarUrl} presence="online" rank={user.class} size={96} />
-            {isOwner && !avatarBusy && (
-              <button style={{ position: "absolute", top: -6, right: -6, background: "#fff", border: "none", borderRadius: 20, padding: 4, fontSize: 14, cursor: "pointer", lineHeight: 1 }} onClick={() => document.getElementById("profile-avatar-input")?.click()}>📷</button>
-            )}
-            {isOwner && avatarBusy && (
-              <div style={{ position: "absolute", top: -6, right: -6, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 12, padding: 4, fontSize: 10, lineHeight: 1 }}>Uploading…</div>
-            )}
-            <input id="profile-avatar-input" type="file" accept="image/*" hidden onChange={uploadAvatar} />
+          <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}>
+            <div style={{ position: "relative", flexShrink: 0 }}>
+              <Avatar username={user.username} avatarUrl={avatarUrl} presence="online" rank={user.class} size={96} />
+              {isOwner && !avatarBusy && (
+                <button style={{ position: "absolute", top: -6, right: -6, background: "#fff", border: "none", borderRadius: 20, padding: 4, fontSize: 14, cursor: "pointer", lineHeight: 1 }} onClick={() => document.getElementById("profile-avatar-input")?.click()}>📷</button>
+              )}
+              {isOwner && avatarBusy && (
+                <div style={{ position: "absolute", top: -6, right: -6, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 12, padding: 4, fontSize: 10, lineHeight: 1 }}>Uploading…</div>
+              )}
+              <input id="profile-avatar-input" type="file" accept="image/*" hidden onChange={uploadAvatar} />
+            </div>
           </div>
 
           <div style={{ marginTop: 12, textAlign: "center" }}>
