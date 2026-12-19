@@ -47,6 +47,11 @@ export async function addToQueue(channelId: string, title: string, source: strin
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,'queued')
      RETURNING id, title, source, source_ref, thumb_url, duration_sec, requested_by, position, status, started_at, start_offset_sec, created_at`,
     [channelId, title, source, sourceRef, thumbUrl ?? null, durationSec, requestedBy, pos]);
+  // Auto-start playback if nothing is currently playing
+  const playing = await getPlaying(channelId);
+  if (!playing || !playing.started_at) {
+    await startNext(channelId);
+  }
   await broadcastStage(channelId);
   return rows[0];
 }
