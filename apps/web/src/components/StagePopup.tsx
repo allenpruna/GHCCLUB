@@ -185,7 +185,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
 
   const modalContent = (
     <div className="overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "92vw", maxHeight: "92vh", overflow: "hidden" }}>
+        <div className="modal" onClick={(e) => e.stopPropagation()} style={{ width: "90vw", height: "90vh", maxWidth: "90vw", maxHeight: "90vh", overflow: "hidden" }}>
         <div className="modal-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <h2>Stage <span style={{ fontSize: 14, fontWeight: 400, color: "var(--muted)", marginLeft: 6 }}>{channelId}</span></h2>
           <div style={{ display: "flex", gap: 6 }}>
