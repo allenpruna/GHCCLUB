@@ -184,24 +184,6 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
             <>
               <div className="setting-row"><div className="smeta"><div className="slabel">Sound notifications</div><div className="sdesc">Soft blip on new messages</div></div>
                 <Toggle on={s.soundNotifications !== false} onClick={() => patch({ soundNotifications: s.soundNotifications === false })} label="Sound notifications" /></div>
-              <div className="setting-row"><div className="smeta"><div className="slabel">Desktop notifications</div><div className="sdesc">Browser notifications when the tab is hidden</div></div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <Toggle on={!!s.desktopNotifications} onClick={async () => { if (!s.desktopNotifications && "Notification" in window) { await Notification.requestPermission().catch(() => {}); if (!s.desktopNotificationMode) patch({ desktopNotificationMode: "mentions" }); } patch({ desktopNotifications: !s.desktopNotifications }); }} label="Desktop notifications" />
-                    {s.desktopNotifications && (
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--muted)" }}>
-                        <span style={{ fontWeight: 600, color: "var(--text)", marginRight: 6 }}>Notify for</span>
-                        <label style={{ display: "flex", alignItems: "center", gap: 5, margin: 0, cursor: "pointer", whiteSpace: "nowrap" }}>
-                          <input type="radio" name="desktopMode" checked={s.desktopNotificationMode === "mentions"} onChange={() => patch({ desktopNotificationMode: "mentions" })} style={{ margin: 0 }} />
-                          <span>Mentions</span>
-                        </label>
-                        <label style={{ display: "flex", alignItems: "center", gap: 5, margin: 0, cursor: "pointer", whiteSpace: "nowrap" }}>
-                          <input type="radio" name="desktopMode" checked={s.desktopNotificationMode === "all"} onChange={() => patch({ desktopNotificationMode: "all" })} style={{ margin: 0 }} />
-                          <span>All messages</span>
-                        </label>
-                      </div>
-                    )}
-                  </div>
-                </div>
               <div className="setting-row"><div className="smeta"><div className="slabel">Message notifications</div><div className="sdesc">In-app popups for joins, voice and music</div></div>
                 <Toggle on={s.messageNotifications !== false} onClick={() => patch({ messageNotifications: s.messageNotifications === false })} label="Message notifications" /></div>
             </>

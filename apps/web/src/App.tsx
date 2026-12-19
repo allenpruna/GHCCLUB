@@ -455,8 +455,37 @@ export default function App() {
 
   function blip() {
     try {
-      const ctx = new AudioContext(); const o = ctx.createOscillator(); const g = ctx.createGain();
-      o.frequency.value = 880; g.gain.value = 0.04; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.08);
+      const ctx = new AudioContext();
+      const master = ctx.createGain();
+      master.gain.value = 0.12;
+      master.connect(ctx.destination);
+
+      // Soft chime / pluck like Discord or Messenger — quick attack, fast decay.
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const env = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 1800;
+
+      osc1.frequency.setValueAtTime(987.77, ctx.currentTime); // B5
+      osc2.frequency.setValueAtTime(1318.51, ctx.currentTime); // E6
+      osc1.type = "sine";
+      osc2.type = "sine";
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(env);
+      env.connect(master);
+
+      env.gain.setValueAtTime(0, ctx.currentTime);
+      env.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.02);
+      env.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+
+      osc1.start(ctx.currentTime);
+      osc2.start(ctx.currentTime);
+      osc1.stop(ctx.currentTime + 0.4);
+      osc2.stop(ctx.currentTime + 0.4);
     } catch {}
   }
 
