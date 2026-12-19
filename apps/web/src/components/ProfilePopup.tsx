@@ -79,11 +79,11 @@ export default function ProfilePopup({ open, user, me, onClose }: {
         </div>
 
         {/* Cover image */}
-        <div style={{ position: "relative", width: "100%", height: 160, background: "#11181f", overflow: "hidden", borderRadius: "12px 12px 0 0" }}>
+        <div style={{ position: "relative", width: "100%", aspectRatio: "16/9", minHeight: 200, background: "#11181f", overflow: "hidden" }}>
           {coverUrl && (
             <img src={coverUrl} alt="Cover" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
           )}
-          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, transparent, rgba(0,0,0,.45))" }} />
+          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, transparent, rgba(0,0,0,.35))" }} />
           {!coverUrl && (
             <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
               <span style={{ fontSize: 32, marginBottom: 4 }}>🖼</span>
@@ -91,18 +91,18 @@ export default function ProfilePopup({ open, user, me, onClose }: {
             </div>
           )}
           {isOwner && !coverBusy && (
-            <button style={{ position: "absolute", right: 10, bottom: 10, background: "rgba(0,0,0,.6)", color: "#fff", border: "none", borderRadius: 20, padding: "6px 12px", fontSize: 12, cursor: "pointer" }} onClick={coverUrl ? removeCover : () => document.getElementById("profile-cover-input")?.click()}>🖼 Cover</button>
+            <button style={{ position: "absolute", right: 12, bottom: 12, background: "rgba(0,0,0,.6)", color: "#fff", border: "none", borderRadius: 20, padding: "6px 12px", fontSize: 12, cursor: "pointer" }} onClick={coverUrl ? removeCover : () => document.getElementById("profile-cover-input")?.click()}>🖼 Cover</button>
           )}
           {isOwner && coverBusy && (
-            <div style={{ position: "absolute", right: 10, bottom: 10, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 20, padding: "6px 12px", fontSize: 12 }}>Uploading…</div>
+            <div style={{ position: "absolute", right: 12, bottom: 12, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 20, padding: "6px 12px", fontSize: 12 }}>Uploading…</div>
           )}
           <input id="profile-cover-input" type="file" accept="image/*" hidden onChange={uploadCover} />
         </div>
 
         {/* Avatar + info */}
-        <div style={{ padding: 20 }}>
-          <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
-            <div style={{ position: "relative" }}>
+        <div style={{ padding: 0, marginTop: -44 }}>
+          <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+            <div style={{ position: "relative", flexShrink: 0 }}>
               <Avatar username={user.username} avatarUrl={avatarUrl} presence="online" rank={user.class} size={96} />
               {isOwner && !avatarBusy && (
                 <button style={{ position: "absolute", top: -6, right: -6, background: "#fff", border: "none", borderRadius: 20, padding: 4, fontSize: 14, cursor: "pointer", lineHeight: 1 }} onClick={() => document.getElementById("profile-avatar-input")?.click()}>📷</button>
@@ -124,15 +124,15 @@ export default function ProfilePopup({ open, user, me, onClose }: {
               {user.joinedAt && (
                 <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 2 }}>Joined {new Date(user.joinedAt).toLocaleDateString()}</div>
               )}
+              {/* Role badge centered under avatar */}
+              <div style={{ marginTop: 10, width: "100%", display: "flex", justifyContent: "center" }}>
+                <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: roleColor, padding: "2px 8px", borderRadius: 10, border: `1px solid ${roleColor}` }}>
+                  {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
+                </span>
+              </div>
             </div>
           </div>
-
-          {/* Role badge (centered) */}
-          <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
-            <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: roleColor, padding: "2px 8px", borderRadius: 10, border: `1px solid ${roleColor}` }}>
-              {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
-            </span>
-          </div>
+          <div style={{ paddingBottom: 12 }} />
 
           {/* Bio */}
           <div style={{ marginTop: 16, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
