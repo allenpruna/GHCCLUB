@@ -128,7 +128,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
         <section className="home-hero" style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 10 }}>
           <h2>Welcome back, <span style={{ color: rankColor }}>{me.username}</span>.</h2>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 4 }}>
-            <span className="avatar-rank" style={{ background: rankColor, color: "#fff" }} aria-hidden>{rankLetter}</span>
+            <span style={{ background: rankColor, color: "#fff", borderRadius: "99px", padding: "2px 8px", fontSize: 12, fontWeight: 800 }} aria-hidden>{rankLetter}</span>
             <span style={{ fontWeight: 600, color: "var(--text)" }}>{currentClass?.display_name ?? "Class D"}</span>
           </span>
           <p style={{ marginTop: 8, color: "var(--muted)", maxWidth: "800px" }}>

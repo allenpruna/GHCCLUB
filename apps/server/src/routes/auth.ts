@@ -78,7 +78,7 @@ export async function authRoutes(app: FastifyInstance) {
     const u = currentUser(req);
     const { exp } = (await q<{ exp: number }>(`SELECT exp FROM users WHERE id=$1`, [u.id])).rows[0] ?? { exp: u.exp };
     const staff = ["creator","admin","moderator","hunter"].includes(u.role);
-    const channels = await getChannelsForUser(u.id, staff ? Infinity : exp ?? 0);
+    const channels = await getChannelsForUser(u.id, staff ? 999999999 : exp ?? 0);
     return { channels: channels.map((c: any) => ({ ...c, remainingExp: Math.max(0, c.required_exp - exp) })), exp };
   });
 
