@@ -192,61 +192,64 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               {profile ? (
                 <>
-                  <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
-                    <Avatar username={profile.user.username} avatarUrl={displayAvatar} size={64} rank={profile.user.class} />
-                    <div style={{ flex: 1 }}>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+                    <Avatar username={profile.user.username} avatarUrl={displayAvatar} size={80} rank={profile.user.class} />
+                    <div style={{ textAlign: "center" }}>
                       <div style={{ fontSize: 20.5, fontWeight: 700 }}>{profile.user.username}</div>
                       <div style={{ color: "var(--muted)", fontSize: 14.5, marginTop: 2 }}>{profile.currentClass} · Level {profile.user.level} · {profile.user.exp} EXP</div>
-                      <div className="expbar" style={{ marginTop: 8 }}><i style={{ width: `${Math.round((profile.user.levelProgress ?? 0) * 100)}%` }} /></div>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginTop: 14, fontSize: 14.5 }}>
-                        <div><div style={{ color: "var(--muted)" }}>Messages</div><b>{profile.stats.messages}</b></div>
-                        <div><div style={{ color: "var(--muted)" }}>Voice time</div><b>{profile.stats.voiceMinutes} min</b></div>
-                        <div><div style={{ color: "var(--muted)" }}>Joined</div><b>{profile.user.joinedAt ? new Date(profile.user.joinedAt).toLocaleDateString() : "—"}</b></div>
+                      <div className="expbar" style={{ marginTop: 8, width: "60%" }}><i style={{ width: `${Math.round((profile.user.levelProgress ?? 0) * 100)}%` }} /></div>
+                    </div>
+                    <div style={{ textAlign: "center", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, width: "100%", maxWidth: 300, marginTop: 8, fontSize: 14.5 }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 2, alignItems: "center" }}>
+                        <div style={{ color: "var(--muted)" }}>Messages</div><b>{profile.stats.messages}</b>
                       </div>
-                      <div style={{ marginTop: 16 }}>
-                        <div style={{ fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Username</div>
-                        <div style={{ color: "var(--muted)" }}>{profile.user.username} · role: {profile.user.role}</div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 2, alignItems: "center" }}>
+                        <div style={{ color: "var(--muted)" }}>Voice time</div><b>{profile.stats.voiceMinutes} min</b>
                       </div>
-                      <div style={{ marginTop: 16 }}>
-                        <div style={{ fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Password</div>
-                        <div style={{ color: "var(--muted)" }}>Change via a member with admin access — self-service reset isn't offered for this private club.</div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 2, alignItems: "center" }}>
+                        <div style={{ color: "var(--muted)" }}>Joined</div><b>{profile.user.joinedAt ? new Date(profile.user.joinedAt).toLocaleDateString() : "—"}</b>
                       </div>
-                      {me?.role === "creator" && (
-                        <>
-                          <div style={{ marginTop: 16 }}>
-                            <div style={{ fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Referral</div>
-                            <div style={{ color: "var(--muted)", marginBottom: 6 }}>Anyone with this permanent link can sign up without the club passcode — just a username and password. The link never expires and can be used unlimited times.</div>
-                            <button className="mini-btn primary" disabled={refBusy} onClick={() => void genReferral()}>{refBusy ? "Generating…" : "Generate referral link"}</button>
-                          </div>
-                          {refLink && (
-                            <div style={{ marginTop: 8 }}>
-                              <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 2 }}>
-                                <input readOnly value={refLink} onFocus={(e) => e.currentTarget.select()} style={{ flex: 1, minWidth: 0, background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", padding: "8px 10px", fontSize: 13 }} aria-label="Referral link" />
-                                <button className="mini-btn" onClick={() => void copyRefLink()}>{refCopied ? "Copied ✓" : "Copy"}</button>
-                              </div>
-                              {refErr && <div className="field-error">{refErr}</div>}
-                            </div>
-                          )}
-                        </>
-                      )}
+                    </div>
+                    <div style={{ width: "100%", maxWidth: 320, marginTop: 10, borderTop: "1px solid #20262f", paddingTop: 12 }}>
+                      <button className="mini-btn primary" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()} style={{ width: "100%" }}>{avatarBusy ? "Working…" : "Upload Avatar"}</button>
+                      {displayAvatar && <button className="mini-btn danger" disabled={avatarBusy} onClick={() => void removeAvatar()} style={{ marginTop: 6, width: "100%" }}>Remove</button>}
+                      <input ref={avatarInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif,image/avif" hidden
+                        onChange={(e) => { const f = e.target.files?.[0]; if (f) void onAvatarFile(f); e.target.value = ""; }} />
+                      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4, textAlign: "center" }}>PNG, JPEG, GIF, WebP, HEIC or AVIF up to 25 MB. Cropped to a square automatically.</div>
+                      {avatarErr && <div className="field-error">{avatarErr}</div>}
                     </div>
                   </div>
+                  <div style={{ marginTop: 16 }}>
+                    <div style={{ fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Username</div>
+                    <div style={{ color: "var(--muted)" }}>{profile.user.username} · role: {profile.user.role}</div>
+                  </div>
+                  <div style={{ marginTop: 16 }}>
+                    <div style={{ fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Password</div>
+                    <div style={{ color: "var(--muted)" }}>Change via a member with admin access — self-service reset isn't offered for this private club.</div>
+                  </div>
+                  {me?.role === "creator" && (
+                    <>
+                      <div style={{ marginTop: 16 }}>
+                        <div style={{ fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Referral</div>
+                        <div style={{ color: "var(--muted)", marginBottom: 6 }}>Anyone with this permanent link can sign up without the club passcode — just a username and password. The link never expires and can be used unlimited times.</div>
+                        <button className="mini-btn primary" disabled={refBusy} onClick={() => void genReferral()}>{refBusy ? "Generating…" : "Generate referral link"}</button>
+                      </div>
+                      {refLink && (
+                        <div style={{ marginTop: 8 }}>
+                          <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 2 }}>
+                            <input readOnly value={refLink} onFocus={(e) => e.currentTarget.select()} style={{ flex: 1, minWidth: 0, background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", padding: "8px 10px", fontSize: 13 }} aria-label="Referral link" />
+                            <button className="mini-btn" onClick={() => void copyRefLink()}>{refCopied ? "Copied ✓" : "Copy"}</button>
+                          </div>
+                          {refErr && <div className="field-error">{refErr}</div>}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <div style={{ marginTop: 16 }}><button className="mini-btn danger" onClick={onLogout}>Log out</button></div>
                 </>
               ) : (
                 <div style={{ color: "var(--muted)", textAlign: "center", padding: 20 }}>Loading profile…</div>
               )}
-              <div style={{ marginTop: 16, borderTop: "1px solid #20262f", paddingTop: 14 }}>
-                <div style={{ fontWeight: 700, fontSize: 15.5 }}>Profile picture</div>
-                <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>PNG, JPEG, GIF, WebP, HEIC or AVIF up to 25 MB. It&apos;s cropped to a square automatically.</div>
-                <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
-                  <button className="mini-btn primary" disabled={avatarBusy} onClick={() => avatarInputRef.current?.click()}>{avatarBusy ? "Working…" : displayAvatar ? "Change picture" : "Upload picture"}</button>
-                  {displayAvatar && <button className="mini-btn danger" disabled={avatarBusy} onClick={() => void removeAvatar()}>Remove</button>}
-                  <input ref={avatarInputRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif,image/avif" hidden
-                    onChange={(e) => { const f = e.target.files?.[0]; if (f) void onAvatarFile(f); e.target.value = ""; }} />
-                </div>
-                {avatarErr && <div className="field-error">{avatarErr}</div>}
-              </div>
-              <div style={{ marginTop: 16 }}><button className="mini-btn danger" onClick={onLogout}>Log out</button></div>
             </div>
           )}
           {tab === "permissions" && me?.role === "creator" && (
