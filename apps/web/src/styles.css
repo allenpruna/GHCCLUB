@@ -15,7 +15,8 @@ button{cursor:pointer}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- layout ---------- */
-.app{display:grid;grid-template-columns:var(--sidebar-w) 1fr var(--right-w);height:100vh;height:100dvh;background:var(--bg)}
+.app{display:grid;grid-template-columns:var(--sidebar-w) 1fr var(--right-w);height:100vh;height:100dvh;background:var(--bg);user-select:none}
+.app input,.app textarea,.app [contenteditable]{user-select:text}
 .col-left{background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0}
 .col-center{background:var(--chat);display:flex;flex-direction:column;min-width:0;min-height:0}
 .col-right{background:var(--bg2);border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;overflow:hidden}

@@ -11,6 +11,7 @@ interface Props {
   onProfile: () => void; onSettings: () => void; onLogout: () => void;
   onProfileChange?: () => void;
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
+  onHome?: () => void;
 }
 
 export function AvatarStack({ users, max = 5 }: { users: { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]; max?: number }) {
@@ -27,7 +28,7 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
   );
 }
 
-export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications, onProfileChange }: Props) {
+export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications, onProfileChange, onHome }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
   const [lbTab, setLbTab] = useState(0);
   const [showNotifs, setShowNotifs] = useState(false);
@@ -90,7 +91,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
   return (
     <div className="home-shell">
       <header className="home-top">
-        <div className="brand" style={{ border: 0, padding: 0 }}><span className="logo-full"><GlitchLogo /></span><span className="logo-short"><GlitchLogo text="GHC" /></span><p>TUNAY LANG MANANATILI</p></div>
+        <div className="brand" style={{ border: 0, padding: 0, cursor: "pointer", userSelect: "none" }} onClick={onHome}><span className="logo-full"><GlitchLogo /></span><span className="logo-short"><GlitchLogo text="GHC" /></span><p>TUNAY LANG MANANATILI</p></div>
         <span style={{ flex: 1 }} />
         <button className="profile-chip hdr-item" onClick={() => setShowProfilePopup(true)} aria-label="View profile">
           <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} presence="online" rank={me.class} />
