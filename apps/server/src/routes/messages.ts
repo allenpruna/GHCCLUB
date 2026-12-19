@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { q, withTx } from "../lib/db.js";
 import { requireAuth, currentUser } from "../lib/auth.js";
-import { config } from "../lib/config.js";
+import { config, classForExp } from "../lib/config.js";
 import { awardExp, normalizeContent, userHasChannel, rewards } from "../lib/exp.js";
 import { saveBuffer, sniff } from "../lib/storage.js";
 import { hub } from "../lib/hub.js";
@@ -20,7 +20,7 @@ export function serializeMessage(m: any, attachments: any[] = []) {
   return {
     id: m.id, channelId: m.channel_id, userId: m.user_id, username: m.username, role: m.role,
     avatarUrl: m.avatar_key ? `/api/avatars/${m.avatar_key}` : null,
-    level: m.level, exp: m.exp, content: m.content, createdAt: m.created_at, editedAt: m.edited_at ?? null,
+    level: m.level, exp: m.exp, class: classForExp(m.exp ?? 0), content: m.content, createdAt: m.created_at, editedAt: m.edited_at ?? null,
     clientMsgId: m.client_msg_id ?? null,
     kind: m.kind ?? "user", meta: m.meta ?? {},
     attachments: attachments.map((a) => ({

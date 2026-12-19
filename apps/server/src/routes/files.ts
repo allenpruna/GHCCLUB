@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { z } from "zod";
 import { q } from "../lib/db.js";
 import { requireAuth, currentUser, isStaff, getUserFromRequest } from "../lib/auth.js";
-import { config } from "../lib/config.js";
+import { config, classForExp } from "../lib/config.js";
 import { hub } from "../lib/hub.js";
 import { uploadPath, thumbPath, saveBuffer, sniff } from "../lib/storage.js";
 import * as music from "../lib/music.js";
@@ -91,13 +91,13 @@ export async function fileRoutes(app: FastifyInstance) {
   // Top Gamblers: biggest NET exp gained through games (wins minus losses).
   async function gameLeaderboard() {
     const { rows } = await q(`
-      SELECT u.id, u.username, u.avatar_key,
+      SELECT u.id, u.username, u.avatar_key, u.exp,
              COALESCE(SUM(t.amount), 0)::bigint AS game_exp,
              COUNT(*)::int AS game_events
       FROM experience_transactions t
       JOIN users u ON u.id = t.user_id
       WHERE u.role <> 'creator' AND t.reason IN ${GAME_REASONS}
-      GROUP BY u.id, u.username, u.avatar_key
+      GROUP BY u.id, u.username, u.avatar_key, u.exp
       HAVING SUM(t.amount) > 0
       ORDER BY game_exp DESC, u.username ASC
       LIMIT 10`);
@@ -105,6 +105,7 @@ export async function fileRoutes(app: FastifyInstance) {
     return { players: rows.map((r: any) => ({
       id: r.id, username: r.username,
       avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null,
+      class: classForExp(r.exp ?? 0),
       gameExp: Number(r.game_exp), gameEvents: Number(r.game_events),
       online: online.has(r.id),
     })) };
@@ -130,7 +131,7 @@ export async function fileRoutes(app: FastifyInstance) {
         SELECT user_id, SUM(-net)::bigint AS total_loss, COUNT(*)::int AS losing_events
         FROM events WHERE net < 0 GROUP BY user_id
       )
-      SELECT u.id, u.username, u.avatar_key, l.total_loss, l.losing_events
+      SELECT u.id, u.username, u.avatar_key, u.exp, l.total_loss, l.losing_events
       FROM losses l
       JOIN users u ON u.id = l.user_id
       WHERE u.role <> 'creator'
@@ -140,6 +141,7 @@ export async function fileRoutes(app: FastifyInstance) {
     return { players: rows.map((r: any) => ({
       id: r.id, username: r.username,
       avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null,
+      class: classForExp(r.exp ?? 0),
       gameExp: -Number(r.total_loss), gameEvents: Number(r.losing_events),
       online: online.has(r.id),
     })) };

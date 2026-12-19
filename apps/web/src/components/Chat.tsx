@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, fmtSize, fmtTime, type Channel, type Message, type MusicPoll, type Tournament, userClass } from "../lib/api";
+import { api, fmtSize, fmtTime, type Channel, type Message, type MusicPoll, type Tournament } from "../lib/api";
 import Avatar from "./Avatar";
 import SkipPollPopup from "./SkipPollPopup";
 
@@ -38,7 +38,7 @@ const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLight
   const contentParts = m.content ? m.content.split(/(@[A-Za-z0-9]{3,10})/g) : [];
   return (
     <div id={`msg-${m.id}`} className={`bubble-row${mine ? " mine" : " theirs"}${grouped ? " grouped" : ""}${grouped && !continues ? " last" : ""}${flash ? " flash" : ""}${m.pending ? " pending-msg" : ""}${m.failed ? " failed-msg" : ""}`}>
-      {continues ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={presence} rank={userClass(m.exp ?? 0)} />}
+      {continues ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={presence} rank={m.class} />}
       <div className="bubble-col">
         {!grouped && (
           <div className="msg-head">

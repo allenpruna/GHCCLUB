@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, fmtDur, type Member, type MusicState, type VoicePeer, type QueueItem, userClass } from "../lib/api";
+import { api, fmtDur, type Member, type MusicState, type VoicePeer, type QueueItem } from "../lib/api";
 import Avatar from "./Avatar";
 
 interface Props {
@@ -298,7 +298,7 @@ export default function RightSidebar(p: Props) {
           <div className="half-scroll">
             {memberRows.map((m: any) => (
               <div key={m.userId} className="member-row" title={m.online ? (m.active ? "Active here" : "Online") : "Offline"}>
-                <Avatar username={m.username} avatarUrl={(m as any).avatarUrl} size={26} presence={m.active ? "active" : m.online ? "online" : "offline"} rank={userClass(m.exp ?? 0)} />
+                <Avatar username={m.username} avatarUrl={(m as any).avatarUrl} size={26} presence={m.active ? "active" : m.online ? "online" : "offline"} rank={m.class} />
                 <span className="mname">{m.username}{m.userId === p.me.id ? " (you)" : ""}</span>
                 {m.inVoice && <span title="In voice" aria-label="In voice">🎙</span>}
                 <span className="mlvl">Lv {m.level ?? "?"}</span>

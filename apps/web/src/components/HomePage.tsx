@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Channel, type Notif, userClass } from "../lib/api";
+import { api, type Channel, type Notif } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
 import NotificationsPanel from "./NotificationsPanel";
@@ -58,7 +58,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
   const lbRows = (list: any[], expOf: (u: any) => number, prefix = "") => list.map((u, i) => (
     <div key={u.id} className={`lb-row rank${i + 1}`}>
       <span className="lb-rank" aria-label={`Rank ${i + 1}`}>{i + 1}</span>
-      <Avatar username={u.username} avatarUrl={u.avatarUrl} size={i === 0 ? 44 : 32} presence={u.online ? "online" : "offline"} rank={userClass(u.exp ?? u.gameExp ?? 0)} />
+      <Avatar username={u.username} avatarUrl={u.avatarUrl} size={i === 0 ? 44 : 32} presence={u.online ? "online" : "offline"} rank={u.class} />
       <span className="lb-name">{u.username}</span>
       <span className="lb-exp">{prefix}{(expOf(u) ?? 0).toLocaleString()} EXP</span>
     </div>
@@ -76,7 +76,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
         <div className="brand" style={{ border: 0, padding: 0 }}><span className="logo-full"><GlitchLogo /></span><span className="logo-short"><GlitchLogo text="GHC" /></span><p>TUNAY LANG MANANATILI</p></div>
         <span style={{ flex: 1 }} />
         <button className="profile-chip hdr-item" onClick={onProfile} aria-label="View profile">
-          <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} presence="online" rank={userClass(me.exp ?? 0)} />
+          <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} presence="online" rank={me.class} />
           <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
             <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
         </button>
@@ -95,7 +95,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
             <div className="notif-backdrop" onClick={() => setShowMenu(false)} />
             <div className="hdr-menu" role="menu" aria-label="Header menu">
               <button type="button" className="hdr-menu-profile" onClick={() => { setShowMenu(false); onProfile(); }}>
-                <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} presence="online" rank={userClass(me.exp ?? 0)} />
+                <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} presence="online" rank={me.class} />
                 <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
                   <span style={{ fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
               </button>

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { initials, avatarColor, userClass } from "../lib/api";
+import { initials, avatarColor } from "../lib/api";
 
 /** Lowercase username of the current #1 player by EXP (creator excluded), or null.
  *  Provided by App; Avatar crowns/gilds that user's avatar everywhere it appears. */
