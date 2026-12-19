@@ -1,5 +1,5 @@
 import { q, withTx } from "./db.js";
-import { levelForExp, EXP_REWARDS } from "./config.js";
+import { levelForExp, EXP_REWARDS, classMultiplier } from "./config.js";
 
 /** Normalize for duplicate detection: trim, collapse whitespace, case-fold. */
 export const normalizeContent = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -20,7 +20,9 @@ export async function awardExp(userId: string, amount: number, reason: string, d
     const cur = await c.query<{ exp: number; level: number }>(`SELECT exp,level FROM users WHERE id=$1 FOR UPDATE`, [userId]);
     const before = cur.rows[0];
     if (!ins.rows[0] || amount <= 0) return { exp: before.exp, level: before.level, leveledUp: false, awarded: 0, unlocked: [] };
-    const newExp = before.exp + amount;
+    const mult = classMultiplier(before.exp ?? 0);
+    const adjAmount = Math.floor(amount * mult);
+    const newExp = before.exp + adjAmount;
     const lvl = levelForExp(newExp);
     await c.query(`UPDATE users SET exp=$2, level=$3, updated_at=now() WHERE id=$1`, [userId, newExp, lvl.level]);
     const unlocked: string[] = [];
@@ -28,7 +30,7 @@ export async function awardExp(userId: string, amount: number, reason: string, d
       `INSERT INTO channel_memberships(user_id,channel_id) SELECT $1,id FROM channels WHERE required_exp<=$2
        ON CONFLICT DO NOTHING RETURNING channel_id`, [userId, newExp]);
     for (const r of (ch.rows as any[])) unlocked.push(r.channel_id);
-    return { exp: newExp, level: lvl.level, leveledUp: lvl.level > before.level, awarded: amount, unlocked };
+    return { exp: newExp, level: lvl.level, leveledUp: lvl.level > before.level, awarded: adjAmount, unlocked };
   });
 }
 

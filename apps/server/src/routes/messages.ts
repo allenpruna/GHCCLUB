@@ -20,7 +20,7 @@ export function serializeMessage(m: any, attachments: any[] = []) {
   return {
     id: m.id, channelId: m.channel_id, userId: m.user_id, username: m.username, role: m.role,
     avatarUrl: m.avatar_key ? `/api/avatars/${m.avatar_key}` : null,
-    level: m.level, content: m.content, createdAt: m.created_at, editedAt: m.edited_at ?? null,
+    level: m.level, exp: m.exp, content: m.content, createdAt: m.created_at, editedAt: m.edited_at ?? null,
     clientMsgId: m.client_msg_id ?? null,
     kind: m.kind ?? "user", meta: m.meta ?? {},
     attachments: attachments.map((a) => ({
@@ -59,11 +59,11 @@ export async function messageRoutes(app: FastifyInstance) {
     let rows: any[];
     if (before) {
       const [ts, mid] = [before.slice(0, before.lastIndexOf("|")), before.slice(before.lastIndexOf("|") + 1)];
-      rows = (await q(`SELECT m.*,u.username,u.role,u.level,u.avatar_key FROM messages m JOIN users u ON u.id=m.user_id
+      rows = (await q(`SELECT m.*,u.username,u.role,u.level,u.exp,u.avatar_key FROM messages m JOIN users u ON u.id=m.user_id
         WHERE m.channel_id=$1 AND (m.created_at,m.id) < ($2::timestamptz,$3::uuid)
         ORDER BY m.created_at DESC, m.id DESC LIMIT $4`, [id, ts, mid, limit + 1])).rows;
     } else {
-      rows = (await q(`SELECT m.*,u.username,u.role,u.level,u.avatar_key FROM messages m JOIN users u ON u.id=m.user_id
+      rows = (await q(`SELECT m.*,u.username,u.role,u.level,u.exp,u.avatar_key FROM messages m JOIN users u ON u.id=m.user_id
         WHERE m.channel_id=$1 ORDER BY m.created_at DESC, m.id DESC LIMIT $2`, [id, limit + 1])).rows;
     }
     const hasMore = rows.length > limit;

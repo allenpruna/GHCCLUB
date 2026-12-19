@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Channel, type Notif } from "../lib/api";
+import { type Channel, type Notif, userClass } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
 import NotificationsPanel from "./NotificationsPanel";
@@ -90,7 +90,7 @@ interface Props {
       )}
       <div className="profile-footer" style={{ display: "flex", borderTop: "1px solid var(--border)", position: "relative" }}>
         <button className="profile-bar" style={{ flex: 1, borderTop: 0 }} onClick={p.onProfile} aria-label="View profile">
-          <Avatar username={p.me.username} avatarUrl={p.me.avatarUrl} presence="online" />
+          <Avatar username={p.me.username} avatarUrl={p.me.avatarUrl} presence="online" rank={userClass(p.me.exp ?? 0)} />
           <span className="pmeta"><span className="pname" style={{ display: "block" }}>{p.me.username}</span>
             <span className="psub">Lv {p.me.level} · {p.me.exp} EXP</span></span>
         </button>

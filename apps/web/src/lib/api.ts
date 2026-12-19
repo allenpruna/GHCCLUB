@@ -1,7 +1,7 @@
 export interface User { id: string; username: string; role: string; exp: number; level: number; avatarUrl?: string | null; levelProgress?: number; levelCurrentExp?: number; levelNextExp?: number; joinedAt?: string | null }
 export interface Channel { id: string; display_name: string; description: string; required_exp: number; unlocked: boolean; remainingExp?: number }
 export interface Attachment { id: string; kind: "image" | "file" | "audio"; filename: string; mimeType: string; sizeBytes: number; url: string; thumbUrl: string | null; width?: number | null; height?: number | null }
-export interface Message { id: string; channelId: string; userId: string; username: string; role: string; avatarUrl?: string | null; level: number; content: string; createdAt: string; editedAt?: string | null; clientMsgId?: string | null; attachments: Attachment[]; pending?: boolean; failed?: string; localFiles?: File[]; kind?: string; meta?: { tournamentId?: string } }
+export interface Message { id: string; channelId: string; userId: string; username: string; role: string; avatarUrl?: string | null; level: number; exp?: number; content: string; createdAt: string; editedAt?: string | null; clientMsgId?: string | null; attachments: Attachment[]; pending?: boolean; failed?: string; localFiles?: File[]; kind?: string; meta?: { tournamentId?: string } }
 export interface TournamentEntrant { userId: string; username: string; avatarUrl?: string | null; progress: number; finishedAt: number | null; dnf: boolean }
 export interface Tournament { id: string; channelId: string; messageId: string | null; initiatorId: string; initiatorUsername: string; entryFee: number; difficulty: string; status: "open" | "running" | "finished" | "cancelled" | "draw"; joinEndsAt: number | null; startedAt: number | null; finishedAt: number | null; winnerId: string | null; winnerUsername: string | null; pot: number; totalWords: number; entrants: TournamentEntrant[] }
 export interface VoicePeer { userId: string; username: string; avatarUrl?: string | null; muted: boolean; deafened: boolean }
@@ -116,3 +116,11 @@ export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString([], { h
 export const fmtDur = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export const initials = (name: string) => name.slice(0, 2).toUpperCase();
 export const avatarColor = (name: string) => { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 45% 42%)`; };
+
+const CLASS_THRESHOLDS: { label: string; requiredExp: number }[] = [
+  { label: "S", requiredExp: 3000 }, { label: "A", requiredExp: 1500 }, { label: "B", requiredExp: 750 }, { label: "C", requiredExp: 250 }, { label: "D", requiredExp: 0 },
+];
+export const userClass = (exp: number): string => {
+  for (const c of CLASS_THRESHOLDS) if (exp >= c.requiredExp) return c.label;
+  return "D";
+};

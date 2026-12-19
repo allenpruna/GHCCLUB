@@ -40,6 +40,31 @@ export const CHANNELS = [
   { id: "class_s", displayName: "Class S", requiredExp: 3000 },
 ] as const;
 
+export const CLASS_LABELS: Record<string, string> = {
+  class_d: "D", class_c: "C", class_b: "B", class_a: "A", class_s: "S",
+};
+
+export const CLASS_COLORS: Record<string, string> = {
+  class_d: "#9ca3af", class_c: "#3b82f6", class_b: "#8b5cf6", class_a: "#ef4444", class_s: "#f59e0b",
+};
+
+/** EXP multiplier applied to rewards based on the user's current class (from exp). */
+export const CLASS_MULTIPLIERS: Record<string, number> = {
+  class_d: 1.0, class_c: 1.2, class_b: 1.5, class_a: 2.0, class_s: 2.5,
+};
+
+export function classForExp(exp: number): string {
+  let cls = "class_d";
+  for (const ch of CHANNELS) {
+    if (exp >= ch.requiredExp) cls = ch.id;
+  }
+  return cls;
+}
+
+export function classMultiplier(exp: number): number {
+  return CLASS_MULTIPLIERS[classForExp(exp)] ?? 1;
+}
+
 export const EXP_REWARDS = {
   textMessage: 2,
   image: 5,

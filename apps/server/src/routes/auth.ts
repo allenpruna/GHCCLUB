@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import sharp from "sharp";
 import { q, withTx } from "../lib/db.js";
 import { hashPassword, verifyPassword, checkClubPasscode, createSession, destroySession, getUserFromRequest, currentUser, requireAuth, createWsTicket } from "../lib/auth.js";
-import { config, levelForExp } from "../lib/config.js";
+import { config, levelForExp, classForExp } from "../lib/config.js";
 import { sniff, isHeic, heicToJpeg } from "../lib/storage.js";
 import { getChannelsForUser } from "../lib/exp.js";
 
@@ -184,5 +184,6 @@ export function publicUser(u: any) {
   const lvl = levelForExp(u.exp ?? 0);
   return { id: u.id, username: u.username, role: u.role, exp: u.exp, level: u.level ?? lvl.level,
     avatarUrl: u.avatar_key ? `/api/avatars/${u.avatar_key}` : (u.avatarUrl ?? null),
-    levelProgress: lvl.progress, levelCurrentExp: lvl.currentExp, levelNextExp: lvl.nextLevelExp, joinedAt: u.joined_at ?? u.joinedAt ?? null };
+    levelProgress: lvl.progress, levelCurrentExp: lvl.currentExp, levelNextExp: lvl.nextLevelExp,
+    class: classForExp(u.exp ?? 0), joinedAt: u.joined_at ?? u.joinedAt ?? null };
 }
