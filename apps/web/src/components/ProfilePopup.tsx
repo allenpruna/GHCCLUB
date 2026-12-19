@@ -6,22 +6,25 @@ export default function ProfilePopup({ open, user, me, onClose }: {
   open: boolean; user: User; me: any; onClose: () => void;
 }) {
   const isOwner = me?.id === user.id;
-  const [editing, setEditing] = useState(false);
   const [bio, setBio] = useState(user.bio ?? "");
   const [socialLinks, setSocialLinks] = useState(user.socialLinks ?? {});
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const [coverBusy, setCoverBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
 
   const coverUrl = user.coverImage;
   const avatarUrl = user.avatarUrl;
+
+  const hasUnsaved = dirty;
 
   async function saveProfile() {
     setErr(""); setSaving(true);
     try {
       await api.updateProfile({ bio: bio || null, socialLinks: Object.keys(socialLinks).length ? socialLinks : null });
-      setEditing(false);
+      setDirty(false);
     } catch (e: any) { setErr(e?.message ?? "Could not save profile"); }
     finally { setSaving(false); }
   }
@@ -58,22 +61,30 @@ export default function ProfilePopup({ open, user, me, onClose }: {
     finally { setAvatarBusy(false); }
   }
 
-  const socialFields = [
-    { key: "facebook", label: "Facebook", placeholder: "https://facebook.com/yourname" },
-    { key: "twitter", label: "Twitter/X", placeholder: "https://twitter.com/yourname" },
-    { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@yourname" },
-  ];
+  function handleClose() {
+    if (!isOwner || !hasUnsaved) { onClose(); return; }
+    setConfirmClose(true);
+  }
+
+  function proceedClose() { setConfirmClose(false); onClose(); }
 
   const classColors: Record<string, string> = { class_d: "#9ca3af", class_c: "#3b82f6", class_b: "#8b5cf6", class_a: "#ef4444", class_s: "#f59e0b" };
   const nameColor = classColors[user.class ?? "class_d"] ?? "var(--text)";
   const roleColors: Record<string, string> = { creator: "#f59e0b", admin: "#ef4444", moderator: "#3b82f6" };
   const roleColor = roleColors[user.role] ?? "var(--muted)";
 
+  const socialFields = [
+    { key: "facebook", label: "Facebook", placeholder: "https://facebook.com/yourname" },
+    { key: "twitter", label: "Twitter/X", placeholder: "https://twitter.com/yourname" },
+    { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@yourname" },
+  ];
+
   if (!open) return null;
 
   return (
-    <div className="overlay" onClick={onClose}>
-        <div className="modal" style={{ maxWidth: 560, width: "92vw" }} onClick={(e) => e.stopPropagation()}>
+    <div className="overlay" onClick={handleClose}>
+      <div className="modal" style={{ maxWidth: 560, width: "92vw" }} onClick={(e) => e.stopPropagation()}>
+
         {/* Cover image */}
         <div style={{ position: "relative", width: "100%", aspectRatio: "16/9", minHeight: 200, background: "#11181f", overflow: "hidden" }}>
           {coverUrl && (
@@ -131,63 +142,54 @@ export default function ProfilePopup({ open, user, me, onClose }: {
 
           {/* Bio */}
           <div style={{ marginTop: 16, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
-              {isOwner && !editing && (
-                <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 11 }} onClick={() => setEditing(true)}>Edit</button>
-              )}
-              {isOwner && editing && (
-                <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 11 }} onClick={() => { setBio(user.bio ?? ""); setEditing(false); }}>Cancel</button>
-              )}
-            </div>
-            {isOwner && editing ? (
-              <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={4} placeholder="Bio" style={{ width: "100%", padding: 10, border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13, resize: "vertical", fontFamily: "inherit" }} maxLength={500} />
-            ) : (
-              <div style={{ color: "var(--text)", lineHeight: 1.5, whiteSpace: "pre-wrap", padding: 10, border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.04)" }}>{bio || "No bio yet."}</div>
-            )}
+            <textarea value={bio} onChange={(e) => { setBio(e.target.value); setDirty(true); }} placeholder="Bio" style={{ width: "100%", padding: 10, border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13, resize: "vertical", fontFamily: "inherit" }} maxLength={500} disabled={!isOwner} />
+            {bio || !isOwner ? null : <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 6 }}>No bio yet.</div>}
             {err && <div style={{ color: "#ff8a8a", fontSize: 11, marginTop: 6 }}>{err}</div>}
           </div>
 
           {/* Social links */}
-          <div style={{ marginTop: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <span style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--muted)" }}>Social links</span>
-              {isOwner && !editing && (
-                <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 11 }} onClick={() => setEditing(true)}>Edit</button>
-              )}
-              {isOwner && editing && (
-                <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 11 }} onClick={() => { setSocialLinks(user.socialLinks ?? {}); setEditing(false); }}>Cancel</button>
-              )}
+          {isOwner && (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--muted)" }}>Social links</span>
+              </div>
+              {socialFields.map((f) => {
+                const val = socialLinks[f.key] ?? "";
+                return (
+                  <div key={f.key} style={{ marginBottom: 8 }}>
+                    <label style={{ display: "block", fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{f.label}</label>
+                    <input value={val} onChange={(e) => { setSocialLinks({ ...socialLinks, [f.key]: e.target.value }); setDirty(true); }} placeholder={f.placeholder} disabled={!isOwner} style={{ width: "100%", padding: 8, border: "1px solid var(--border)", borderRadius: 6, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13 }} />
+                  </div>
+                );
+              })}
             </div>
-            {socialFields.map((f) => {
-              const val = socialLinks[f.key] ?? "";
-              return (
-                <div key={f.key} style={{ marginBottom: 8 }}>
-                  <label style={{ display: "block", fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{f.label}</label>
-                  <input value={val} onChange={(e) => setSocialLinks({ ...socialLinks, [f.key]: e.target.value })} placeholder={f.placeholder} disabled={!isOwner || !editing} style={{ width: "100%", padding: 8, border: "1px solid var(--border)", borderRadius: 6, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13 }} />
-                </div>
-              );
-            })}
+          )}
+
+          {/* Bottom buttons: Save + Close */}
+          <div style={{ marginTop: 20, display: "flex", justifyContent: "flex-end", gap: 8, paddingBottom: 12 }}>
+            <button className="mini-btn" onClick={handleClose}>Close</button>
+            <button className="mini-btn primary" disabled={!hasUnsaved || saving} onClick={saveProfile}>{saving ? "Saving…" : "Save"}</button>
           </div>
-
-          {/* Save button (owner editing) */}
-          {isOwner && editing && (
-            <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
-              <button className="mini-btn" style={{ marginRight: 8 }} onClick={() => setEditing(false)}>Cancel</button>
-              <button className="mini-btn primary" disabled={saving} onClick={saveProfile}>{saving ? "Saving…" : "Save changes"}</button>
-            </div>
-          )}
-
-          {/* Cover/avatar controls when not editing */}
-          {isOwner && !editing && (
-            <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button className="mini-btn" disabled={coverBusy} onClick={coverUrl ? removeCover : () => document.getElementById("profile-cover-input")?.click()}>{coverUrl ? "Remove cover" : "Add cover"}</button>
-              <button className="mini-btn" disabled={avatarBusy} onClick={avatarUrl ? removeAvatar : () => document.getElementById("profile-avatar-input")?.click()}>{avatarUrl ? "Change avatar" : "Add avatar"}</button>
-              {coverBusy && <span style={{ fontSize: 11, color: "var(--muted)" }}>Uploading cover…</span>}
-              {avatarBusy && <span style={{ fontSize: 11, color: "var(--muted)" }}>Uploading avatar…</span>}
-            </div>
-          )}
         </div>
+
       </div>
+
+      {confirmClose && (
+        <div className="overlay" onClick={(e) => { e.stopPropagation(); setConfirmClose(false); }} style={{ zIndex: 90 }}>
+          <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head" style={{ padding: "16px 20px 0" }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>{hasUnsaved ? "Unsaved changes" : "Confirm"}</h2>
+            </div>
+            <div className="modal-body" style={{ padding: 20, textAlign: "center" }}>
+              <p style={{ marginBottom: 16, color: "var(--text)" }}>You have unsaved changes. If you close now, all changes will be lost.</p>
+              <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                <button className="mini-btn" onClick={() => setConfirmClose(false)}>Cancel</button>
+                <button className="mini-btn primary" onClick={proceedClose}>Proceed</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
