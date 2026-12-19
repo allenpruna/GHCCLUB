@@ -222,7 +222,7 @@ export default function RightSidebar(p: Props) {
 
   const memberRows = (() => {
     const byId = new Map<string, any>();
-    for (const u of p.allUsers) byId.set(u.id, { userId: u.id, username: u.username, avatarUrl: u.avatarUrl, level: u.level, exp: u.exp, online: u.online, active: false, inVoice: u.voiceChannel === p.channelId });
+    for (const u of p.allUsers) byId.set(u.id, { userId: u.id, username: u.username, avatarUrl: u.avatarUrl, level: u.level, exp: u.exp, class: u.class, online: u.online, active: false, inVoice: u.voiceChannel === p.channelId });
     for (const m of p.members) { const ex = byId.get(m.userId); byId.set(m.userId, { ...(ex ?? {}), ...m, level: ex?.level, online: true, active: true }); }
     return [...byId.values()].sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || a.username.localeCompare(b.username));
   })();

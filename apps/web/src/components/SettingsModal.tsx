@@ -228,7 +228,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
           )}
           {tab === "profile" && profile && (
             <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
-              <Avatar username={profile.user.username} avatarUrl={displayAvatar} size={64} />
+              <Avatar username={profile.user.username} avatarUrl={displayAvatar} size={64} rank={profile.user.class} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 20.5, fontWeight: 700 }}>{profile.user.username}</div>
                 <div style={{ color: "var(--muted)", fontSize: 14.5, marginTop: 2 }}>{profile.currentClass} · Level {profile.user.level} · {profile.user.exp} EXP</div>
@@ -263,7 +263,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {adminUsers.map((u: any) => (
                     <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8 }}>
-                      <Avatar username={u.username} avatarUrl={u.avatarUrl ?? null} size={32} />
+                      <Avatar username={u.username} avatarUrl={u.avatarUrl ?? null} size={32} rank={u.class} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 600, fontSize: 15 }}>{u.username}</div>
                         <div style={{ fontSize: 12.5, color: "var(--muted)" }}>Lv {u.level} · {u.exp} EXP · joined {u.joined_at ? new Date(u.joined_at).toLocaleDateString() : "—"}</div>
