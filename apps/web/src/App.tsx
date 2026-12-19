@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
-import { api, resolveWsUrl, type Channel, type Message, type MusicState, type Notif, type Settings, type Tournament, type User, type VoicePeer, type Member } from "./lib/api";
+import { api, resolveWsUrl, type Channel, type Message, type MusicState, type Notif, type Settings, type StageState, type Tournament, type User, type VoicePeer, type Member } from "./lib/api";
 import { VoiceManager } from "./lib/voice";
 import AuthModal from "./components/AuthModal";
 import Chat from "./components/Chat";
@@ -10,6 +10,7 @@ import HomePage from "./components/HomePage";
 import TypingGame, { type DuelSignal } from "./components/TypingGame";
 import ColorGame, { type ColorGameSignal } from "./components/ColorGame";
 import { TopPlayerContext, TopGamblerContext } from "./components/Avatar";
+import StagePopup from "./components/StagePopup";
 
 export interface DuelInvite { duelId: string; fromUserId: string; fromUsername: string; wager: number; difficulty: string; expiresAt: number }
 export interface DuelSpectate {
@@ -44,6 +45,8 @@ export default function App() {
   const [deafened, setDeafened] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [music, setMusic] = useState<MusicState>({ nowPlaying: null, queue: [], poll: null });
+  const [stage, setStage] = useState<StageState | null>(null);
+  const [showStage, setShowStage] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [unread, setUnread] = useState(0);
   const [notifications, setNotifications] = useState<Notif[]>([]);
@@ -177,6 +180,7 @@ export default function App() {
         case "signal": void voiceRef.current?.handleSignal(msg.fromUserId, msg); break;
         case "notify": pushToast(msg.text, msg.kind, `${msg.kind}:${msg.userId}`); if (msg.kind.startsWith("voice")) refreshUsers(); break;
         case "music": if (msg.channelId === activeIdRef.current) setMusic({ nowPlaying: msg.nowPlaying, queue: msg.queue, poll: msg.poll ?? null }); break;
+        case "stage": if (msg.channelId === activeIdRef.current) setStage({ nowPlaying: msg.nowPlaying, queue: msg.queue ?? [] }); break;
         case "notification": {
           const n = msg.notification as Notif;
           if (n) {
@@ -772,7 +776,7 @@ export default function App() {
           members={members} allUsers={allUsers} voicePeers={channelVoicePeers} speakingIds={speakingIds} inVoice={voiceChannelId === activeId}
           onToggleVoice={() => void toggleVoice()} onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
           voiceError={voiceError} muted={muted} deafened={deafened}
-          music={music} refreshMusic={() => void refreshMusic(activeId)} onLightbox={(src, name) => setLightbox({ src, name })} />
+          music={music} refreshMusic={() => void refreshMusic(activeId)} onLightbox={(src, name) => setLightbox({ src, name })} onOpenStage={() => setShowStage(true)} />
       </aside>
 
       <div className="toasts" aria-live="polite">
@@ -786,6 +790,7 @@ export default function App() {
 
       {showSettings && <SettingsModal me={me} settings={settings} onSave={(s) => void saveSettings(s)} onClose={() => setShowSettings(false)} onLogout={() => void handleLogout()} onAvatarChange={handleAvatarChange} />}
       {showProfile && <SettingsModal me={me} settings={settings} onSave={(s) => void saveSettings(s)} onClose={() => setShowProfile(false)} onLogout={() => void handleLogout()} initialTab="profile" onAvatarChange={handleAvatarChange} />}
+      {showStage && <StagePopup open channelId={activeIdRef.current} me={me} onClose={() => setShowStage(false)} />}
       {lightbox && (
         <div className="overlay lightbox" onClick={() => setLightbox(null)} role="dialog" aria-label={`Image ${lightbox.name}`}>
           <figure style={{ margin: 0, textAlign: "center" }}>

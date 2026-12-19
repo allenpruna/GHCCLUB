@@ -8,6 +8,7 @@ interface Props {
   onToggleVoice: () => void; onToggleMute: () => void; onToggleDeafen: () => void; onLeaveVoice: () => void;
   voiceError: string; muted: boolean; deafened: boolean;
   music: MusicState; refreshMusic: () => void; onLightbox: (src: string, name: string) => void;
+  onOpenStage?: () => void;
 }
 
 export function youtubeId(raw: string): string | null {
@@ -429,6 +430,14 @@ export default function RightSidebar(p: Props) {
           </div>
           {localErr && <div className="field-error">{localErr}</div>}
           <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4 }}>YouTube links play through the official YouTube embed, synced for everyone. Direct audio URLs (.mp3, .ogg, .wav, .m4a) also work. Music plays for everyone in the channel.</div>
+        </div>
+
+        <div className="media-request">
+          <div className="section-label" style={{ paddingLeft: 0 }}>Stage — watch together</div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <button className="mini-btn primary" onClick={() => p.onOpenStage?.()}>Open Stage</button>
+            <span style={{ fontSize: 11.5, color: "var(--muted)", flex: 1, minWidth: 0 }}>Queue a YouTube video or direct video URL for everyone in this channel to watch in sync.</span>
+          </div>
         </div>
       </section>
     </div>

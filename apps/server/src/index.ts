@@ -13,7 +13,7 @@ import { authRoutes } from "./routes/auth.js";
 import { messageRoutes } from "./routes/messages.js";
 import { tournamentRoutes } from "./routes/tournaments.js";
 import { notificationRoutes } from "./routes/notifications.js";
-import { fileRoutes, musicRoutes } from "./routes/files.js";
+import { fileRoutes, musicRoutes, stageRoutes } from "./routes/files.js";
 import { wsRoutes } from "./routes/ws.js";
 
 assertProdSecrets();
@@ -42,6 +42,7 @@ await app.register(tournamentRoutes);
 await app.register(notificationRoutes);
 await app.register(fileRoutes);
 await app.register(musicRoutes);
+await app.register(stageRoutes);
 await app.register(wsRoutes);
 
 app.get("/api/health", async () => ({ ok: true, time: new Date().toISOString() }));

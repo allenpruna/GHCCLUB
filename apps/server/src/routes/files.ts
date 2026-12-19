@@ -7,6 +7,7 @@ import { config, classForExp } from "../lib/config.js";
 import { hub } from "../lib/hub.js";
 import { uploadPath, thumbPath, saveBuffer, sniff } from "../lib/storage.js";
 import * as music from "../lib/music.js";
+import * as stage from "../lib/stage.js";
 import { channelGuard } from "./messages.js";
 
 function safeKey(k: string) { return /^[A-Za-z0-9._-]+$/.test(k) && !k.includes(".."); }
@@ -320,5 +321,45 @@ export async function musicRoutes(app: FastifyInstance) {
     if (!isStaff(u)) return reply.code(403).send({ error: "Staff only" });
     await q(`UPDATE music_queue SET status='removed' WHERE channel_id=$1 AND status='queued'`, [id]);
     music.broadcastMusic(id); return { ok: true };
+  });
+}
+
+export async function stageRoutes(app: FastifyInstance) {
+  app.get("/api/channels/:id/stage", { preHandler: requireAuth }, async (req, reply) => {
+    const { id } = req.params as any;
+    if (!(await channelGuard(req, reply, id))) return;
+    const [now, queue] = await Promise.all([stage.getPlaying(id), stage.getQueue(id)]);
+    return stage.playbackState(now, queue);
+  });
+
+  app.post("/api/channels/:id/stage", { preHandler: requireAuth }, async (req, reply) => {
+    const { id: channelId } = req.params as any;
+    const u = currentUser(req);
+    if (!(await channelGuard(req, reply, channelId))) return;
+    const b = z.object({ title: z.string().min(1), source: z.enum(["youtube","direct"]), source_ref: z.string().min(1), thumb_url: z.string().optional().nullable(), duration_sec: z.number().min(0).optional() }).safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "Invalid stage item" });
+    const item = await stage.addToQueue(channelId, b.data.title, b.data.source, b.data.source_ref, b.data.thumb_url ?? null, b.data.duration_sec ?? 0, u.id);
+    return { item };
+  });
+
+  app.post("/api/channels/:id/stage/control", { preHandler: requireAuth }, async (req, reply) => {
+    const { id: channelId } = req.params as any;
+    const u = currentUser(req);
+    if (!(await channelGuard(req, reply, channelId))) return;
+    const b = z.object({ action: z.enum(["play","pause","skip","seek"]), seek_sec: z.number().min(0).optional() }).safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "Invalid control" });
+    const now = await stage.controlStage(channelId, b.data.action, u.id, b.data.seek_sec);
+    return { now };
+  });
+
+  app.delete("/api/channels/:id/stage/:queueId", { preHandler: requireAuth }, async (req, reply) => {
+    const { id: channelId, queueId } = req.params as any;
+    const u = currentUser(req);
+    if (!(await channelGuard(req, reply, channelId))) return;
+    const item = (await q(`SELECT * FROM stage_queue WHERE id=$1 AND channel_id=$2`, [queueId, channelId])).rows[0];
+    if (!item) return reply.code(404).send({ error: "Not in stage queue" });
+    if (item.requested_by !== u.id && !isStaff(u)) return reply.code(403).send({ error: "Not yours" });
+    await q(`UPDATE stage_queue SET status='removed' WHERE id=$1 AND channel_id=$2`, [queueId, channelId]);
+    stage.broadcastStage(channelId); return { ok: true };
   });
 }

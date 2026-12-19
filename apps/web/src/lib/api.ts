@@ -9,6 +9,8 @@ export interface Member { userId: string; username: string; avatarUrl?: string |
 export interface QueueItem { id: string; title: string; artist: string; duration_sec: number; source: string; source_ref: string; thumb_key: string | null; requested_by: string; requester?: string; position: number; status: string; started_at: string | null; start_offset_sec: number }
 export interface MusicPoll { queueId: string; title: string; requestedBy: string; initiatedBy: string; initiatorName: string; startedAt: string; endsAt: string; durationSec: number; skipVotes: number; retainVotes: number; votes: Record<string, string> }
 export interface MusicState { nowPlaying: (QueueItem & { positionSec: number; serverNow: string }) | null; queue: QueueItem[]; poll?: MusicPoll | null }
+export interface StageItem { id: string; title: string; source: string; source_ref: string; thumb_url: string | null; duration_sec: number; requested_by: string; requester?: string; position: number; status: string; started_at: string | null; start_offset_sec: number }
+export interface StageState { nowPlaying: (StageItem & { positionSec: number; serverNow: string }) | null; queue: StageItem[] }
 export interface Settings { micDeviceId?: string; speakerDeviceId?: string; micMutedByDefault?: boolean; outputVolume?: number; inputVolume?: number; accent?: string; compact?: boolean; reduceMotion?: boolean; soundNotifications?: boolean; desktopNotifications?: boolean; desktopNotificationMode?: "mentions" | "all"; messageNotifications?: boolean }
 export interface Notif { id: string; userId: string; actorId: string; actorUsername: string; type: string; channelId: string; channelName: string | null; messageId: string | null; preview: string; createdAt: string; readAt: string | null }
 
@@ -83,6 +85,10 @@ export const api = {
   reportDuration: (ch: string, qid: string, durationSec: number) => req(`/api/channels/${ch}/music/${qid}/duration`, { method: "POST", body: JSON.stringify({ durationSec }) }),
   startSkipVote: (ch: string) => req<{ poll: MusicPoll }>(`/api/channels/${ch}/music/vote/start`, { method: "POST", body: "{}" }),
   voteSkip: (ch: string, choice: "skip" | "retain") => req<{ poll: MusicPoll }>(`/api/channels/${ch}/music/vote`, { method: "POST", body: JSON.stringify({ choice }) }),
+  stage: (id: string) => req<StageState>(`/api/channels/${id}/stage`),
+  queueStage: (id: string, b: any) => req(`/api/channels/${id}/stage`, { method: "POST", body: JSON.stringify(b) }),
+  stageControl: (id: string, b: any) => req(`/api/channels/${id}/stage/control`, { method: "POST", body: JSON.stringify(b) }),
+  removeStage: (id: string, queueId: string) => req(`/api/channels/${id}/stage/${queueId}`, { method: "DELETE" }),
 };
 export const fmtSize = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 

@@ -4,6 +4,7 @@ import { getUserFromRequest } from "../lib/auth.js";
 import { userHasChannel } from "../lib/exp.js";
 import { q } from "../lib/db.js";
 import * as music from "../lib/music.js";
+import * as stage from "../lib/stage.js";
 import { createInvite, acceptDuel, declineDuel, cancelDuel, reportProgress, reportFinish, forfeitDuel, handleDisconnect, spectatableDuelsFor } from "../lib/duel.js";
 import { joinTournament, startTournamentNow, cancelTournament, reportTournamentProgress, reportTournamentFinish, forfeitTournament, handleTournamentDisconnect, cancelPendingForfeit, resendTournamentStart, resumeTournaments } from "../lib/tournament.js";
 import { createGame, placeBet, cancelGame, getGameStateForChannel, placeVote } from "../lib/colorGame.js";
@@ -47,6 +48,8 @@ export async function wsRoutes(app: FastifyInstance) {
             hub.send(conn, { type: "voice_peers", channelId: ch, peers: hub.voicePeers(ch) });
             const [now, queue] = await Promise.all([music.getPlaying(ch), music.getQueue(ch)]);
             hub.send(conn, { type: "music", channelId: ch, ...music.playbackState(now, queue) });
+            const [sNow, sQueue] = await Promise.all([stage.getPlaying(ch), stage.getQueue(ch)]);
+            hub.send(conn, { type: "stage", channelId: ch, ...stage.playbackState(sNow, sQueue) });
             q(`INSERT INTO system_events(channel_id,user_id,kind,payload) VALUES($1,$2,'channel_join','{}')`, [ch, conn.userId]).catch(() => {});
             hub.broadcastChannel(ch, { type: "notify", kind: "join", channelId: ch, userId: conn.userId, username: conn.username, text: `${conn.username} joined the channel` }, conn.userId);
 
@@ -96,6 +99,20 @@ export async function wsRoutes(app: FastifyInstance) {
           }
           case "voice_leave": hub.leaveVoice(conn); break;
           case "voice_state": hub.setVoiceState(conn, msg.muted, msg.deafened); break;
+          case "stage_join": {
+            const ch = String(msg.channelId ?? "");
+            if (!(await userHasChannel(conn.userId, ch))) { hub.send(conn, { type: "error", error: "Channel locked" }); break; }
+            const [now, queue] = await Promise.all([stage.getPlaying(ch), stage.getQueue(ch)]);
+            hub.send(conn, { type: "stage", channelId: ch, ...stage.playbackState(now, queue) });
+            break;
+          }
+          case "stage_control": {
+            const ch = String(msg.channelId ?? "");
+            if (!(await userHasChannel(conn.userId, ch))) { hub.send(conn, { type: "error", error: "Channel locked" }); break; }
+            const now = await stage.controlStage(ch, String(msg.action ?? ""), conn.userId, msg.seek_sec);
+            if (now) hub.broadcastChannel(ch, { type: "stage", channelId: ch, ...stage.playbackState(now, await stage.getQueue(ch)) });
+            break;
+          }
           case "signal": hub.signal(conn, String(msg.toUserId ?? ""), { kind: msg.kind, sdp: msg.sdp, candidate: msg.candidate }); break;
         }
       } catch (e: any) { hub.send(conn, { type: "error", error: e?.message ?? "error" }); }
