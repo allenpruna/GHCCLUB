@@ -158,6 +158,9 @@ export default function App() {
             const near = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 140 : true;
             if (!near) setUnread((n) => n + 1);
             if (settingsRef.current.soundNotifications !== false && document.hidden) blip();
+            if (settingsRef.current.desktopNotifications && settingsRef.current.desktopNotificationMode === "all" && document.hidden && m.userId !== meRef.current?.id) {
+              desktopNotify(m.username, m.content);
+            }
           }
           break;
         }
@@ -180,6 +183,9 @@ export default function App() {
             setNotifUnread((c) => c + 1);
             if (n.channelId !== activeIdRef.current || viewRef.current !== "chat") pushToast(`${n.actorUsername} mentioned you`, "notification");
             if (document.hidden && settingsRef.current.soundNotifications !== false) blip();
+            if (settingsRef.current.desktopNotifications && (settingsRef.current.desktopNotificationMode === "mentions" || settingsRef.current.desktopNotificationMode === "all") && document.hidden) {
+              desktopNotify(`${n.actorUsername} mentioned you`, n.preview);
+            }
           }
           break;
         }
@@ -451,6 +457,12 @@ export default function App() {
       const ctx = new AudioContext(); const o = ctx.createOscillator(); const g = ctx.createGain();
       o.frequency.value = 880; g.gain.value = 0.04; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.08);
     } catch {}
+  }
+
+  function desktopNotify(title: string, body: string) {
+    if (!("Notification" in window)) return;
+    if (Notification.permission !== "granted") return;
+    try { new Notification(title, { body: body.slice(0, 200), icon: "/favicon.ico" }); } catch {}
   }
 
   function selectChannel(c: Channel) {

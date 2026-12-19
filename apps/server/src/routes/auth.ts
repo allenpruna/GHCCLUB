@@ -117,7 +117,7 @@ export async function authRoutes(app: FastifyInstance) {
     const u = currentUser(req);
     const body = z.object({ settings: z.record(z.any()) }).safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: "Invalid settings" });
-    const allowed = ["micDeviceId","speakerDeviceId","micMutedByDefault","outputVolume","inputVolume","accent","compact","reduceMotion","soundNotifications","desktopNotifications","messageNotifications"];
+    const allowed = ["micDeviceId","speakerDeviceId","micMutedByDefault","outputVolume","inputVolume","accent","compact","reduceMotion","soundNotifications","desktopNotifications","desktopNotificationMode","messageNotifications"];
     const clean: Record<string, any> = {};
     for (const k of allowed) if (k in body.data.settings) clean[k] = body.data.settings[k];
     await q(`INSERT INTO user_settings(user_id,settings) VALUES($1,$2) ON CONFLICT(user_id)

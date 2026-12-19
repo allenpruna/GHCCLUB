@@ -9,7 +9,7 @@ export interface Member { userId: string; username: string; avatarUrl?: string |
 export interface QueueItem { id: string; title: string; artist: string; duration_sec: number; source: string; source_ref: string; thumb_key: string | null; requested_by: string; requester?: string; position: number; status: string; started_at: string | null; start_offset_sec: number }
 export interface MusicPoll { queueId: string; title: string; requestedBy: string; initiatedBy: string; initiatorName: string; startedAt: string; endsAt: string; durationSec: number; skipVotes: number; retainVotes: number; votes: Record<string, string> }
 export interface MusicState { nowPlaying: (QueueItem & { positionSec: number; serverNow: string }) | null; queue: QueueItem[]; poll?: MusicPoll | null }
-export interface Settings { micDeviceId?: string; speakerDeviceId?: string; micMutedByDefault?: boolean; outputVolume?: number; inputVolume?: number; accent?: string; compact?: boolean; reduceMotion?: boolean; soundNotifications?: boolean; desktopNotifications?: boolean; messageNotifications?: boolean }
+export interface Settings { micDeviceId?: string; speakerDeviceId?: string; micMutedByDefault?: boolean; outputVolume?: number; inputVolume?: number; accent?: string; compact?: boolean; reduceMotion?: boolean; soundNotifications?: boolean; desktopNotifications?: boolean; desktopNotificationMode?: "mentions" | "all"; messageNotifications?: boolean }
 export interface Notif { id: string; userId: string; actorId: string; actorUsername: string; type: string; channelId: string; channelName: string | null; messageId: string | null; preview: string; createdAt: string; readAt: string | null }
 
 async function req<T = any>(path: string, init?: RequestInit): Promise<T> {
