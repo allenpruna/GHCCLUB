@@ -148,7 +148,7 @@ export async function authRoutes(app: FastifyInstance) {
     const u = currentUser(req);
     if (u.role !== "creator") return reply.code(403).send({ error: "Forbidden" });
     const { rows } = await q(`SELECT id,username,role,exp,level,joined_at FROM users ORDER BY joined_at ASC`);
-    return { users: rows };
+    return { users: rows.map((r: any) => ({ ...r, class: classForExp(r.exp ?? 0) })) };
   });
   app.put("/api/admin/users/:id/role", { preHandler: requireAuth }, async (req, reply) => {
     const u = currentUser(req);

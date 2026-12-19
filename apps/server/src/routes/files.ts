@@ -78,7 +78,7 @@ export async function fileRoutes(app: FastifyInstance) {
     const online = new Set([...hub.conns.values()].map((c) => c.userId));
     const inVoiceByUser = new Map<string, string>();
     for (const c of hub.conns.values()) if (c.voiceChannel) inVoiceByUser.set(c.userId, c.voiceChannel);
-    return { users: rows.map((r: any) => ({ ...r, avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null, online: online.has(r.id), voiceChannel: inVoiceByUser.get(r.id) ?? null, isMe: r.id === u.id })) };
+    return { users: rows.map((r: any) => ({ ...r, avatarUrl: r.avatar_key ? `/api/avatars/${r.avatar_key}` : null, online: online.has(r.id), voiceChannel: inVoiceByUser.get(r.id) ?? null, isMe: r.id === u.id, class: classForExp(r.exp ?? 0) })) };
   });
 
   // Game EXP is watched via the experience ledger: every game settlement
