@@ -218,24 +218,24 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
                       {avatarErr && <div className="field-error">{avatarErr}</div>}
                     </div>
                   </div>
-                  <div style={{ marginTop: 16 }}>
+                  <div style={{ marginTop: 16, textAlign: "center" }}>
                     <div style={{ fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Username</div>
                     <div style={{ color: "var(--muted)" }}>{profile.user.username} · role: {profile.user.role}</div>
                   </div>
-                  <div style={{ marginTop: 16 }}>
+                  <div style={{ marginTop: 16, textAlign: "center" }}>
                     <div style={{ fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Password</div>
                     <div style={{ color: "var(--muted)" }}>Change via a member with admin access — self-service reset isn't offered for this private club.</div>
                   </div>
                   {me?.role === "creator" && (
                     <>
-                      <div style={{ marginTop: 16 }}>
+                      <div style={{ marginTop: 16, textAlign: "center" }}>
                         <div style={{ fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>Referral</div>
                         <div style={{ color: "var(--muted)", marginBottom: 6 }}>Anyone with this permanent link can sign up without the club passcode — just a username and password. The link never expires and can be used unlimited times.</div>
                         <button className="mini-btn primary" disabled={refBusy} onClick={() => void genReferral()}>{refBusy ? "Generating…" : "Generate referral link"}</button>
                       </div>
                       {refLink && (
-                        <div style={{ marginTop: 8 }}>
-                          <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 2 }}>
+                        <div style={{ marginTop: 8, textAlign: "center" }}>
+                          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "center", marginTop: 2 }}>
                             <input readOnly value={refLink} onFocus={(e) => e.currentTarget.select()} style={{ flex: 1, minWidth: 0, background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", padding: "8px 10px", fontSize: 13 }} aria-label="Referral link" />
                             <button className="mini-btn" onClick={() => void copyRefLink()}>{refCopied ? "Copied ✓" : "Copy"}</button>
                           </div>
@@ -244,7 +244,7 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
                       )}
                     </>
                   )}
-                  <div style={{ marginTop: 16 }}><button className="mini-btn danger" onClick={onLogout}>Log out</button></div>
+                  <div style={{ marginTop: 24, textAlign: "center" }}><button className="mini-btn danger" onClick={onLogout} style={{ fontSize: 15, padding: "10px 24px" }}>LOG OUT</button></div>
                 </>
               ) : (
                 <div style={{ color: "var(--muted)", textAlign: "center", padding: 20 }}>Loading profile…</div>
