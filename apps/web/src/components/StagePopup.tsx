@@ -7,13 +7,16 @@ declare global {
 
 /** Stage / movie popup: everyone in the channel watches the same video in
  *  sync, driven by the server clock (started_at + start_offset_sec).
- *  Opens as a centered overlay; closes via the × button or Escape. */
+ *  Opening and viewing is free; queueing or starting playback costs 50 EXP. */
 export default function StagePopup({ open, channelId, me, onClose }: {
   open: boolean; channelId: string; me: any; onClose: () => void;
 }) {
   const [state, setState] = useState<StageState | null>(null);
   const [urlInput, setUrlInput] = useState("");
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState("");           // inline invalid-link message under the input
+  const [linkErr, setLinkErr] = useState("");   // modal popup: invalid link
+  const [confirmType, setConfirmType] = useState<"queue" | "play" | null>(null);
+  const [pendingUrl, setPendingUrl] = useState("");   // url waiting to be queued after confirm
   const ytHostRef = useRef<HTMLDivElement>(null);
   const ytPlayerRef = useRef<any>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -22,7 +25,6 @@ export default function StagePopup({ open, channelId, me, onClose }: {
   const resumeAtRef = useRef(0);
   const cancelledRef = useRef(false);
 
-  // Fetch stage state when opened / on WS updates (parent passes a fresh state).
   useEffect(() => {
     if (!open) { setState(null); return; }
     api.stage(channelId).then(setState).catch(() => {});
@@ -47,7 +49,6 @@ export default function StagePopup({ open, channelId, me, onClose }: {
     } catch { return null; }
   }, []);
 
-  // Sync playback to server clock whenever state changes.
   useEffect(() => {
     const item = state?.nowPlaying;
     if (!item) { videoRef.current?.pause(); ytPlayerRef.current?.stopVideo?.(); loadedForRef.current = null; return; }
@@ -66,10 +67,7 @@ export default function StagePopup({ open, channelId, me, onClose }: {
             width: "100%", height: "100%", videoId: item.source_ref,
             playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0 },
             events: {
-              onReady: (e: any) => {
-                const cur = state?.nowPlaying;
-                if (cur?.source === "youtube") { syncYt(e.target, cur); }
-              },
+              onReady: (e: any) => { const cur = state?.nowPlaying; if (cur?.source === "youtube") syncYt(e.target, cur); },
               onStateChange: (e: any) => {
                 const cur = state?.nowPlaying;
                 if (cur?.source !== "youtube") return;
@@ -89,7 +87,6 @@ export default function StagePopup({ open, channelId, me, onClose }: {
       }).catch((e: any) => setErr(e?.message ?? "YouTube player failed to load"));
       return;
     }
-    // Direct video file / URL.
     ytPlayerRef.current?.stopVideo?.();
     const video = videoRef.current; if (!video) return;
     (async () => {
@@ -121,24 +118,50 @@ export default function StagePopup({ open, channelId, me, onClose }: {
     } catch {}
   }
 
-  async function addItem() {
-    setErr("");
-    const raw = urlInput.trim();
-    if (!raw) return;
-    const vid = videoIdFromUrl(raw);
-    if (vid) {
-      await api.queueStage(channelId, { title: "YouTube video", source: "youtube", source_ref: vid, thumb_url: null, duration_sec: 0 });
-      setUrlInput("");
-      return;
-    }
-    // Treat as direct URL.
-    await api.queueStage(channelId, { title: raw, source: "direct", source_ref: raw, thumb_url: null, duration_sec: 0 });
-    setUrlInput("");
+  /** Validate a pasted link. Returns { source, source_ref } or null if invalid. */
+  function validateLink(raw: string): { source: "youtube" | "direct"; source_ref: string; title: string } | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const vid = videoIdFromUrl(trimmed);
+    if (vid) return { source: "youtube", source_ref: vid, title: "YouTube video" };
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol === "http:" || u.protocol === "https:") {
+        return { source: "direct", source_ref: trimmed, title: u.pathname.split("/").pop() || trimmed };
+      }
+    } catch {}
+    return null;
   }
 
-  async function control(action: string, seekSec?: number) {
-    try { await api.stageControl(channelId, { action, seek_sec: seekSec }); }
-    catch (e: any) { setErr(e?.message ?? "Control failed"); }
+  async function handleAddUrl() {
+    setErr(""); setLinkErr("");
+    const v = validateLink(urlInput);
+    if (!v) { setLinkErr("Invalid link. Paste a valid YouTube or direct video URL."); return; }
+    setPendingUrl(v.source_ref);
+    setConfirmType("queue");
+  }
+
+  async function doQueue() {
+    if (!pendingUrl) return;
+    const v = validateLink(pendingUrl);
+    if (!v) { setConfirmType(null); setPendingUrl(""); return; }
+    try {
+      await api.queueStage(channelId, { title: v.title, source: v.source, source_ref: v.source_ref, thumb_url: null, duration_sec: 0 });
+    } catch (e: any) {
+      setErr(e?.message ?? "Could not queue video.");
+    }
+    setConfirmType(null); setPendingUrl(""); setUrlInput("");
+  }
+
+  async function doPlay() {
+    try { await api.stageControl(channelId, { action: "play", seek_sec: undefined }); }
+    catch (e: any) { setErr(e?.message ?? "Could not start playback."); }
+    setConfirmType(null);
+  }
+
+  function control(action: string, seekSec?: number) {
+    if (action === "play") { setConfirmType("play"); return; }
+    api.stageControl(channelId, { action, seek_sec: seekSec }).catch((e: any) => setErr(e?.message ?? "Control failed"));
   }
 
   if (!open) return null;
@@ -146,56 +169,99 @@ export default function StagePopup({ open, channelId, me, onClose }: {
   const np = state?.nowPlaying;
   const isStaff = ["creator","admin","moderator","hunter"].includes(me?.role ?? "");
   const canControl = isStaff || (np ? np.requested_by === me.id : false);
+  const meExp = me?.exp ?? 0;
+  const canAfford = meExp >= 50;
 
-  return (
-    <div className="overlay stage-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true" aria-label="Stage">
-      <div className="modal wide stage-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <h2>Stage <span style={{ fontSize: 14, fontWeight: 400, color: "var(--muted)", marginLeft: 6 }}>{channelId}</span></h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
+  const modalContent = (
+    <div className="modal wide stage-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <h2>Stage <span style={{ fontSize: 14, fontWeight: 400, color: "var(--muted)", marginLeft: 6 }}>{channelId}</span></h2>
+        <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
+      </div>
+      <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: 10, height: "64vh", overflow: "hidden" }}>
+        <div style={{ flex: 1, minHeight: 0, background: "#000", borderRadius: 10, overflow: "hidden", position: "relative" }}>
+          {np?.source === "youtube" && (
+            <div ref={ytHostRef} style={{ width: "100%", height: "100%" }} />
+          )}
+          {np && np.source !== "youtube" && (
+            <video ref={videoRef} autoPlay playsInline style={{ width: "100%", height: "100%", display: "block" }} />
+          )}
+          {!np && (
+            <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
+              <span style={{ fontSize: 40, marginBottom: 8 }}>🎬</span>
+              <div>Nothing playing yet. Add a YouTube link or video URL to start the stage.</div>
+            </div>
+          )}
+          {err && <div style={{ position: "absolute", bottom: 10, left: 10, right: 10, color: "#ff8a8a", fontSize: 12, background: "rgba(0,0,0,.6)", padding: "6px 10px", borderRadius: 6, textAlign: "center" }}>{err}</div>}
         </div>
-        <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: 10, height: "64vh", overflow: "hidden" }}>
-          <div style={{ flex: 1, minHeight: 0, background: "#000", borderRadius: 10, overflow: "hidden", position: "relative" }}>
-            {np?.source === "youtube" && (
-              <div ref={ytHostRef} style={{ width: "100%", height: "100%" }} />
-            )}
-            {np && np.source !== "youtube" && (
-              <video ref={videoRef} autoPlay playsInline style={{ width: "100%", height: "100%", display: "block" }} />
-            )}
-            {!np && (
-              <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
-                <span style={{ fontSize: 40, marginBottom: 8 }}>🎬</span>
-                <div>Nothing playing yet. Add a YouTube link or video URL to start the stage.</div>
-              </div>
-            )}
-            {err && <div style={{ position: "absolute", bottom: 10, left: 10, right: 10, color: "#ff8a8a", fontSize: 12, background: "rgba(0,0,0,.6)", padding: "6px 10px", borderRadius: 6, textAlign: "center" }}>{err}</div>}
+        <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "0 10px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+            <button className="mini-btn" disabled={!np || !canControl || !canAfford} onClick={() => control("play")}>
+              {np?.started_at ? "⏸ Pause" : "▶ Play (50 EXP)"}
+            </button>
+            <button className="mini-btn" disabled={!np || !canControl || !canAfford} onClick={() => control("skip")}>⏭ Skip</button>
+            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{np ? `${Math.floor((posRef.current || 0) / 60)}:${String(Math.floor((posRef.current || 0) % 60)).padStart(2,"0")} / ${Math.floor(np.duration_sec || 0)}` : "0:00 / 0:00"}</span>
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "0 10px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
-              <button className="mini-btn" disabled={!np || !canControl} onClick={() => np?.started_at ? control("pause") : control("play")}>
-                {np?.started_at ? "⏸ Pause" : "▶ Play"}
-              </button>
-              <button className="mini-btn" disabled={!np || !canControl} onClick={() => control("skip")}>⏭ Skip</button>
-              <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{np ? `${Math.floor((posRef.current || 0) / 60)}:${String(Math.floor((posRef.current || 0) % 60)).padStart(2,"0")} / ${Math.floor(np.duration_sec || 0)}` : "0:00 / 0:00"}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAddUrl()} placeholder="YouTube or video URL…" style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--panel)", color: "var(--text)", fontSize: 13 }} />
+            <button className="mini-btn primary" onClick={handleAddUrl} disabled={!urlInput.trim()}>Add</button>
+          </div>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "0 10px", overflowY: "auto", maxHeight: "40vh" }}>
+          <div style={{ fontWeight: 600, fontSize: 12.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em" }}>Queue ({state?.queue.length ?? 0})</div>
+          {(state?.queue ?? []).map((item) => (
+            <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 13 }}>
+              <span style={{ fontSize: 10, color: "var(--muted)", fontWeight: 700 }}>{item.position}</span>
+              <span style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>{item.title}</span>
+              <span style={{ fontSize: 11, color: "var(--muted)" }}>{item.requester ?? "—"}</span>
+              <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => void api.removeStage(channelId, item.id).catch(() => {})} disabled={!isStaff && item.requested_by !== me.id} title="Remove">✕</button>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addItem()} placeholder="YouTube or video URL…" style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--panel)", color: "var(--text)", fontSize: 13 }} />
-              <button className="mini-btn primary" onClick={addItem} disabled={!urlInput.trim()}>Add</button>
-            </div>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "0 10px", overflowY: "auto", maxHeight: "40vh" }}>
-            <div style={{ fontWeight: 600, fontSize: 12.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em" }}>Queue ({state?.queue.length ?? 0})</div>
-            {(state?.queue ?? []).map((item) => (
-              <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 13 }}>
-                <span style={{ fontSize: 10, color: "var(--muted)", fontWeight: 700 }}>{item.position}</span>
-                <span style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>{item.title}</span>
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>{item.requester ?? "—"}</span>
-                <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => void api.removeStage(channelId, item.id).catch(() => {})} disabled={!isStaff && item.requested_by !== me.id} title="Remove">✕</button>
-              </div>
-            ))}
-          </div>
+          ))}
+        </div>
+        <div style={{ fontSize: 12, color: "var(--muted)", padding: "0 10px 6px", textAlign: "center" }}>
+          Opening and viewing the stage is free. Queueing or starting playback costs <b>50 EXP</b>. You have {meExp} EXP.
         </div>
       </div>
     </div>
+  );
+
+  const invalidPopup = linkErr ? (
+    <div className="overlay stage-overlay" onClick={() => setLinkErr("")}>
+      <div className="modal" style={{ width: "90vw", maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head" style={{ justifyContent: "center" }}><h2>Invalid link</h2></div>
+        <div className="modal-body" style={{ padding: 20, textAlign: "center" }}>
+          <p style={{ margin: 0, color: "var(--text)" }}>{linkErr}</p>
+        </div>
+        <div style={{ padding: 12, display: "flex", justifyContent: "flex-end" }}>
+          <button className="mini-btn" onClick={() => setLinkErr("")}>OK</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  const confirmPopup = confirmType ? (
+    <div className="overlay stage-overlay" onClick={() => setConfirmType(null)}>
+      <div className="modal" style={{ width: "90vw", maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head" style={{ justifyContent: "center" }}><h2>Confirm</h2></div>
+        <div className="modal-body" style={{ padding: 20, textAlign: "center" }}>
+          <p style={{ margin: "0 0 10px", color: "var(--text)" }}>
+            {confirmType === "queue" ? "Queueing this video will consume <b>50 EXP</b>." : "Starting playback will consume <b>50 EXP</b>."}
+          </p>
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>You have <b>{meExp} EXP</b>. Continue?</p>
+        </div>
+        <div style={{ padding: 10, display: "flex", gap: 10, justifyContent: "center" }}>
+          <button className="mini-btn" onClick={() => setConfirmType(null)}>No</button>
+          <button className="mini-btn primary" disabled={!canAfford} onClick={confirmType === "queue" ? doQueue : doPlay}>Yes</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <>
+      {modalContent}
+      {invalidPopup}
+      {confirmPopup}
+    </>
   );
 }

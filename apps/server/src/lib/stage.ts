@@ -33,6 +33,13 @@ export function broadcastStage(channelId: string) {
   Promise.all([getPlaying(channelId), getQueue(channelId)]).then(([now, queue]) =>
     hub.broadcastChannel(channelId, { type: "stage", channelId, ...playbackState(now, queue) })).catch(() => {});
 }
+/** Deduct EXP from a user. Returns remaining exp, or null if insufficient. */
+export async function deductExp(userId: string, amount: number): Promise<number | null> {
+  const { rows } = await q<{ exp: number }>(
+    `UPDATE users SET exp = GREATEST(exp - $2, 0), updated_at = now() WHERE id = $1 AND exp >= $2 RETURNING exp`,
+    [userId, amount]);
+  return rows[0]?.exp ?? null;
+}
 export async function addToQueue(channelId: string, title: string, source: string, sourceRef: string, thumbUrl: string | null, durationSec: number, requestedBy: string) {
   const pos = (await q<{ n: number }>(`SELECT coalesce(max(position),0)+1 AS n FROM stage_queue WHERE channel_id=$1`, [channelId])).rows[0].n;
   const { rows } = await q<StageItem>(
@@ -52,10 +59,14 @@ export async function startNext(channelId: string): Promise<StageItem | null> {
   return { ...next, status: "playing", started_at: new Date().toISOString() };
 }
 /** Control the stage: play | pause | skip | seek. Staff (or requester) may control. */
-export async function controlStage(channelId: string, action: string, userId: string, seekSec?: number) {
+export async function controlStage(channelId: string, action: string, userId: string, seekSec?: number, costExp = false) {
   const now = await getPlaying(channelId);
   if (action === "play") {
     if (now && now.started_at) return now; // already playing
+    if (costExp) {
+      const remaining = await deductExp(userId, 50);
+      if (remaining === null) throw new Error("Not enough EXP to play (50 required)");
+    }
     if (now && !now.started_at) {
       // resume in place
       await q(`UPDATE stage_queue SET started_at=now() WHERE id=$1`, [now.id]);

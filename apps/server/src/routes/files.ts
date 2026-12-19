@@ -338,6 +338,8 @@ export async function stageRoutes(app: FastifyInstance) {
     if (!(await channelGuard(req, reply, channelId))) return;
     const b = z.object({ title: z.string().min(1), source: z.enum(["youtube","direct"]), source_ref: z.string().min(1), thumb_url: z.string().optional().nullable(), duration_sec: z.number().min(0).optional() }).safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "Invalid stage item" });
+    const remaining = await stage.deductExp(u.id, 50);
+    if (remaining === null) return reply.code(403).send({ error: "Not enough EXP to queue (50 required)" });
     const item = await stage.addToQueue(channelId, b.data.title, b.data.source, b.data.source_ref, b.data.thumb_url ?? null, b.data.duration_sec ?? 0, u.id);
     return { item };
   });
@@ -348,7 +350,7 @@ export async function stageRoutes(app: FastifyInstance) {
     if (!(await channelGuard(req, reply, channelId))) return;
     const b = z.object({ action: z.enum(["play","pause","skip","seek"]), seek_sec: z.number().min(0).optional() }).safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "Invalid control" });
-    const now = await stage.controlStage(channelId, b.data.action, u.id, b.data.seek_sec);
+    const now = await stage.controlStage(channelId, b.data.action, u.id, b.data.seek_sec, b.data.action === "play");
     return { now };
   });
 
