@@ -70,9 +70,8 @@ export default function ProfilePopup({ open, user, me, onClose }: {
   if (!open) return null;
 
   return (
-    <>
-      <div className="overlay" onClick={onClose} />
-      <div className="modal" style={{ maxWidth: 560, width: "92vw" }} onClick={(e) => e.stopPropagation()}>
+    <div className="overlay" onClick={onClose}>
+        <div className="modal" style={{ maxWidth: 560, width: "92vw" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px 0" }}>
           <h2 style={{ margin: 0, fontSize: 20 }}>{user.username}</h2>
           <button className="mini-btn" onClick={onClose}>Close</button>
@@ -198,6 +197,6 @@ export default function ProfilePopup({ open, user, me, onClose }: {
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }
