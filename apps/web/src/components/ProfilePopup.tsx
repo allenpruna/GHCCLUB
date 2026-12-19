@@ -74,10 +74,6 @@ export default function ProfilePopup({ open, user, me, onClose }: {
   return (
     <div className="overlay" onClick={onClose}>
         <div className="modal" style={{ maxWidth: 560, width: "92vw" }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ padding: "16px 20px 0", display: "flex", justifyContent: "flex-end" }}>
-          <button className="mini-btn" onClick={onClose}>Close</button>
-        </div>
-
         {/* Cover image */}
         <div style={{ position: "relative", width: "100%", aspectRatio: "16/9", minHeight: 200, background: "#11181f", overflow: "hidden" }}>
           {coverUrl && (
