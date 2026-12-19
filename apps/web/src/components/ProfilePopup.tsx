@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type User } from "../lib/api";
 import Avatar from "./Avatar";
 
@@ -6,6 +6,7 @@ export default function ProfilePopup({ open, user, me, onClose }: {
   open: boolean; user: User; me: any; onClose: () => void;
 }) {
   const isOwner = me?.id === user.id;
+  const [profile, setProfile] = useState<User>(user);
   const [bio, setBio] = useState(user.bio ?? "");
   const [socialLinks, setSocialLinks] = useState(user.socialLinks ?? {});
   const [saving, setSaving] = useState(false);
@@ -15,16 +16,35 @@ export default function ProfilePopup({ open, user, me, onClose }: {
   const [dirty, setDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
 
-  const coverUrl = user.coverImage;
-  const avatarUrl = user.avatarUrl;
+  useEffect(() => {
+    if (open) {
+      setProfile(user);
+      setBio(user.bio ?? "");
+      setSocialLinks(user.socialLinks ?? {});
+      setDirty(false);
+    }
+  }, [open, user]);
+
+  const coverUrl = profile.coverImage;
+  const avatarUrl = profile.avatarUrl;
 
   const hasUnsaved = dirty;
+
+  async function refreshProfile() {
+    try {
+      const d = await api.profile();
+      setProfile(d.user);
+      setBio(d.user.bio ?? "");
+      setSocialLinks(d.user.socialLinks ?? {});
+      setDirty(false);
+    } catch {}
+  }
 
   async function saveProfile() {
     setErr(""); setSaving(true);
     try {
       await api.updateProfile({ bio: bio || null, socialLinks: Object.keys(socialLinks).length ? socialLinks : null });
-      setDirty(false);
+      await refreshProfile();
     } catch (e: any) { setErr(e?.message ?? "Could not save profile"); }
     finally { setSaving(false); }
   }
@@ -35,13 +55,19 @@ export default function ProfilePopup({ open, user, me, onClose }: {
     if (!f) return;
     if (!f.type.startsWith("image/")) { setErr("Please choose an image file."); return; }
     setCoverBusy(true); setErr("");
-    try { await api.uploadCover(f); } catch (e: any) { setErr(e?.message ?? "Cover upload failed"); }
+    try {
+      const r = await api.uploadCover(f);
+      setProfile(prev => ({ ...prev, coverImage: r.coverUrl }));
+    } catch (e: any) { setErr(e?.message ?? "Cover upload failed"); }
     finally { setCoverBusy(false); input.value = ""; }
   }
 
   async function removeCover() {
     setCoverBusy(true); setErr("");
-    try { await api.deleteCover(); } catch (e: any) { setErr(e?.message ?? "Could not remove cover"); }
+    try {
+      await api.deleteCover();
+      setProfile(prev => ({ ...prev, coverImage: null }));
+    } catch (e: any) { setErr(e?.message ?? "Could not remove cover"); }
     finally { setCoverBusy(false); }
   }
 
@@ -51,13 +77,19 @@ export default function ProfilePopup({ open, user, me, onClose }: {
     if (!f) return;
     if (!f.type.startsWith("image/")) { setErr("Please choose an image file."); return; }
     setAvatarBusy(true); setErr("");
-    try { await api.uploadAvatar(f); } catch (e: any) { setErr(e?.message ?? "Avatar upload failed"); }
+    try {
+      const r = await api.uploadAvatar(f);
+      setProfile(prev => ({ ...prev, avatarUrl: r.avatarUrl }));
+    } catch (e: any) { setErr(e?.message ?? "Avatar upload failed"); }
     finally { setAvatarBusy(false); input.value = ""; }
   }
 
   async function removeAvatar() {
     setAvatarBusy(true); setErr("");
-    try { await api.deleteAvatar(); } catch (e: any) { setErr(e?.message ?? "Could not remove avatar"); }
+    try {
+      await api.deleteAvatar();
+      setProfile(prev => ({ ...prev, avatarUrl: null }));
+    } catch (e: any) { setErr(e?.message ?? "Could not remove avatar"); }
     finally { setAvatarBusy(false); }
   }
 
@@ -69,9 +101,9 @@ export default function ProfilePopup({ open, user, me, onClose }: {
   function proceedClose() { setConfirmClose(false); onClose(); }
 
   const classColors: Record<string, string> = { class_d: "#9ca3af", class_c: "#3b82f6", class_b: "#8b5cf6", class_a: "#ef4444", class_s: "#f59e0b" };
-  const nameColor = classColors[user.class ?? "class_d"] ?? "var(--text)";
+  const nameColor = classColors[profile.class ?? "class_d"] ?? "var(--text)";
   const roleColors: Record<string, string> = { creator: "#f59e0b", admin: "#ef4444", moderator: "#3b82f6" };
-  const roleColor = roleColors[user.role] ?? "var(--muted)";
+  const roleColor = roleColors[profile.role] ?? "var(--muted)";
 
   const socialFields = [
     { key: "facebook", label: "Facebook", placeholder: "https://facebook.com/yourname" },
@@ -110,7 +142,7 @@ export default function ProfilePopup({ open, user, me, onClose }: {
         <div style={{ padding: "0 20px 20px", marginTop: -44 }}>
           <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}>
             <div style={{ position: "relative", flexShrink: 0 }}>
-              <Avatar username={user.username} avatarUrl={avatarUrl} presence="online" rank={user.class} size={96} />
+              <Avatar username={profile.username} avatarUrl={avatarUrl} presence="online" rank={profile.class} size={96} />
               {isOwner && !avatarBusy && (
                 <button style={{ position: "absolute", top: -6, right: -6, background: "#fff", border: "none", borderRadius: 20, padding: 4, fontSize: 14, cursor: "pointer", lineHeight: 1 }} onClick={() => document.getElementById("profile-avatar-input")?.click()}>📷</button>
               )}
@@ -122,20 +154,20 @@ export default function ProfilePopup({ open, user, me, onClose }: {
           </div>
 
           <div style={{ marginTop: 12, textAlign: "center" }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: nameColor, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>{user.username}</span>
+            <span style={{ fontSize: 14, fontWeight: 600, color: nameColor, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>{profile.username}</span>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 4, color: "var(--muted)", fontSize: 12 }}>
-              <span>Lv {user.level}</span>
+              <span>Lv {profile.level}</span>
               <span>·</span>
-              <span>{(user.exp ?? 0).toLocaleString()} EXP</span>
-              {user.class && <span>· {user.class.replace("class_", "").toUpperCase()}</span>}
+              <span>{(profile.exp ?? 0).toLocaleString()} EXP</span>
+              {profile.class && <span>· {profile.class.replace("class_", "").toUpperCase()}</span>}
             </div>
-            {user.joinedAt && (
-              <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 2 }}>Joined {new Date(user.joinedAt).toLocaleDateString()}</div>
+            {profile.joinedAt && (
+              <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 2 }}>Joined {new Date(profile.joinedAt).toLocaleDateString()}</div>
             )}
             {/* Role badge centered under avatar */}
             <div style={{ marginTop: 10, width: "100%", display: "flex", justifyContent: "center" }}>
               <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: roleColor, padding: "2px 8px", borderRadius: 10, border: `1px solid ${roleColor}` }}>
-                {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
+                {profile.role.charAt(0).toUpperCase() + profile.role.slice(1)}
               </span>
             </div>
           </div>
