@@ -163,9 +163,9 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
       const u = new URL(item.source_ref);
       const parts = u.pathname.split("/").filter(Boolean);
       if (parts[0] === "videos") {
-        return `https://player.twitch.tv/?video=${parts[1]}&parent=${host}`;
+        return `https://player.twitch.tv/?video=${parts[1]}&parent=${host}&muted=true&autoplay=true`;
       }
-      return `https://player.twitch.tv/?channel=${parts[0]}&parent=${host}`;
+      return `https://player.twitch.tv/?channel=${parts[0]}&parent=${host}&muted=true&autoplay=true`;
     }
     return item.source_ref;
   }
