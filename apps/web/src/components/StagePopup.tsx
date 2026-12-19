@@ -209,26 +209,26 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
           <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
         </div>
 
-        {/* Top-right: Stage label */}
-        <div style={{ position: "absolute", top: 10, right: 10, zIndex: 5, fontWeight: 700, fontSize: 14, color: "var(--text)" }}>
+        {/* Top-left: Stage label */}
+        <div style={{ position: "absolute", top: 10, left: 10, zIndex: 5, fontWeight: 700, fontSize: 14, color: "var(--text)" }}>
           Stage
         </div>
 
-        {/* Bottom-right: transparent controls + queue container */}
+        {/* Top-right: minimize + close buttons */}
+        <div style={{ position: "absolute", top: 10, right: 10, display: "flex", gap: 6, zIndex: 5 }}>
+          <button className="icon-btn" onClick={onMinimize} aria-label="Minimize stage">─</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
+        </div>
+
+        {/* Bottom-left: volume control */}
+        <div style={{ position: "absolute", bottom: 12, left: 12, zIndex: 5, display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.35)", borderRadius: 8, padding: "6px 10px" }}>
+          <span style={{ fontSize: 11, color: "var(--muted)" }}>Vol</span>
+          <input type="range" min={0} max={100} step={1} defaultValue={70} style={{ width: 110 }} />
+          <button className="icon-btn" aria-label="Mute volume">🔊</button>
+        </div>
+
+        {/* Bottom-right: scrollable queue container + queue controls */}
         <div style={{ position: "absolute", bottom: 0, right: 0, width: "42vw", height: "60vh", maxWidth: "42vw", maxHeight: "60vh", zIndex: 5, background: "rgba(0,0,0,.35)", borderRadius: "12px 0 0 12px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderBottom: "1px solid rgba(255,255,255,.12)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
-              <button className="mini-btn" disabled={!np || !canControl || !canAfford} onClick={() => control("play")}>
-                {np?.started_at ? "⏸ Pause" : "▶ Play (50 EXP)"}
-              </button>
-              <button className="mini-btn" disabled={!np || !canControl || !canAfford} onClick={() => control("skip")}>⏭ Skip</button>
-              <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{np ? `${Math.floor((posRef.current || 0) / 60)}:${String(Math.floor((posRef.current || 0) % 60)).padStart(2,"0")} / ${Math.floor(np.duration_sec || 0)}` : "0:00 / 0:00"}</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAddUrl()} placeholder="YouTube or video URL…" style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13 }} />
-              <button className="mini-btn primary" onClick={handleAddUrl} disabled={!urlInput.trim()}>Add</button>
-            </div>
-          </div>
           <div style={{ overflowY: "auto", flex: 1, padding: "10px 12px" }}>
             <div style={{ fontWeight: 600, fontSize: 12.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 8 }}>Queue ({state?.queue.length ?? 0})</div>
             {(state?.queue ?? []).map((item) => (
@@ -240,8 +240,12 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
               </div>
             ))}
           </div>
-          <div style={{ fontSize: 11, color: "var(--muted)", padding: "8px 12px", textAlign: "center" }}>
-            Queueing or starting playback costs <b>50 EXP</b>. You have {meExp} EXP.
+          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderTop: "1px solid rgba(255,255,255,.12)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAddUrl()} placeholder="YouTube or video URL…" style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13 }} />
+              <button className="mini-btn primary" onClick={handleAddUrl} disabled={!urlInput.trim()}>Add</button>
+            </div>
+            <button className="mini-btn" disabled={!np || !canControl || !canAfford} onClick={() => control("skip")}>⏭ Skip</button>
           </div>
         </div>
       </div>
