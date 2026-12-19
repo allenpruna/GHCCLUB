@@ -228,7 +228,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
         </div>
 
         {/* Bottom-right: scrollable queue container + queue controls */}
-        <div style={{ position: "absolute", bottom: 0, right: 0, width: "42vw", height: "60vh", maxWidth: "42vw", maxHeight: "60vh", zIndex: 5, background: "rgba(0,0,0,.35)", borderRadius: "12px 0 0 12px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+        <div style={{ position: "absolute", bottom: 0, right: 0, width: "42vw", maxWidth: "42vw", zIndex: 5, background: "rgba(0,0,0,.35)", borderRadius: "12px 0 0 12px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
           <div style={{ overflowY: "auto", flex: 1, padding: "8px 10px" }}>
             <div style={{ fontWeight: 600, fontSize: 12.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>Queue ({state?.queue.length ?? 0})</div>
             {(state?.queue ?? []).map((item) => (
