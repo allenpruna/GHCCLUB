@@ -26,6 +26,7 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
   const loadedForRef = useRef<string | null>(null);
   const resumeAtRef = useRef(0);
   const cancelledRef = useRef(false);
+  const [volume, setVolume] = useState(70);
 
   useEffect(() => {
     if (!open) { setState(null); return; }
@@ -74,7 +75,7 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
               onStateChange: (e: any) => {
                 const cur = state?.nowPlaying;
                 if (cur?.source !== "youtube") return;
-                if (e.data === 0) { /* ended — server advances queue */ }
+                if (e.data === 0) { api.stageAdvance(channelId).catch(() => {}); }
                 else if (e.data === 2 && cur.started_at) {
                   const nowMs = Date.now();
                   if (nowMs - resumeAtRef.current > 1500) {
@@ -99,6 +100,7 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
         try { video.src = item.source_ref; } catch { video.removeAttribute("src"); }
       }
       video.muted = false;
+      video.onended = () => { api.stageAdvance(channelId).catch(() => {}); };
       if (item.started_at) { try { video.currentTime = posRef.current; video.play(); } catch {} }
       else { try { video.pause(); } catch {} }
     })();
@@ -121,6 +123,11 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
       player.hideControls?.();
     } catch {}
   }
+
+  useEffect(() => {
+    if (ytPlayerRef.current?.setVolume) ytPlayerRef.current.setVolume(volume);
+    if (videoRef.current) videoRef.current.volume = volume / 100;
+  }, [volume]);
 
   /** Validate a pasted link. Returns { source, source_ref } or null if invalid. */
   function validateLink(raw: string): { source: "youtube" | "direct"; source_ref: string; title: string } | null {
@@ -220,8 +227,8 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
         {/* Bottom-left: volume control */}
         <div style={{ position: "absolute", bottom: 12, left: 12, zIndex: 5, display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.35)", borderRadius: 8, padding: "6px 10px" }}>
           <span style={{ fontSize: 11, color: "var(--muted)" }}>Vol</span>
-          <input type="range" min={0} max={100} step={1} defaultValue={70} style={{ width: 110 }} />
-          <button className="icon-btn" aria-label="Mute volume">🔊</button>
+          <input type="range" min={0} max={100} step={1} value={volume} onChange={(e) => setVolume(parseInt(e.target.value, 10))} style={{ width: 110 }} />
+          <span style={{ fontSize: 11, color: "var(--text)", fontWeight: 600, minWidth: 20, textAlign: "right" }}>{volume}%</span>
         </div>
 
         {/* Bottom-right: scrollable queue container + queue controls */}

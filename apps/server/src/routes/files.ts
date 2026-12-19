@@ -354,6 +354,16 @@ export async function stageRoutes(app: FastifyInstance) {
     return { now };
   });
 
+  app.post("/api/channels/:id/stage/advance", { preHandler: requireAuth }, async (req, reply) => {
+    const { id: channelId } = req.params as any;
+    const u = currentUser(req);
+    if (!(await channelGuard(req, reply, channelId))) return;
+    await stage.advanceIfEnded(channelId);
+    const next = await stage.startNext(channelId);
+    await stage.broadcastStage(channelId);
+    return { next };
+  });
+
   app.delete("/api/channels/:id/stage/:queueId", { preHandler: requireAuth }, async (req, reply) => {
     const { id: channelId, queueId } = req.params as any;
     const u = currentUser(req);
