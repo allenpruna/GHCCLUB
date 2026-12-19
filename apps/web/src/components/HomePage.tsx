@@ -69,6 +69,9 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
   const currentClass = [...sorted].reverse().find((c) => c.unlocked);
   const nextClass = sorted.find((c) => !c.unlocked);
   const levelPct = Math.round(((me as any).levelProgress ?? 0) * 100);
+  const rankColors: Record<string, string> = { class_d: "#9ca3af", class_c: "#3b82f6", class_b: "#8b5cf6", class_a: "#ef4444", class_s: "#f59e0b" };
+  const rankColor = rankColors[me.class ?? "class_d"];
+  const rankLetter = (me.class ?? "class_d").replace("class_", "").toUpperCase();
 
   return (
     <div className="home-shell">
@@ -122,15 +125,20 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
       </header>
 
       <div className="home-scroll">
-        <section className="home-hero">
-          <h2>Welcome back, <span style={{ color: "var(--accent)" }}>{me.username}</span>.</h2>
-          <p>Choose a classroom to step into. You start in Class D — higher classes unlock as you earn EXP, and once unlocked they're yours for good.</p>
-          <div className="home-stats">
-            <div className="stat-box"><span className="stat-label">Current class</span><b>{currentClass?.display_name ?? "—"}</b></div>
-            <div className="stat-box"><span className="stat-label">Level</span><b>{me.level}</b>
-              <span className="expbar" style={{ marginTop: 6 }}><i style={{ width: `${levelPct}%` }} /></span></div>
-            <div className="stat-box"><span className="stat-label">Experience</span><b>{me.exp} EXP</b>
-              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{nextClass ? `${nextClass.required_exp - me.exp} to ${nextClass.display_name}` : "All classes unlocked"}</span></div>
+        <section className="home-hero" style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 10 }}>
+          <h2>Welcome back, <span style={{ color: rankColor }}>{me.username}</span>.</h2>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+            <span className="avatar-rank" style={{ background: rankColor, color: "#fff" }} aria-hidden>{rankLetter}</span>
+            <span style={{ fontWeight: 600, color: "var(--text)" }}>{currentClass?.display_name ?? "Class D"}</span>
+          </span>
+          <p style={{ marginTop: 8, color: "var(--muted)", maxWidth: "800px" }}>
+            You&apos;re in <span style={{ color: rankColor, fontWeight: 600 }}>{rankLetter}</span>. Earn EXP by chatting, sharing media, and voice time — unlock Class C at 250 EXP, Class B at 750, Class A at 1500, and Class S at 3000.
+          </p>
+          <div className="home-stats" style={{ width: "100%", maxWidth: "900px", marginTop: 20 }}>
+            <div className="stat-box" style={{ flex: 1, textAlign: "center" }}><span className="stat-label">Current class</span><b>{currentClass?.display_name ?? "—"}</b></div>
+            <div className="stat-box" style={{ flex: 1, textAlign: "center" }}><span className="stat-label">Level</span><b>{me.level}</b></div>
+            <div className="stat-box" style={{ flex: 1, textAlign: "center" }}><span className="stat-label">Experience</span><b>{me.exp} EXP</b>
+              <span style={{ fontSize: 12.5, color: "var(--muted)", display: "block", marginTop: 2 }}>{nextClass ? `${nextClass.required_exp - me.exp} to ${nextClass.display_name}` : "All classes unlocked"}</span></div>
           </div>
         </section>
 
