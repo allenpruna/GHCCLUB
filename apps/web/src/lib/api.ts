@@ -15,7 +15,9 @@ export interface Settings { micDeviceId?: string; speakerDeviceId?: string; micM
 export interface Notif { id: string; userId: string; actorId: string; actorUsername: string; type: string; channelId: string; channelName: string | null; messageId: string | null; preview: string; createdAt: string; readAt: string | null }
 
 async function req<T = any>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { credentials: "include", headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) }, ...init });
+  const headers: Record<string, string> = { ...(init?.headers as any ?? {}) };
+  if (init?.body && !("Content-Type" in headers)) headers["Content-Type"] = "application/json";
+  const res = await fetch(path, { credentials: "include", headers, ...init });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const e: any = new Error(data.error ?? res.statusText); e.status = res.status; e.data = data; throw e; }
   return data;
