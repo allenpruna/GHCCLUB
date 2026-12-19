@@ -16,7 +16,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
   const [urlInput, setUrlInput] = useState("");
   const [err, setErr] = useState("");           // inline invalid-link message under the input
   const [linkErr, setLinkErr] = useState("");   // modal popup: invalid link
-  const [confirmType, setConfirmType] = useState<"queue" | "play" | "remove" | null>(null);
+  const [confirmType, setConfirmType] = useState<"queue" | "remove" | null>(null);
   const [pendingLink, setPendingLink] = useState<{ source: "youtube" | "direct"; source_ref: string; title: string } | null>(null);
   const [pendingRemoveId, setPendingRemoveId] = useState("");   // url waiting to be queued after confirm
   const ytHostRef = useRef<HTMLDivElement>(null);
@@ -154,13 +154,6 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
     setConfirmType(null); setPendingLink(null); setUrlInput("");
   }
 
-  async function doPlay() {
-    try { await api.stageControl(channelId, { action: "play", seek_sec: undefined }); }
-    catch (e: any) { setErr(e?.message ?? "Could not start playback."); }
-    api.stage(channelId).then(setState).catch(() => {});
-    setConfirmType(null);
-  }
-
   async function doRemove() {
     if (!pendingRemoveId) return;
     try {
@@ -173,7 +166,6 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
   }
 
   function control(action: string, seekSec?: number) {
-    if (action === "play") { setConfirmType("play"); return; }
     api.stageControl(channelId, { action, seek_sec: seekSec }).catch((e: any) => setErr(e?.message ?? "Control failed"));
   }
 
@@ -181,7 +173,6 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
 
   const np = state?.nowPlaying;
   const isStaff = ["creator","admin","moderator","hunter"].includes(me?.role ?? "");
-  const canControl = isStaff || (np ? np.requested_by === me.id : false);
   const meExp = me?.exp ?? 0;
   const canAfford = meExp >= 50;
   const canAffordRemove = meExp >= 100;
@@ -246,7 +237,6 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
               <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAddUrl()} placeholder="YouTube or video URL…" style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13 }} />
               <button className="mini-btn primary" onClick={handleAddUrl} disabled={!urlInput.trim()}>Add</button>
             </div>
-            <button className="mini-btn" disabled={!np || !canControl || !canAfford} onClick={() => control("skip")}>⏭ Skip</button>
           </div>
         </div>
       </div>
@@ -275,13 +265,13 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
           <p style={{ margin: "0 0 10px", color: "var(--text)" }}>
             {confirmType === "queue" ? "Queueing this video will consume <b>50 EXP</b>."
              : confirmType === "remove" ? "Removing this video will consume <b>100 EXP</b>."
-             : "Starting playback will consume <b>50 EXP</b>."}
+             : ""}
           </p>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>You have <b>{meExp} EXP</b>. Continue?</p>
         </div>
         <div style={{ padding: 10, display: "flex", gap: 10, justifyContent: "center" }}>
           <button className="mini-btn" onClick={() => setConfirmType(null)}>No</button>
-          <button className="mini-btn primary" disabled={confirmType === "remove" ? !canAffordRemove : !canAfford} onClick={confirmType === "queue" ? doQueue : confirmType === "remove" ? doRemove : doPlay}>Yes</button>
+          <button className="mini-btn primary" disabled={confirmType === "remove" ? !canAffordRemove : !canAfford} onClick={confirmType === "queue" ? doQueue : doRemove}>Yes</button>
         </div>
       </div>
     </div>
