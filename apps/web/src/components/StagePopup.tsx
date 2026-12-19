@@ -229,10 +229,10 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
 
         {/* Bottom-right: scrollable queue container + queue controls */}
         <div style={{ position: "absolute", bottom: 0, right: 0, width: "42vw", height: "60vh", maxWidth: "42vw", maxHeight: "60vh", zIndex: 5, background: "rgba(0,0,0,.35)", borderRadius: "12px 0 0 12px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
-          <div style={{ overflowY: "auto", flex: 1, padding: "10px 12px" }}>
-            <div style={{ fontWeight: 600, fontSize: 12.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 8 }}>Queue ({state?.queue.length ?? 0})</div>
+          <div style={{ overflowY: "auto", flex: 1, padding: "8px 10px" }}>
+            <div style={{ fontWeight: 600, fontSize: 12.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>Queue ({state?.queue.length ?? 0})</div>
             {(state?.queue ?? []).map((item) => (
-              <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.08)", borderRadius: 8, fontSize: 13, marginBottom: 6 }}>
+              <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 8px", background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.08)", borderRadius: 7, fontSize: 13, marginBottom: 5 }}>
                 <span style={{ fontSize: 10, color: "var(--muted)", fontWeight: 700 }}>{item.position}</span>
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>{item.title}</span>
                 <span style={{ fontSize: 11, color: "var(--muted)" }}>{item.requester ?? "—"}</span>
@@ -240,7 +240,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
               </div>
             ))}
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderTop: "1px solid rgba(255,255,255,.12)" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "8px 10px", borderTop: "1px solid rgba(255,255,255,.12)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAddUrl()} placeholder="YouTube or video URL…" style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13 }} />
               <button className="mini-btn primary" onClick={handleAddUrl} disabled={!urlInput.trim()}>Add</button>
