@@ -36,16 +36,18 @@ export default function Avatar({ username, avatarUrl, size = 34, className = "",
   const micBadge = mic ? (
     <span className={`avatar-mic${micMuted ? " muted" : ""}`} title={micMuted ? "In voice, muted" : "In voice"} aria-hidden>{micMuted ? "🔇" : "🎙"}</span>
   ) : null;
-  const crown = (isTop || isTopGambler) ? (
-    <span className="avatar-crown" style={{ fontSize: Math.max(10, Math.round(size * 0.52)) }} aria-hidden>
-      {isTop ? "👑" : ""}{isTopGambler ? "💰" : ""}
-    </span>
+  const crownBadge = isTop ? (
+    <span className="avatar-top-badge" style={{ left: "6%", top: "-0.55em", fontSize: Math.max(10, Math.round(size * 0.5)) }} aria-hidden>👑</span>
+  ) : null;
+  const gamblerBadge = isTopGambler ? (
+    <span className="avatar-top-badge" style={{ right: "6%", top: "-0.55em", fontSize: Math.max(10, Math.round(size * 0.5)) }} aria-hidden>💰</span>
   ) : null;
   return (
     <span className={`avatar ${ring} ${className}`.trim()} style={{ background: avatarColor(username), width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.34)), ...style }} aria-hidden>
       {avatarUrl && !imgErr ? <img className="avatar-img" src={avatarUrl} alt="" loading="lazy" onError={() => setImgErr(true)} /> : initials(username)}
       {micBadge}
-      {crown}
+      {crownBadge}
+      {gamblerBadge}
       {rankBadge}
     </span>
   );
