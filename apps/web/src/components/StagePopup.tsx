@@ -17,7 +17,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
   const [err, setErr] = useState("");           // inline invalid-link message under the input
   const [linkErr, setLinkErr] = useState("");   // modal popup: invalid link
   const [confirmType, setConfirmType] = useState<"queue" | "play" | "remove" | null>(null);
-  const [pendingUrl, setPendingUrl] = useState("");
+  const [pendingLink, setPendingLink] = useState<{ source: "youtube" | "direct"; source_ref: string; title: string } | null>(null);
   const [pendingRemoveId, setPendingRemoveId] = useState("");   // url waiting to be queued after confirm
   const ytHostRef = useRef<HTMLDivElement>(null);
   const ytPlayerRef = useRef<any>(null);
@@ -139,21 +139,19 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
     setErr(""); setLinkErr("");
     const v = validateLink(urlInput);
     if (!v) { setLinkErr("Invalid link. Paste a valid YouTube or direct video URL."); return; }
-    setPendingUrl(v.source_ref);
+    setPendingLink(v);
     setConfirmType("queue");
   }
 
   async function doQueue() {
-    if (!pendingUrl) return;
-    const v = validateLink(pendingUrl);
-    if (!v) { setConfirmType(null); setPendingUrl(""); return; }
+    if (!pendingLink) return;
     try {
-      await api.queueStage(channelId, { title: v.title, source: v.source, source_ref: v.source_ref, thumb_url: null, duration_sec: 0 });
+      await api.queueStage(channelId, { title: pendingLink.title, source: pendingLink.source, source_ref: pendingLink.source_ref, thumb_url: null, duration_sec: 0 });
     } catch (e: any) {
       setErr(e?.message ?? "Could not queue video.");
     }
     api.stage(channelId).then(setState).catch(() => {});
-    setConfirmType(null); setPendingUrl(""); setUrlInput("");
+    setConfirmType(null); setPendingLink(null); setUrlInput("");
   }
 
   async function doPlay() {
