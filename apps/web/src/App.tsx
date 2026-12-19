@@ -724,7 +724,6 @@ export default function App() {
           onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onHome={goHome} isHome={false}
           onWordsmith={() => { setLeftOpen(false); openWordsmith(null); }}
           onColorGame={() => { setLeftOpen(false); openColorGame(null); }}
-          onFarm={() => { setLeftOpen(false); setShowGame(true); }}
           onStage={() => setShowStage(true)}
           notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
       </aside>
