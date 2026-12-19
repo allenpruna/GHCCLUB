@@ -102,6 +102,7 @@ export async function wsRoutes(app: FastifyInstance) {
           case "stage_join": {
             const ch = String(msg.channelId ?? "");
             if (!(await userHasChannel(conn.userId, ch))) { hub.send(conn, { type: "error", error: "Channel locked" }); break; }
+            await stage.advanceIfEnded(ch).catch(() => {});
             const [now, queue] = await Promise.all([stage.getPlaying(ch), stage.getQueue(ch)]);
             hub.send(conn, { type: "stage", channelId: ch, ...stage.playbackState(now, queue) });
             break;

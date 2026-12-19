@@ -30,8 +30,20 @@ export function playbackState(item: StageItem | null, queue: StageItem[]) {
   };
 }
 export function broadcastStage(channelId: string) {
+  advanceIfEnded(channelId).catch(() => {});
   Promise.all([getPlaying(channelId), getQueue(channelId)]).then(([now, queue]) =>
     hub.broadcastChannel(channelId, { type: "stage", channelId, ...playbackState(now, queue) })).catch(() => {});
+}
+/** If the playing video has passed its duration, mark it played and start the next. */
+export async function advanceIfEnded(channelId: string) {
+  const now = await getPlaying(channelId);
+  if (!now || !now.started_at || !now.duration_sec) return;
+  const elapsed = (Date.now() - new Date(now.started_at).getTime()) / 1000 + (now.start_offset_sec ?? 0);
+  if (elapsed >= now.duration_sec) {
+    await q(`UPDATE stage_queue SET status='played' WHERE id=$1`, [now.id]);
+    await q(`INSERT INTO stage_history(queue_id,channel_id,title) VALUES($1,$2,$3)`, [now.id, channelId, now.title]).catch(() => {});
+    await startNext(channelId);
+  }
 }
 /** Deduct EXP from a user. Returns remaining exp, or null if insufficient. */
 export async function deductExp(userId: string, amount: number): Promise<number | null> {
