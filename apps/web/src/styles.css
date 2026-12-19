@@ -400,7 +400,7 @@ button{cursor:pointer}
 .home-sec-title{font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
 .home-channels .locked-banner{margin-bottom:12px}
 .channel-rows{display:flex;flex-direction:column;gap:12px}
-.home-side{display:flex;flex-direction:column;gap:8px}
+.home-side{display:flex;flex-direction:column}
 .home-placeholder{flex:1;border:1.5px dashed var(--border);border-radius:16px;background:var(--bg2);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:32px 24px;min-height:280px}
 .home-placeholder h3{margin:0;font-size:20.5px}
 .home-placeholder p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.55;max-width:320px}
