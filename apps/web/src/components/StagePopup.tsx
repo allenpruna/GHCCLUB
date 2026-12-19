@@ -16,8 +16,9 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
   const [urlInput, setUrlInput] = useState("");
   const [err, setErr] = useState("");           // inline invalid-link message under the input
   const [linkErr, setLinkErr] = useState("");   // modal popup: invalid link
-  const [confirmType, setConfirmType] = useState<"queue" | "play" | null>(null);
-  const [pendingUrl, setPendingUrl] = useState("");   // url waiting to be queued after confirm
+  const [confirmType, setConfirmType] = useState<"queue" | "play" | "remove" | null>(null);
+  const [pendingUrl, setPendingUrl] = useState("");
+  const [pendingRemoveId, setPendingRemoveId] = useState("");   // url waiting to be queued after confirm
   const ytHostRef = useRef<HTMLDivElement>(null);
   const ytPlayerRef = useRef<any>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -160,6 +161,16 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
     setConfirmType(null);
   }
 
+  async function doRemove() {
+    if (!pendingRemoveId) return;
+    try {
+      await api.removeStage(channelId, pendingRemoveId);
+    } catch (e: any) {
+      setErr(e?.message ?? "Could not remove video.");
+    }
+    setConfirmType(null); setPendingRemoveId("");
+  }
+
   function control(action: string, seekSec?: number) {
     if (action === "play") { setConfirmType("play"); return; }
     api.stageControl(channelId, { action, seek_sec: seekSec }).catch((e: any) => setErr(e?.message ?? "Control failed"));
@@ -172,6 +183,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
   const canControl = isStaff || (np ? np.requested_by === me.id : false);
   const meExp = me?.exp ?? 0;
   const canAfford = meExp >= 50;
+  const canAffordRemove = meExp >= 100;
 
   const minimizedBar = (
     <div className="stage-minimized" role="button" tabIndex={0}       onClick={() => setIsMinimized(false)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setIsMinimized(false); } }} aria-label="Restore stage">
@@ -224,7 +236,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
                 <span style={{ fontSize: 10, color: "var(--muted)", fontWeight: 700 }}>{item.position}</span>
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>{item.title}</span>
                 <span style={{ fontSize: 11, color: "var(--muted)" }}>{item.requester ?? "—"}</span>
-                <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => void api.removeStage(channelId, item.id).catch(() => {})} disabled={!isStaff && item.requested_by !== me.id} title="Remove">✕</button>
+                <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => { setPendingRemoveId(item.id); setConfirmType("remove"); }} disabled={!isStaff && item.requested_by !== me.id} title="Remove">✕</button>
               </div>
             ))}
           </div>
@@ -260,13 +272,15 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
         <div className="modal-head" style={{ justifyContent: "center" }}><h2>Confirm</h2></div>
         <div className="modal-body" style={{ padding: 20, textAlign: "center" }}>
           <p style={{ margin: "0 0 10px", color: "var(--text)" }}>
-            {confirmType === "queue" ? "Queueing this video will consume <b>50 EXP</b>." : "Starting playback will consume <b>50 EXP</b>."}
+            {confirmType === "queue" ? "Queueing this video will consume <b>50 EXP</b>."
+             : confirmType === "remove" ? "Removing this video will consume <b>100 EXP</b>."
+             : "Starting playback will consume <b>50 EXP</b>."}
           </p>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>You have <b>{meExp} EXP</b>. Continue?</p>
         </div>
         <div style={{ padding: 10, display: "flex", gap: 10, justifyContent: "center" }}>
           <button className="mini-btn" onClick={() => setConfirmType(null)}>No</button>
-          <button className="mini-btn primary" disabled={!canAfford} onClick={confirmType === "queue" ? doQueue : doPlay}>Yes</button>
+          <button className="mini-btn primary" disabled={confirmType === "remove" ? !canAffordRemove : !canAfford} onClick={confirmType === "queue" ? doQueue : confirmType === "remove" ? doRemove : doPlay}>Yes</button>
         </div>
       </div>
     </div>
