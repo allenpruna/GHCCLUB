@@ -686,8 +686,6 @@ export default function App() {
             onEnter={(c) => selectChannel(c)} onLocked={(c) => setLockedView(c)}
             onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onLogout={() => void handleLogout()}
             onProfileChange={async () => { const d = await api.me(); setMe(d.user); }}
-            onViewUser={(u: User) => setViewUser(u)}
-            allUsers={allUsers}
             notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
         )}
         {inVoice && (

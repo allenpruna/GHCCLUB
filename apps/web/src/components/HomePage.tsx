@@ -10,8 +10,6 @@ interface Props {
   onEnter: (c: Channel) => void; onLocked: (c: Channel) => void;
   onProfile: () => void; onSettings: () => void; onLogout: () => void;
   onProfileChange?: () => void;
-  onViewUser?: (u: User) => void;
-  allUsers?: User[];
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
 }
 
@@ -29,7 +27,7 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
   );
 }
 
-export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications, onProfileChange, onViewUser, allUsers }: Props) {
+export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications, onProfileChange }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
   const [lbTab, setLbTab] = useState(0);
   const [showNotifs, setShowNotifs] = useState(false);
@@ -72,17 +70,14 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
     .filter((u) => u.role !== "creator")
     .sort((a, b) => ((b.exp ?? 0) - (a.exp ?? 0)) || String(a.username).localeCompare(String(b.username)))
     .slice(0, 10);
-  const lbRows = (list: any[], expOf: (u: any) => number, prefix = "") => list.map((u, i) => {
-    const handleView = () => onViewUser?.(u);
-    return (
-      <div key={u.id} className={`lb-row rank${i + 1}`} style={{ cursor: "pointer" }} onClick={handleView}>
-        <span className="lb-rank" aria-label={`Rank ${i + 1}`}>{i + 1}</span>
-        <div style={{ cursor: "pointer" }} onClick={handleView}><Avatar username={u.username} avatarUrl={u.avatarUrl} size={i === 0 ? 44 : 32} presence={u.online ? "online" : "offline"} rank={u.class} /></div>
-        <span className="lb-name" style={{ cursor: "pointer" }} onClick={handleView}>{u.username}</span>
-        <span className="lb-exp">{prefix}{(expOf(u) ?? 0).toLocaleString()} EXP</span>
-      </div>
-    );
-  });
+  const lbRows = (list: any[], expOf: (u: any) => number, prefix = "") => list.map((u, i) => (
+    <div key={u.id} className={`lb-row rank${i + 1}`}>
+      <span className="lb-rank" aria-label={`Rank ${i + 1}`}>{i + 1}</span>
+      <Avatar username={u.username} avatarUrl={u.avatarUrl} size={i === 0 ? 44 : 32} presence={u.online ? "online" : "offline"} rank={u.class} />
+      <span className="lb-name">{u.username}</span>
+      <span className="lb-exp">{prefix}{(expOf(u) ?? 0).toLocaleString()} EXP</span>
+    </div>
+  ));
   const [showProfilePopup, setShowProfilePopup] = useState(false);
   const sorted = [...channels].sort((a, b) => a.required_exp - b.required_exp);
   const currentClass = [...sorted].reverse().find((c) => c.unlocked);
