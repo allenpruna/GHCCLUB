@@ -76,8 +76,9 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.get("/api/channels", { preHandler: requireAuth }, async (req, reply) => {
     const u = currentUser(req);
-    const channels = await getChannelsForUser(u.id);
     const { exp } = (await q<{ exp: number }>(`SELECT exp FROM users WHERE id=$1`, [u.id])).rows[0] ?? { exp: u.exp };
+    const staff = ["creator","admin","moderator","hunter"].includes(u.role);
+    const channels = await getChannelsForUser(u.id, staff ? Infinity : exp ?? 0);
     return { channels: channels.map((c: any) => ({ ...c, remainingExp: Math.max(0, c.required_exp - exp) })), exp };
   });
 
@@ -132,7 +133,8 @@ export async function authRoutes(app: FastifyInstance) {
         (SELECT count(*) FROM messages WHERE user_id=$1) AS messages,
         (SELECT coalesce(sum(extract(epoch FROM (coalesce(left_at,now())-joined_at))),0) FROM voice_sessions WHERE user_id=$1) AS voice_seconds,
         (SELECT count(*) FROM experience_transactions WHERE user_id=$1) AS exp_events`, [u.id])).rows[0];
-    const channels = await getChannelsForUser(u.id);
+    const staff = ["creator","admin","moderator","hunter"].includes(usr.role);
+    const channels = await getChannelsForUser(u.id, staff ? Infinity : usr.exp ?? 0);
     const currentClass = [...channels].reverse().find((c: any) => c.unlocked)?.display_name ?? "Class D";
     return { user: publicUser(usr), currentClass, stats: { messages: Number(stats.messages), voiceMinutes: Math.round(Number(stats.voice_seconds) / 60), expEvents: Number(stats.exp_events) } };
   });

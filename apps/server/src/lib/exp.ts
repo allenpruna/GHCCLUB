@@ -35,18 +35,18 @@ export async function awardExp(userId: string, amount: number, reason: string, d
 }
 
 export async function userHasChannel(userId: string, channelId: string): Promise<boolean> {
-  const { rows } = await q(`SELECT role FROM users WHERE id=$1`, [userId]);
-  if (rows[0]?.role === 'hunter' || rows[0]?.role === 'creator' || rows[0]?.role === 'admin' || rows[0]?.role === 'moderator') return true;
-  const r = await q(`SELECT 1 FROM channel_memberships WHERE user_id=$1 AND channel_id=$2`, [userId, channelId]);
-  return r.rows.length > 0;
+  const { rows } = await q(`SELECT u.role, u.exp, c.required_exp FROM users u JOIN channels c ON c.id=$2 WHERE u.id=$1`, [userId, channelId]);
+  const r = rows[0];
+  if (!r) return false;
+  if (['hunter','creator','admin','moderator'].includes(r.role)) return true;
+  return (r.exp ?? 0) >= r.required_exp;
 }
 
-export async function getChannelsForUser(userId: string) {
+export async function getChannelsForUser(userId: string, exp: number) {
   const { rows } = await q(
     `SELECT c.id,c.display_name,c.description,c.required_exp,c.sort_order,
-            (m.user_id IS NOT NULL) AS unlocked
-     FROM channels c LEFT JOIN channel_memberships m ON m.channel_id=c.id AND m.user_id=$1
-     ORDER BY c.sort_order ASC`, [userId]);
+            ($1 >= c.required_exp) AS unlocked
+     FROM channels c ORDER BY c.sort_order ASC`, [exp]);
   return rows;
 }
 
