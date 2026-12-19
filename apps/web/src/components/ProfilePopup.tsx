@@ -64,6 +64,8 @@ export default function ProfilePopup({ open, user, me, onClose }: {
     { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@yourname" },
   ];
 
+  const classColors: Record<string, string> = { class_d: "#9ca3af", class_c: "#3b82f6", class_b: "#8b5cf6", class_a: "#ef4444", class_s: "#f59e0b" };
+  const nameColor = classColors[user.class ?? "class_d"] ?? "var(--text)";
   const roleColors: Record<string, string> = { creator: "#f59e0b", admin: "#ef4444", moderator: "#3b82f6" };
   const roleColor = roleColors[user.role] ?? "var(--muted)";
 
@@ -72,8 +74,7 @@ export default function ProfilePopup({ open, user, me, onClose }: {
   return (
     <div className="overlay" onClick={onClose}>
         <div className="modal" style={{ maxWidth: 560, width: "92vw" }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px 0" }}>
-          <h2 style={{ margin: 0, fontSize: 20 }}>{user.username}</h2>
+        <div style={{ padding: "16px 20px 0", display: "flex", justifyContent: "flex-end" }}>
           <button className="mini-btn" onClick={onClose}>Close</button>
         </div>
 
@@ -82,6 +83,7 @@ export default function ProfilePopup({ open, user, me, onClose }: {
           {coverUrl && (
             <img src={coverUrl} alt="Cover" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
           )}
+          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, transparent, rgba(0,0,0,.45))" }} />
           {!coverUrl && (
             <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
               <span style={{ fontSize: 32, marginBottom: 4 }}>🖼</span>
@@ -103,21 +105,16 @@ export default function ProfilePopup({ open, user, me, onClose }: {
             <div style={{ position: "relative" }}>
               <Avatar username={user.username} avatarUrl={avatarUrl} presence="online" rank={user.class} size={96} />
               {isOwner && !avatarBusy && (
-                <button style={{ position: "absolute", right: -6, bottom: -6, background: "#fff", border: "none", borderRadius: 20, padding: 4, fontSize: 14, cursor: "pointer", lineHeight: 1 }} onClick={() => document.getElementById("profile-avatar-input")?.click()}>📷</button>
+                <button style={{ position: "absolute", top: -6, right: -6, background: "#fff", border: "none", borderRadius: 20, padding: 4, fontSize: 14, cursor: "pointer", lineHeight: 1 }} onClick={() => document.getElementById("profile-avatar-input")?.click()}>📷</button>
               )}
               {isOwner && avatarBusy && (
-                <div style={{ position: "absolute", right: -6, bottom: -6, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 12, padding: 4, fontSize: 10, lineHeight: 1 }}>Uploading…</div>
+                <div style={{ position: "absolute", top: -6, right: -6, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 12, padding: 4, fontSize: 10, lineHeight: 1 }}>Uploading…</div>
               )}
               <input id="profile-avatar-input" type="file" accept="image/*" hidden onChange={uploadAvatar} />
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-                <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.username}</span>
-                {isOwner && (
-                  <span style={{ fontSize: 11, color: "var(--muted)" }}>You</span>
-                )}
-              </div>
+              <span style={{ fontSize: 14, fontWeight: 600, color: nameColor, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.username}</span>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4, color: "var(--muted)", fontSize: 12 }}>
                 <span>Lv {user.level}</span>
                 <span>·</span>
@@ -130,17 +127,16 @@ export default function ProfilePopup({ open, user, me, onClose }: {
             </div>
           </div>
 
-          {/* Role badge */}
-          <div style={{ marginTop: 10 }}>
+          {/* Role badge (centered) */}
+          <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
             <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: roleColor, padding: "2px 8px", borderRadius: 10, border: `1px solid ${roleColor}` }}>
               {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
             </span>
           </div>
 
           {/* Bio */}
-          <div style={{ marginTop: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <span style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".06em", color: "var(--muted)" }}>Bio</span>
+          <div style={{ marginTop: 16, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
               {isOwner && !editing && (
                 <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 11 }} onClick={() => setEditing(true)}>Edit</button>
               )}
@@ -149,9 +145,9 @@ export default function ProfilePopup({ open, user, me, onClose }: {
               )}
             </div>
             {isOwner && editing ? (
-              <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={4} style={{ width: "100%", padding: 10, border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13, resize: "vertical", fontFamily: "inherit" }} maxLength={500} />
+              <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={4} placeholder="Bio" style={{ width: "100%", padding: 10, border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13, resize: "vertical", fontFamily: "inherit" }} maxLength={500} />
             ) : (
-              <div style={{ color: "var(--text)", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{bio || "No bio yet."}</div>
+              <div style={{ color: "var(--text)", lineHeight: 1.5, whiteSpace: "pre-wrap", padding: 10, border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.04)" }}>{bio || "No bio yet."}</div>
             )}
             {err && <div style={{ color: "#ff8a8a", fontSize: 11, marginTop: 6 }}>{err}</div>}
           </div>
