@@ -203,12 +203,6 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
           {err && <div style={{ position: "absolute", bottom: 12, left: 0, right: 0, color: "#ff8a8a", fontSize: 12, textAlign: "center" }}>{err}</div>}
         </div>
 
-        {/* Top-left: minimize + close buttons */}
-        <div style={{ position: "absolute", top: 10, left: 10, display: "flex", gap: 6, zIndex: 5 }}>
-          <button className="icon-btn" onClick={onMinimize} aria-label="Minimize stage">─</button>
-          <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
-        </div>
-
         {/* Top-left: Stage label */}
         <div style={{ position: "absolute", top: 10, left: 10, zIndex: 5, fontWeight: 700, fontSize: 14, color: "var(--text)" }}>
           Stage
