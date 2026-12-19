@@ -65,6 +65,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
   ));
   const [showNotifs, setShowNotifs] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [showProfilePopup, setShowProfilePopup] = useState(false);
   const sorted = [...channels].sort((a, b) => a.required_exp - b.required_exp);
   const currentClass = [...sorted].reverse().find((c) => c.unlocked);
   const nextClass = sorted.find((c) => !c.unlocked);
@@ -78,7 +79,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
       <header className="home-top">
         <div className="brand" style={{ border: 0, padding: 0 }}><span className="logo-full"><GlitchLogo /></span><span className="logo-short"><GlitchLogo text="GHC" /></span><p>TUNAY LANG MANANATILI</p></div>
         <span style={{ flex: 1 }} />
-        <button className="profile-chip hdr-item" onClick={onProfile} aria-label="View profile">
+        <button className="profile-chip hdr-item" onClick={() => setShowProfilePopup(true)} aria-label="View profile">
           <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} presence="online" rank={me.class} />
           <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
             <span style={{ display: "block", fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
@@ -97,7 +98,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
           <>
             <div className="notif-backdrop" onClick={() => setShowMenu(false)} />
             <div className="hdr-menu" role="menu" aria-label="Header menu">
-              <button type="button" className="hdr-menu-profile" onClick={() => { setShowMenu(false); onProfile(); }}>
+              <button type="button" className="hdr-menu-profile" onClick={() => { setShowMenu(false); setShowProfilePopup(true); }}>
                 <Avatar username={me.username} avatarUrl={me.avatarUrl} size={30} presence="online" rank={me.class} />
                 <span style={{ textAlign: "left" }}><span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{me.username}</span>
                   <span style={{ fontSize: 12, color: "var(--muted)" }}>Lv {me.level} · {me.exp} EXP</span></span>
@@ -223,6 +224,22 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
         </div>
         <p className="home-foot">Earn EXP by chatting, sharing, and hanging out in voice. New classes appear here as you climb.</p>
       </div>
+
+      {showProfilePopup && (
+        <>
+          <div className="overlay" onClick={() => setShowProfilePopup(false)}>
+            <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head" style={{ justifyContent: "center" }}><h2>Profile</h2></div>
+              <div className="modal-body" style={{ padding: 20, textAlign: "center" }}>
+                <p style={{ margin: 0, color: "var(--text)" }}>Profile popup coming soon.</p>
+              </div>
+              <div style={{ padding: 12, display: "flex", justifyContent: "flex-end" }}>
+                <button className="mini-btn" onClick={() => setShowProfilePopup(false)}>Close</button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
