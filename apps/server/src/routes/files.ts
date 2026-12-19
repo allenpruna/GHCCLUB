@@ -336,7 +336,7 @@ export async function stageRoutes(app: FastifyInstance) {
     const { id: channelId } = req.params as any;
     const u = currentUser(req);
     if (!(await channelGuard(req, reply, channelId))) return;
-    const b = z.object({ title: z.string().min(1), source: z.enum(["youtube","direct"]), source_ref: z.string().min(1), thumb_url: z.string().optional().nullable(), duration_sec: z.number().min(0).optional() }).safeParse(req.body);
+    const b = z.object({ title: z.string().min(1), source: z.enum(["youtube","direct","facebook","twitch"]), source_ref: z.string().min(1), thumb_url: z.string().optional().nullable(), duration_sec: z.number().min(0).optional() }).safeParse(req.body);
     if (!b.success) return reply.code(400).send({ error: "Invalid stage item" });
     const remaining = await stage.deductExp(u.id, 50);
     if (remaining === null) return reply.code(403).send({ error: "Not enough EXP to queue (50 required)" });
