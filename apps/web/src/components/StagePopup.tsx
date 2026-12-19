@@ -207,6 +207,9 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
             </div>
           )}
           {err && <div style={{ position: "absolute", bottom: 12, left: 0, right: 0, color: "#ff8a8a", fontSize: 12, textAlign: "center" }}>{err}</div>}
+          {np && (
+            <div style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", zIndex: 2, pointerEvents: "auto", background: "transparent" }} />
+          )}
         </div>
 
         {/* Top-left: Stage label */}
