@@ -185,31 +185,38 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
 
   const modalContent = (
     <div className="overlay" onClick={onClose}>
-        <div className="modal" onClick={(e) => e.stopPropagation()} style={{ width: "90vw", height: "90vh", maxWidth: "90vw", maxHeight: "90vh", overflow: "hidden" }}>
-        <div className="modal-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <h2>Stage <span style={{ fontSize: 14, fontWeight: 400, color: "var(--muted)", marginLeft: 6 }}>{channelId}</span></h2>
-          <div style={{ display: "flex", gap: 6 }}>
-            <button className="icon-btn" onClick={onMinimize} aria-label="Minimize stage">─</button>
-            <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
-          </div>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ width: "90vw", height: "90vh", maxWidth: "90vw", maxHeight: "90vh", overflow: "hidden", position: "relative" }}>
+        {/* Player fills entire popup */}
+        <div style={{ width: "100%", height: "100%", background: "#000", overflow: "hidden" }}>
+          {np?.source === "youtube" && (
+            <div ref={ytHostRef} style={{ width: "100%", height: "100%" }} />
+          )}
+          {np && np.source !== "youtube" && (
+            <video ref={videoRef} autoPlay playsInline style={{ width: "100%", height: "100%", display: "block" }} />
+          )}
+          {!np && (
+            <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
+              <span style={{ fontSize: 40, marginBottom: 8 }}>🎬</span>
+              <div>Nothing playing yet. Add a YouTube link or video URL to start the stage.</div>
+            </div>
+          )}
+          {err && <div style={{ position: "absolute", bottom: 12, left: 0, right: 0, color: "#ff8a8a", fontSize: 12, textAlign: "center" }}>{err}</div>}
         </div>
-        <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: 10, overflow: "hidden" }}>
-          <div style={{ width: "100%", aspectRatio: "16 / 9", background: "#000", borderRadius: 10, overflow: "hidden", position: "relative" }}>
-            {np?.source === "youtube" && (
-              <div ref={ytHostRef} style={{ width: "100%", height: "100%" }} />
-            )}
-            {np && np.source !== "youtube" && (
-              <video ref={videoRef} autoPlay playsInline style={{ width: "100%", height: "100%", display: "block" }} />
-            )}
-            {!np && (
-              <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
-                <span style={{ fontSize: 40, marginBottom: 8 }}>🎬</span>
-                <div>Nothing playing yet. Add a YouTube link or video URL to start the stage.</div>
-              </div>
-            )}
-            {err && <div style={{ position: "absolute", bottom: 10, left: 10, right: 10, color: "#ff8a8a", fontSize: 12, background: "rgba(0,0,0,.6)", padding: "6px 10px", borderRadius: 6, textAlign: "center" }}>{err}</div>}
-          </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "0 10px" }}>
+
+        {/* Top-left: minimize + close buttons */}
+        <div style={{ position: "absolute", top: 10, left: 10, display: "flex", gap: 6, zIndex: 5 }}>
+          <button className="icon-btn" onClick={onMinimize} aria-label="Minimize stage">─</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Close stage">✕</button>
+        </div>
+
+        {/* Top-right: Stage label */}
+        <div style={{ position: "absolute", top: 10, right: 10, zIndex: 5, fontWeight: 700, fontSize: 14, color: "var(--text)" }}>
+          Stage
+        </div>
+
+        {/* Bottom-right: transparent controls + queue container */}
+        <div style={{ position: "absolute", bottom: 0, right: 0, width: "42vw", height: "60vh", maxWidth: "42vw", maxHeight: "60vh", zIndex: 5, background: "rgba(0,0,0,.35)", borderRadius: "12px 0 0 12px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderBottom: "1px solid rgba(255,255,255,.12)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
               <button className="mini-btn" disabled={!np || !canControl || !canAfford} onClick={() => control("play")}>
                 {np?.started_at ? "⏸ Pause" : "▶ Play (50 EXP)"}
@@ -218,14 +225,14 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
               <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{np ? `${Math.floor((posRef.current || 0) / 60)}:${String(Math.floor((posRef.current || 0) % 60)).padStart(2,"0")} / ${Math.floor(np.duration_sec || 0)}` : "0:00 / 0:00"}</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAddUrl()} placeholder="YouTube or video URL…" style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--panel)", color: "var(--text)", fontSize: 13 }} />
+              <input value={urlInput} onChange={(e) => setUrlInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAddUrl()} placeholder="YouTube or video URL…" style={{ flex: 1, minWidth: 0, padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 13 }} />
               <button className="mini-btn primary" onClick={handleAddUrl} disabled={!urlInput.trim()}>Add</button>
             </div>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "0 10px", overflowY: "auto", maxHeight: "40vh" }}>
-            <div style={{ fontWeight: 600, fontSize: 12.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em" }}>Queue ({state?.queue.length ?? 0})</div>
+          <div style={{ overflowY: "auto", flex: 1, padding: "10px 12px" }}>
+            <div style={{ fontWeight: 600, fontSize: 12.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 8 }}>Queue ({state?.queue.length ?? 0})</div>
             {(state?.queue ?? []).map((item) => (
-              <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 13 }}>
+              <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.08)", borderRadius: 8, fontSize: 13, marginBottom: 6 }}>
                 <span style={{ fontSize: 10, color: "var(--muted)", fontWeight: 700 }}>{item.position}</span>
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>{item.title}</span>
                 <span style={{ fontSize: 11, color: "var(--muted)" }}>{item.requester ?? "—"}</span>
@@ -233,8 +240,8 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
               </div>
             ))}
           </div>
-          <div style={{ fontSize: 12, color: "var(--muted)", padding: "0 10px 6px", textAlign: "center" }}>
-            Opening and viewing the stage is free. Queueing or starting playback costs <b>50 EXP</b>. You have {meExp} EXP.
+          <div style={{ fontSize: 11, color: "var(--muted)", padding: "8px 12px", textAlign: "center" }}>
+            Queueing or starting playback costs <b>50 EXP</b>. You have {meExp} EXP.
           </div>
         </div>
       </div>
