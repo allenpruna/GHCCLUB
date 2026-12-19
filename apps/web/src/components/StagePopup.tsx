@@ -8,8 +8,8 @@ declare global {
 /** Stage / movie popup: everyone in the channel watches the same video in
  *  sync, driven by the server clock (started_at + start_offset_sec).
  *  Opening and viewing is free; queueing or starting playback costs 50 EXP. */
-export default function StagePopup({ open, channelId, me, onClose, onMinimize, minimized }: {
-  open: boolean; channelId: string; me: any; onClose: () => void; onMinimize: () => void; minimized: boolean;
+export default function StagePopup({ stage: stageProp, open, channelId, me, onClose, onMinimize, minimized }: {
+  stage: StageState | null; open: boolean; channelId: string; me: any; onClose: () => void; onMinimize: () => void; minimized: boolean;
 }) {
   const [state, setState] = useState<StageState | null>(null);
   const [isMinimized, setIsMinimized] = useState(minimized);
@@ -29,8 +29,9 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
 
   useEffect(() => {
     if (!open) { setState(null); return; }
+    if (stageProp) { setState(stageProp); return; }
     api.stage(channelId).then(setState).catch(() => {});
-  }, [open, channelId]);
+  }, [open, channelId, stageProp]);
 
   function loadYtApi(): Promise<any> {
     if (window.YT) return Promise.resolve(window.YT);
@@ -67,7 +68,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
           const host = document.createElement("div"); ytHostRef.current!.appendChild(host);
           ytPlayerRef.current = new YT.Player(host, {
             width: "100%", height: "100%", videoId: item.source_ref,
-            playerVars: { autoplay: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0 },
+            playerVars: { autoplay: 0, controls: 0, showinfo: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0 },
             events: {
               onReady: (e: any) => { const cur = state?.nowPlaying; if (cur?.source === "youtube") syncYt(e.target, cur); },
               onStateChange: (e: any) => {

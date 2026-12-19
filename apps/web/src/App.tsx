@@ -792,7 +792,7 @@ export default function App() {
 
       {showSettings && <SettingsModal me={me} settings={settings} onSave={(s) => void saveSettings(s)} onClose={() => setShowSettings(false)} onLogout={() => void handleLogout()} onAvatarChange={handleAvatarChange} />}
       {showProfile && <SettingsModal me={me} settings={settings} onSave={(s) => void saveSettings(s)} onClose={() => setShowProfile(false)} onLogout={() => void handleLogout()} initialTab="profile" onAvatarChange={handleAvatarChange} />}
-      {showStage && <StagePopup open channelId={activeIdRef.current} me={me} minimized={stageMinimized} onClose={() => setShowStage(false)} onMinimize={() => setStageMinimized(true)} />}
+      {showStage && <StagePopup stage={stage} open channelId={activeIdRef.current} me={me} minimized={stageMinimized} onClose={() => setShowStage(false)} onMinimize={() => setStageMinimized(true)} />}
       {lightbox && (
         <div className="overlay lightbox" onClick={() => setLightbox(null)} role="dialog" aria-label={`Image ${lightbox.name}`}>
           <figure style={{ margin: 0, textAlign: "center" }}>
