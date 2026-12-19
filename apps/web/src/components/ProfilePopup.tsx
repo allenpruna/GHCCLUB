@@ -199,7 +199,7 @@ export default function ProfilePopup({ open, user, me, onClose, onProfileChange 
           )}
 
           {/* Bottom buttons: Save + Close */}
-          <div style={{ marginTop: 20, display: "flex", justifyContent: "flex-end", gap: 8, paddingBottom: 12 }}>
+          <div style={{ marginTop: 20, display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <button className="mini-btn" onClick={handleClose}>Close</button>
             <button className="mini-btn primary" disabled={!hasUnsaved || saving} onClick={saveProfile}>{saving ? "Saving…" : "Save"}</button>
           </div>
