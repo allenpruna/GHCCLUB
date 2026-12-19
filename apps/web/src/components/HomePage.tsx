@@ -135,9 +135,9 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
             You&apos;re in <span style={{ color: rankColor, fontWeight: 600 }}>{rankLetter}</span>. Earn EXP by chatting, sharing media, and voice time — unlock Class C at 250 EXP, Class B at 750, Class A at 1500, and Class S at 3000.
           </p>
           <div className="home-stats" style={{ width: "100%", maxWidth: "900px", marginTop: 20 }}>
-            <div className="stat-box" style={{ flex: 1, textAlign: "center" }}><span className="stat-label">Current class</span><b>{currentClass?.display_name ?? "—"}</b></div>
-            <div className="stat-box" style={{ flex: 1, textAlign: "center" }}><span className="stat-label">Level</span><b>{me.level}</b></div>
-            <div className="stat-box" style={{ flex: 1, textAlign: "center" }}><span className="stat-label">Experience</span><b>{me.exp} EXP</b>
+            <div className="stat-box" style={{ flex: 1, textAlign: "center", alignItems: "center", borderColor: rankColor, borderWidth: 2, borderStyle: "solid", background: rankColor + "08" }}><span className="stat-label">Current class</span><b>{currentClass?.display_name ?? "—"}</b></div>
+            <div className="stat-box" style={{ flex: 1, textAlign: "center", alignItems: "center", borderColor: rankColor, borderWidth: 2, borderStyle: "solid", background: rankColor + "08" }}><span className="stat-label">Level</span><b>{me.level}</b></div>
+            <div className="stat-box" style={{ flex: 1, textAlign: "center", alignItems: "center", borderColor: rankColor, borderWidth: 2, borderStyle: "solid", background: rankColor + "08" }}><span className="stat-label">Experience</span><b>{me.exp} EXP</b>
               <span style={{ fontSize: 12.5, color: "var(--muted)", display: "block", marginTop: 2 }}>{nextClass ? `${nextClass.required_exp - me.exp} to ${nextClass.display_name}` : "All classes unlocked"}</span></div>
           </div>
         </section>
