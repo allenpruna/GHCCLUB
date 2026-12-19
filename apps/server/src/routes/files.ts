@@ -361,6 +361,8 @@ export async function stageRoutes(app: FastifyInstance) {
     const item = (await q(`SELECT * FROM stage_queue WHERE id=$1 AND channel_id=$2`, [queueId, channelId])).rows[0];
     if (!item) return reply.code(404).send({ error: "Not in stage queue" });
     if (item.requested_by !== u.id && !isStaff(u)) return reply.code(403).send({ error: "Not yours" });
+    const remaining = await stage.deductExp(u.id, 100);
+    if (remaining === null) return reply.code(403).send({ error: "Not enough EXP to remove (100 required)" });
     await q(`UPDATE stage_queue SET status='removed' WHERE id=$1 AND channel_id=$2`, [queueId, channelId]);
     stage.broadcastStage(channelId); return { ok: true };
   });
