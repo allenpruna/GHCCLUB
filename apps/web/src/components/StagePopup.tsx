@@ -194,7 +194,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
           </div>
         </div>
         <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: 10, overflow: "hidden" }}>
-          <div style={{ flex: 1, minHeight: 0, background: "#000", borderRadius: 10, overflow: "hidden", position: "relative" }}>
+          <div style={{ width: "100%", aspectRatio: "16 / 9", background: "#000", borderRadius: 10, overflow: "hidden", position: "relative" }}>
             {np?.source === "youtube" && (
               <div ref={ytHostRef} style={{ width: "100%", height: "100%" }} />
             )}
