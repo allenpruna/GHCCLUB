@@ -49,6 +49,12 @@ export default function App() {
   const [showStage, setShowStage] = useState(false);
   const [stageMinimized, setStageMinimized] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
+
+  useEffect(() => {
+    if (showStage) document.body.classList.add("stage-body-lock");
+    else document.body.classList.remove("stage-body-lock");
+    return () => document.body.classList.remove("stage-body-lock");
+  }, [showStage]);
   const [unread, setUnread] = useState(0);
   const [notifications, setNotifications] = useState<Notif[]>([]);
   const [notifUnread, setNotifUnread] = useState(0);
