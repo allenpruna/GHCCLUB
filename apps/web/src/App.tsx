@@ -721,7 +721,7 @@ export default function App() {
       {duelInvitePopup}
       {spectatePopup}
       {wordsmith}
-      {viewUser && <ProfilePopup open={true} user={viewUser} me={me} onClose={() => setViewUser(null)} />}
+      {viewUser && <ProfilePopup key={viewUser.id} open={true} user={viewUser} me={me} onClose={() => setViewUser(null)} />}
       {(leftOpen || rightOpen) && <div className="drawer-backdrop" onClick={() => { setLeftOpen(false); setRightOpen(false); }} />}
       <aside className={`col-left${leftOpen ? " open" : ""}`} aria-label="Channels">
         <LeftSidebar channels={channels} channelUsers={channelUsers} activeId={activeId} me={me} onSelect={(c) => void selectChannel(c)}

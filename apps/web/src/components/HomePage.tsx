@@ -73,8 +73,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
     .sort((a, b) => ((b.exp ?? 0) - (a.exp ?? 0)) || String(a.username).localeCompare(String(b.username)))
     .slice(0, 10);
   const lbRows = (list: any[], expOf: (u: any) => number, prefix = "") => list.map((u, i) => {
-    const fullUser = allUsers?.find((a: any) => a.id === u.id) ?? u;
-    const handleView = () => onViewUser?.(fullUser);
+    const handleView = () => onViewUser?.(u);
     return (
       <div key={u.id} className={`lb-row rank${i + 1}`} style={{ cursor: "pointer" }} onClick={handleView}>
         <span className="lb-rank" aria-label={`Rank ${i + 1}`}>{i + 1}</span>
