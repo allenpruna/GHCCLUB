@@ -91,6 +91,7 @@ export const api = {
   queueStage: (id: string, b: any) => req(`/api/channels/${id}/stage`, { method: "POST", body: JSON.stringify(b) }),
   stageControl: (id: string, b: any) => req(`/api/channels/${id}/stage/control`, { method: "POST", body: JSON.stringify(b) }),
   removeStage: (id: string, queueId: string) => req(`/api/channels/${id}/stage/${queueId}`, { method: "DELETE" }),
+  clearStage: (id: string) => req(`/api/channels/${id}/stage/clear`, { method: "POST" }),
 };
 export const fmtSize = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 

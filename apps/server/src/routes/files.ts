@@ -366,4 +366,14 @@ export async function stageRoutes(app: FastifyInstance) {
     await q(`UPDATE stage_queue SET status='removed' WHERE id=$1 AND channel_id=$2`, [queueId, channelId]);
     stage.broadcastStage(channelId); return { ok: true };
   });
+
+  app.post("/api/channels/:id/stage/clear", { preHandler: requireAuth }, async (req, reply) => {
+    const { id: channelId } = req.params as any;
+    const u = currentUser(req);
+    if (!(await channelGuard(req, reply, channelId))) return;
+    if (!isStaff(u)) return reply.code(403).send({ error: "Staff only" });
+    await q(`UPDATE stage_queue SET status='removed' WHERE channel_id=$1 AND status IN ('queued','playing')`, [channelId]);
+    await stage.broadcastStage(channelId);
+    return { ok: true };
+  });
 }
