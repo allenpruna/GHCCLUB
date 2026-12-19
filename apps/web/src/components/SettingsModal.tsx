@@ -194,11 +194,10 @@ export default function SettingsModal({ me, settings, onSave, onClose, onLogout,
                 <>
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
                     <Avatar username={profile.user.username} avatarUrl={displayAvatar} size={80} rank={profile.user.class} />
-                    <div style={{ textAlign: "center" }}>
-                      <div style={{ fontSize: 20.5, fontWeight: 700 }}>{profile.user.username}</div>
-                      <div style={{ color: "var(--muted)", fontSize: 14.5, marginTop: 2 }}>{profile.currentClass} · Level {profile.user.level} · {profile.user.exp} EXP</div>
-                      <div className="expbar" style={{ marginTop: 8, width: "60%" }}><i style={{ width: `${Math.round((profile.user.levelProgress ?? 0) * 100)}%` }} /></div>
-                    </div>
+                      <div style={{ textAlign: "center" }}>
+                        <div style={{ fontSize: 20.5, fontWeight: 700 }}>{profile.user.username}</div>
+                        <div style={{ color: "var(--muted)", fontSize: 14.5, marginTop: 2 }}>{profile.currentClass} · Level {profile.user.level} · {profile.user.exp} EXP</div>
+                      </div>
                     <div style={{ textAlign: "center", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, width: "100%", maxWidth: 300, marginTop: 8, fontSize: 14.5 }}>
                       <div style={{ display: "flex", flexDirection: "column", gap: 2, alignItems: "center" }}>
                         <div style={{ color: "var(--muted)" }}>Messages</div><b>{profile.stats.messages}</b>
