@@ -12,7 +12,6 @@ interface Props {
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
 }export default function LeftSidebar(p: Props) {
   const [showNotifs, setShowNotifs] = useState(false);
-  const sorted = [...p.channels].sort((a: any, b: any) => (b.required_exp - a.required_exp));
   return (
     <>
       <div className="brand"><GlitchLogo /><p>TUNAY LANG MANANATILI</p></div>
@@ -23,38 +22,6 @@ interface Props {
             <span className="cmeta"><span className="cname">Home</span><span className="csub">All classes</span></span>
           </button>
         )}
-        <div className="section-label">Classes</div>
-        {sorted.map((c: any) => {
-          const locked = !c.unlocked;
-          const pct = c.required_exp ? Math.min(100, Math.round(((p.me.exp ?? 0) / c.required_exp) * 100)) : 100;
-          const inside: { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[] = p.channelUsers?.[c.id] ?? [];
-          const shown = inside.slice(0, 5);
-          const extra = inside.length - shown.length;
-          return (
-            <button key={c.id} className={`channel-row${c.id === p.activeId ? " active" : ""}${locked ? " locked" : ""}`}
-              onClick={() => p.onSelect(c)} aria-current={c.id === p.activeId} aria-label={`${c.display_name}${locked ? `, locked, needs ${c.required_exp} EXP` : `, ${inside.length} user${inside.length === 1 ? "" : "s"} inside`}`}>
-              <span className="cicon">{locked ? "🔒" : "#"}</span>
-              <span className="cmeta">
-                <span className="cname">{c.display_name}{locked && <span className="lock-badge">{c.required_exp.toLocaleString()} EXP</span>}</span>
-                {locked ? (
-                  <>
-                    <span className="csub">{(p.me.exp ?? 0).toLocaleString()} / {c.required_exp.toLocaleString()} EXP</span>
-                    <span className="expbar"><i style={{ width: `${pct}%` }} /></span>
-                  </>
-                ) : inside.length ? (
-                  <span className="avatar-stack" title={inside.map((u) => u.username).join(", ")}>
-                    {shown.map((u) => (
-                      <Avatar key={u.userId} username={u.username} avatarUrl={u.avatarUrl} size={24} className="avatar-mini" presence="active" mic={!!u.inVoice} micMuted={!!u.muted} />
-                    ))}
-                    {extra > 0 && <span className="avatar avatar-mini avatar-more">+{extra}</span>}
-                  </span>
-                ) : (
-                  <span className="csub">No one here yet</span>
-                )}
-              </span>
-            </button>
-            );
-          })}
       </div>
       {p.onWordsmith && (
         <div className="games-section">

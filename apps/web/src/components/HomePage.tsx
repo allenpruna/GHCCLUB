@@ -152,21 +152,25 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
             const inside = channelUsers[c.id] ?? [];
             const locked = !c.unlocked;
             const letter = c.display_name.replace("Class ", "");
+            const cardColor = {
+              class_d: "#9ca3af", class_c: "#3b82f6", class_b: "#8b5cf6", class_a: "#ef4444", class_s: "#f59e0b",
+            }[c.id] ?? "#9ca3af";
             return (
               <button key={c.id} className={`channel-card${locked ? " locked" : ""}`}
                 onClick={() => locked ? setSelectedLocked(c) : onEnter(c)}
-                aria-label={locked ? `${c.display_name}, locked, needs ${c.required_exp} EXP` : `Enter ${c.display_name}`}>
-                <span className="card-watermark" aria-hidden>{letter}</span>
+                aria-label={locked ? `${c.display_name}, locked, needs ${c.required_exp} EXP` : `Enter ${c.display_name}`}
+                style={{ borderColor: locked ? "var(--border)" : cardColor }}>
+                <span className="card-watermark" aria-hidden={true} style={{ color: locked ? "rgba(233,237,242,.04)" : cardColor + "44" }}>{letter}</span>
                 <span className="card-main">
                     <span className="card-top">
-                    <span className="card-name">{c.display_name}</span>
-                    {locked && <span className="lock-badge big">🔒 {c.required_exp.toLocaleString()} EXP</span>}
+                    <span className="card-name" style={{ color: locked ? "var(--muted)" : cardColor }}>{c.display_name}</span>
+                    {locked && <span className="lock-badge big" style={{ background: "#3a2f18", color: cardColor, borderColor: "#5a4a22" }}>🔒 {c.required_exp.toLocaleString()} EXP</span>}
                   </span>
                   <span className="card-desc">{c.description}</span>
                   {locked && <span className="expbar"><i style={{ width: `${Math.min(100, Math.round((me.exp / Math.max(1, c.required_exp)) * 100))}%` }} /></span>}
                 </span>
                 <span className="card-side">
-                  {!locked && <span className="open-badge">● OPEN</span>}
+                  {!locked && <span className="open-badge" style={{ background: cardColor, color: "#fff" }}>● OPEN</span>}
                   <span className="card-people">
                     <AvatarStack users={inside} />
                     <span className="card-count">{inside.length} inside</span>
