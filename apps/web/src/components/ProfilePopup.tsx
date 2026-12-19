@@ -97,35 +97,33 @@ export default function ProfilePopup({ open, user, me, onClose }: {
 
         {/* Avatar + info */}
         <div style={{ padding: "0 20px 20px", marginTop: -44 }}>
-          <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
-            <div style={{ position: "relative", flexShrink: 0 }}>
-              <Avatar username={user.username} avatarUrl={avatarUrl} presence="online" rank={user.class} size={96} />
-              {isOwner && !avatarBusy && (
-                <button style={{ position: "absolute", top: -6, right: -6, background: "#fff", border: "none", borderRadius: 20, padding: 4, fontSize: 14, cursor: "pointer", lineHeight: 1 }} onClick={() => document.getElementById("profile-avatar-input")?.click()}>📷</button>
-              )}
-              {isOwner && avatarBusy && (
-                <div style={{ position: "absolute", top: -6, right: -6, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 12, padding: 4, fontSize: 10, lineHeight: 1 }}>Uploading…</div>
-              )}
-              <input id="profile-avatar-input" type="file" accept="image/*" hidden onChange={uploadAvatar} />
-            </div>
+          <div style={{ position: "relative", flexShrink: 0 }}>
+            <Avatar username={user.username} avatarUrl={avatarUrl} presence="online" rank={user.class} size={96} />
+            {isOwner && !avatarBusy && (
+              <button style={{ position: "absolute", top: -6, right: -6, background: "#fff", border: "none", borderRadius: 20, padding: 4, fontSize: 14, cursor: "pointer", lineHeight: 1 }} onClick={() => document.getElementById("profile-avatar-input")?.click()}>📷</button>
+            )}
+            {isOwner && avatarBusy && (
+              <div style={{ position: "absolute", top: -6, right: -6, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 12, padding: 4, fontSize: 10, lineHeight: 1 }}>Uploading…</div>
+            )}
+            <input id="profile-avatar-input" type="file" accept="image/*" hidden onChange={uploadAvatar} />
+          </div>
 
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ fontSize: 14, fontWeight: 600, color: nameColor, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.username}</span>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4, color: "var(--muted)", fontSize: 12 }}>
-                <span>Lv {user.level}</span>
-                <span>·</span>
-                <span>{(user.exp ?? 0).toLocaleString()} EXP</span>
-                {user.class && <span>· {user.class.replace("class_", "").toUpperCase()}</span>}
-              </div>
-              {user.joinedAt && (
-                <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 2 }}>Joined {new Date(user.joinedAt).toLocaleDateString()}</div>
-              )}
-              {/* Role badge centered under avatar */}
-              <div style={{ marginTop: 10, width: "100%", display: "flex", justifyContent: "center" }}>
-                <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: roleColor, padding: "2px 8px", borderRadius: 10, border: `1px solid ${roleColor}` }}>
-                  {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
-                </span>
-              </div>
+          <div style={{ marginTop: 12, textAlign: "center" }}>
+            <span style={{ fontSize: 14, fontWeight: 600, color: nameColor, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>{user.username}</span>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 4, color: "var(--muted)", fontSize: 12 }}>
+              <span>Lv {user.level}</span>
+              <span>·</span>
+              <span>{(user.exp ?? 0).toLocaleString()} EXP</span>
+              {user.class && <span>· {user.class.replace("class_", "").toUpperCase()}</span>}
+            </div>
+            {user.joinedAt && (
+              <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 2 }}>Joined {new Date(user.joinedAt).toLocaleDateString()}</div>
+            )}
+            {/* Role badge centered under avatar */}
+            <div style={{ marginTop: 10, width: "100%", display: "flex", justifyContent: "center" }}>
+              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: roleColor, padding: "2px 8px", borderRadius: 10, border: `1px solid ${roleColor}` }}>
+                {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
+              </span>
             </div>
           </div>
 
