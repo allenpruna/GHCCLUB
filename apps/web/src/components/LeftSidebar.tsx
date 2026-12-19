@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { type Channel, type Notif } from "../lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { api, type Channel, type Notif, type User } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
 import NotificationsPanel from "./NotificationsPanel";
@@ -10,10 +10,23 @@ interface Props {
   inVoice: boolean; muted: boolean; deafened: boolean;
   onToggleMute: () => void; onToggleDeafen: () => void; onLeaveVoice: () => void;
   onProfile: () => void; onSettings: () => void; onHome?: () => void; isHome?: boolean; onWordsmith?: () => void; onColorGame?: () => void; onStage?: () => void;
+  onProfileChange?: () => void;
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
-}export default function LeftSidebar(p: Props) {
+}
+export default function LeftSidebar(p: Props) {
   const [showNotifs, setShowNotifs] = useState(false);
   const [showProfilePopup, setShowProfilePopup] = useState(false);
+  const [localMe, setLocalMe] = useState<User | null>(p.me as User);
+
+  useEffect(() => { setLocalMe(p.me as User); }, [p.me]);
+
+  async function refreshMe() {
+    try {
+      const d = await api.me();
+      setLocalMe(d.user);
+      p.onProfileChange?.();
+    } catch {}
+  }
   return (
     <>
       <div className="brand"><GlitchLogo /><p>TUNAY LANG MANANATILI</p></div>
@@ -78,7 +91,7 @@ interface Props {
       </div>
 
       {showProfilePopup && (
-        <ProfilePopup open={showProfilePopup} user={p.me} me={p.me} onClose={() => setShowProfilePopup(false)} />
+        <ProfilePopup open={showProfilePopup} user={localMe ?? p.me} me={localMe ?? p.me} onClose={() => setShowProfilePopup(false)} onProfileChange={refreshMe} />
       )}
     </>
   );

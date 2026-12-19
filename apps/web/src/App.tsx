@@ -683,6 +683,7 @@ export default function App() {
           <HomePage me={me} channels={channels} channelUsers={channelUsers}
             onEnter={(c) => selectChannel(c)} onLocked={(c) => setLockedView(c)}
             onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onLogout={() => void handleLogout()}
+            onProfileChange={async () => { const d = await api.me(); setMe(d.user); }}
             notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
         )}
         {inVoice && (
@@ -722,6 +723,7 @@ export default function App() {
           inVoice={inVoice} muted={muted} deafened={deafened}
           onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
           onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onHome={goHome} isHome={false}
+          onProfileChange={async () => { const d = await api.me(); setMe(d.user); }}
           onWordsmith={() => { setLeftOpen(false); openWordsmith(null); }}
           onColorGame={() => { setLeftOpen(false); openColorGame(null); }}
           onStage={() => setShowStage(true)}

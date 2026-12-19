@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api, type Channel, type Notif } from "../lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { api, type Channel, type Notif, type User } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
 import NotificationsPanel from "./NotificationsPanel";
@@ -9,6 +9,7 @@ interface Props {
   me: any; channels: Channel[]; channelUsers: Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>;
   onEnter: (c: Channel) => void; onLocked: (c: Channel) => void;
   onProfile: () => void; onSettings: () => void; onLogout: () => void;
+  onProfileChange?: () => void;
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
 }
 
@@ -26,9 +27,22 @@ export function AvatarStack({ users, max = 5 }: { users: { userId: string; usern
   );
 }
 
-export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications }: Props) {
+export default function HomePage({ me, channels, channelUsers, onEnter, onLocked, onProfile, onSettings, onLogout, notifications = [], notifUnread = 0, onOpenNotification, onMarkAllNotifications, onProfileChange }: Props) {
   const [selectedLocked, setSelectedLocked] = useState<Channel | null>(null);
-  const [lbTab, setLbTab] = useState(0); // 0 = Top Players, 1 = Top Gamblers, 2 = Losers Hall
+  const [lbTab, setLbTab] = useState(0);
+  const [showNotifs, setShowNotifs] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
+  const [localMe, setLocalMe] = useState<User | null>(me as User);
+
+  useEffect(() => { setLocalMe(me as User); }, [me]);
+
+  async function refreshMe() {
+    try {
+      const d = await api.me();
+      setLocalMe(d.user);
+      onProfileChange?.();
+    } catch {}
+  }
   // Auto-switch leaderboard tabs every 10s (manual click restarts the countdown).
   useEffect(() => {
     const t = setInterval(() => setLbTab((v) => (v + 1) % 3), 10_000);
@@ -64,8 +78,6 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
       <span className="lb-exp">{prefix}{(expOf(u) ?? 0).toLocaleString()} EXP</span>
     </div>
   ));
-  const [showNotifs, setShowNotifs] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
   const [showProfilePopup, setShowProfilePopup] = useState(false);
   const sorted = [...channels].sort((a, b) => a.required_exp - b.required_exp);
   const currentClass = [...sorted].reverse().find((c) => c.unlocked);
@@ -227,7 +239,7 @@ export default function HomePage({ me, channels, channelUsers, onEnter, onLocked
       </div>
 
       {showProfilePopup && (
-        <ProfilePopup open={showProfilePopup} user={me} me={me} onClose={() => setShowProfilePopup(false)} />
+        <ProfilePopup open={showProfilePopup} user={localMe ?? me} me={localMe ?? me} onClose={() => setShowProfilePopup(false)} onProfileChange={refreshMe} />
       )}
     </div>
   );

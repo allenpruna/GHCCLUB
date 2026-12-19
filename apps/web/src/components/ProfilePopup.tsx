@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type User } from "../lib/api";
 import Avatar from "./Avatar";
 
-export default function ProfilePopup({ open, user, me, onClose }: {
-  open: boolean; user: User; me: any; onClose: () => void;
+export default function ProfilePopup({ open, user, me, onClose, onProfileChange }: {
+  open: boolean; user: User; me: any; onClose: () => void; onProfileChange?: () => void;
 }) {
   const isOwner = me?.id === user.id;
   const [profile, setProfile] = useState<User>(user);
@@ -45,6 +45,7 @@ export default function ProfilePopup({ open, user, me, onClose }: {
     try {
       await api.updateProfile({ bio: bio || null, socialLinks: Object.keys(socialLinks).length ? socialLinks : null });
       await refreshProfile();
+      onProfileChange?.();
     } catch (e: any) { setErr(e?.message ?? "Could not save profile"); }
     finally { setSaving(false); }
   }
