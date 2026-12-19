@@ -97,7 +97,7 @@ export default function ProfilePopup({ open, user, me, onClose }: {
 
         {/* Avatar + info */}
         <div style={{ padding: "0 20px 20px", marginTop: -44 }}>
-          <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
             <div style={{ position: "relative", flexShrink: 0 }}>
               <Avatar username={user.username} avatarUrl={avatarUrl} presence="online" rank={user.class} size={96} />
               {isOwner && !avatarBusy && (
@@ -127,7 +127,7 @@ export default function ProfilePopup({ open, user, me, onClose }: {
                 </span>
               </div>
             </div>
-            </div>
+          </div>
 
           {/* Bio */}
           <div style={{ marginTop: 16, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
