@@ -152,12 +152,14 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
     } catch (e: any) {
       setErr(e?.message ?? "Could not queue video.");
     }
+    api.stage(channelId).then(setState).catch(() => {});
     setConfirmType(null); setPendingUrl(""); setUrlInput("");
   }
 
   async function doPlay() {
     try { await api.stageControl(channelId, { action: "play", seek_sec: undefined }); }
     catch (e: any) { setErr(e?.message ?? "Could not start playback."); }
+    api.stage(channelId).then(setState).catch(() => {});
     setConfirmType(null);
   }
 
@@ -168,6 +170,7 @@ export default function StagePopup({ open, channelId, me, onClose, onMinimize, m
     } catch (e: any) {
       setErr(e?.message ?? "Could not remove video.");
     }
+    api.stage(channelId).then(setState).catch(() => {});
     setConfirmType(null); setPendingRemoveId("");
   }
 
