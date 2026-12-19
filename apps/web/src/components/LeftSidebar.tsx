@@ -12,6 +12,7 @@ interface Props {
   notifications?: Notif[]; notifUnread?: number; onOpenNotification?: (n: Notif) => void; onMarkAllNotifications?: () => void;
 }export default function LeftSidebar(p: Props) {
   const [showNotifs, setShowNotifs] = useState(false);
+  const [showProfilePopup, setShowProfilePopup] = useState(false);
   return (
     <>
       <div className="brand"><GlitchLogo /><p>TUNAY LANG MANANATILI</p></div>
@@ -56,7 +57,7 @@ interface Props {
         </div>
       )}
       <div className="profile-footer" style={{ display: "flex", borderTop: "1px solid var(--border)", position: "relative" }}>
-        <button className="profile-bar" style={{ flex: 1, borderTop: 0 }} onClick={p.onProfile} aria-label="View profile">
+        <button className="profile-bar" style={{ flex: 1, borderTop: 0 }} onClick={() => setShowProfilePopup(true)} aria-label="View profile">
           <Avatar username={p.me.username} avatarUrl={p.me.avatarUrl} presence="online" rank={p.me.class} />
           <span className="pmeta"><span className="pname" style={{ display: "block" }}>{p.me.username}</span>
             <span className="psub">Lv {p.me.level} · {p.me.exp} EXP</span></span>
@@ -74,6 +75,21 @@ interface Props {
           </>
         )}
       </div>
+
+      {showProfilePopup && (
+        <>
+          <div className="overlay" onClick={() => setShowProfilePopup(false)} />
+          <div className="modal" style={{ maxWidth: 420, margin: "auto" }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head" style={{ justifyContent: "center" }}><h2>Profile</h2></div>
+            <div className="modal-body" style={{ padding: 20, textAlign: "center" }}>
+              <p style={{ margin: 0, color: "var(--text)" }}>Profile popup coming soon.</p>
+            </div>
+            <div style={{ padding: 12, display: "flex", justifyContent: "flex-end" }}>
+              <button className="mini-btn" onClick={() => setShowProfilePopup(false)}>Close</button>
+            </div>
+          </div>
+        </>
+      )}
     </>
   );
 }
