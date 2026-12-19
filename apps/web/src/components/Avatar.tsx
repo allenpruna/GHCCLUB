@@ -14,6 +14,11 @@ const RANK_COLOR: Record<string, string> = {
   D: "#9ca3af", C: "#3b82f6", B: "#8b5cf6", A: "#ef4444", S: "#f59e0b",
 };
 
+/** Server returns class as class_d/class_c/etc.; normalize to a letter badge. */
+const CLASS_LABEL: Record<string, string> = {
+  class_d: "D", class_c: "C", class_b: "B", class_a: "A", class_s: "S",
+};
+
 /** Profile picture if the user uploaded one, otherwise generated initials.
  *  `mic` overlays a small microphone badge (muted variant when micMuted).
  *  `rank` shows the user's class letter (D/C/B/A/S) as a badge under the avatar. */
@@ -27,7 +32,7 @@ export default function Avatar({ username, avatarUrl, size = 34, className = "",
   const isTopGambler = gamblerName !== null && username.toLowerCase() === gamblerName;
   const gilded = isTop || isTopGambler;
   const ring = presence ? `ring-${gilded && (presence === "online" || presence === "active") ? "gold" : presence}` : "";
-  const rankLetter = rank ?? "D";
+  const rankLetter = CLASS_LABEL[rank ?? "class_d"] ?? rank ?? "D";
   const [imgErr, setImgErr] = useState(false);
   useEffect(() => { setImgErr(false); }, [avatarUrl]);
   const rankBadge = (
