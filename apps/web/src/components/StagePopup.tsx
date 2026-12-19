@@ -157,7 +157,7 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
   function iframeSrc(item: StageItem): string {
     const host = window.location.hostname;
     if (item.source === "facebook") {
-      return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(item.source_ref)}&show_text=0&width=100%&height=100%`;
+      return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(item.source_ref)}&show_text=0&width=100%&height=100%&mute_autoplay=true`;
     }
     if (item.source === "twitch") {
       const u = new URL(item.source_ref);
