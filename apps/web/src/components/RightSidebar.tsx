@@ -8,6 +8,7 @@ interface Props {
   onToggleVoice: () => void; onToggleMute: () => void; onToggleDeafen: () => void; onLeaveVoice: () => void;
   voiceError: string; muted: boolean; deafened: boolean;
   music: MusicState; refreshMusic: () => void; onLightbox: (src: string, name: string) => void;
+  onViewUser?: (u: any) => void;
 }
 
 export function youtubeId(raw: string): string | null {
@@ -296,14 +297,18 @@ export default function RightSidebar(p: Props) {
         <section className="right-half" aria-label="Members">
           <div className="section-label">Members — {p.channelName}</div>
           <div className="half-scroll">
-            {memberRows.map((m: any) => (
-              <div key={m.userId} className="member-row" title={m.online ? (m.active ? "Active here" : "Online") : "Offline"}>
-                <Avatar username={m.username} avatarUrl={(m as any).avatarUrl} size={26} presence={m.active ? "active" : m.online ? "online" : "offline"} rank={m.class} />
-                <span className="mname">{m.username}{m.userId === p.me.id ? " (you)" : ""}</span>
-                {m.inVoice && <span title="In voice" aria-label="In voice">🎙</span>}
-                <span className="mlvl">Lv {m.level ?? "?"}</span>
-              </div>
-            ))}
+            {memberRows.map((m: any) => {
+              const fullUser = p.allUsers?.find((a: any) => a.id === m.userId) ?? m;
+              const handleView = () => p.onViewUser?.(fullUser);
+              return (
+                <div key={m.userId} className="member-row" title={m.online ? (m.active ? "Active here" : "Online") : "Offline"} style={{ cursor: "pointer" }} onClick={handleView}>
+                  <div style={{ cursor: "pointer" }} onClick={(e: React.MouseEvent) => { e.stopPropagation(); handleView(); }}><Avatar username={m.username} avatarUrl={(m as any).avatarUrl} size={26} presence={m.active ? "active" : m.online ? "online" : "offline"} rank={m.class} /></div>
+                  <span className="mname" style={{ cursor: "pointer" }} onClick={handleView}>{m.username}{m.userId === p.me.id ? " (you)" : ""}</span>
+                  {m.inVoice && <span title="In voice" aria-label="In voice">🎙</span>}
+                  <span className="mlvl">Lv {m.level ?? "?"}</span>
+                </div>
+              );
+            })}
             {memberRows.length === 0 && <div style={{ color: "var(--muted)", fontSize: 14, padding: "4px 8px" }}>No one around yet.</div>}
           </div>
         </section>
@@ -321,14 +326,18 @@ export default function RightSidebar(p: Props) {
                 <div className="voice-empty-sub">{p.inVoice ? "Waiting for others — anyone who joins will show up here." : "No one is in voice right now. Click to be the first to join."}</div>
               </div>
             )}
-            {p.voicePeers.map((v) => (
-              <div key={v.userId} className="voice-peer">
-                <Avatar username={v.username} avatarUrl={v.avatarUrl} size={28} presence="active" />
-                <span>{v.username}</span>
-                {p.speakingIds?.includes(v.userId) && <span className="speaking-tag">speaking...</span>}
-                <span className="vstate">{v.muted ? "🔇 muted" : "🎙 live"}{v.deafened ? " · deafened" : ""}</span>
-              </div>
-            ))}
+            {p.voicePeers.map((v) => {
+              const fullUser = p.allUsers?.find((a: any) => a.id === v.userId) ?? v;
+              const handleView = () => p.onViewUser?.(fullUser);
+              return (
+                <div key={v.userId} className="voice-peer" style={{ cursor: "pointer" }} onClick={handleView}>
+                  <div style={{ cursor: "pointer" }} onClick={(e: React.MouseEvent) => { e.stopPropagation(); handleView(); }}><Avatar username={v.username} avatarUrl={v.avatarUrl} size={28} presence="active" /></div>
+                  <span style={{ cursor: "pointer" }} onClick={handleView}>{v.username}</span>
+                  {p.speakingIds?.includes(v.userId) && <span className="speaking-tag">speaking...</span>}
+                  <span className="vstate">{v.muted ? "🔇 muted" : "🎙 live"}{v.deafened ? " · deafened" : ""}</span>
+                </div>
+              );
+            })}
             {p.voiceError && <div className="field-error" style={{ marginTop: 8 }}>{p.voiceError}</div>}
           </div>
         </section>

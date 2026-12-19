@@ -25,24 +25,27 @@ interface Props {
   onTournamentJoin?: (tournamentId: string) => void;
   onTournamentStart?: (tournamentId: string) => void;
   onTournamentCancel?: (tournamentId: string) => void;
+  onViewUser?: (u: any) => void;
   focusMessageId?: string | null;
   onFocusHandled?: () => void;
   colorGame?: React.ReactNode;
 }
 
-const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLightbox, onRetry, onImageLoad, flash, presence, tournament, onTournamentJoin, onTournamentStart, onTournamentCancel }: {
+const MessageRow = memo(function MessageRow({ m, me, grouped, continues, onLightbox, onRetry, onImageLoad, flash, presence, tournament, onTournamentJoin, onTournamentStart, onTournamentCancel, onViewUser, users }: {
   m: Message; me: any; grouped?: boolean; continues?: boolean; onLightbox: (src: string, name: string) => void; onRetry: (m: Message) => void; onImageLoad?: () => void; flash?: boolean; presence?: "active" | "online" | "offline";
-  tournament?: Tournament; onTournamentJoin?: (id: string) => void; onTournamentStart?: (id: string) => void; onTournamentCancel?: (id: string) => void;
+  tournament?: Tournament; onTournamentJoin?: (id: string) => void; onTournamentStart?: (id: string) => void; onTournamentCancel?: (id: string) => void; onViewUser?: (u: any) => void; users?: { id: string; username: string; online?: boolean }[];
 }) {
   const mine = m.userId === me.id;
   const contentParts = m.content ? m.content.split(/(@[A-Za-z0-9]{3,10})/g) : [];
+  const viewedUser = mine ? undefined : (m.userId ? users?.find((u: any) => u.id === m.userId) : undefined);
+  const onViewUserClick = () => { if (viewedUser) onViewUser?.(viewedUser); };
   return (
     <div id={`msg-${m.id}`} className={`bubble-row${mine ? " mine" : " theirs"}${grouped ? " grouped" : ""}${grouped && !continues ? " last" : ""}${flash ? " flash" : ""}${m.pending ? " pending-msg" : ""}${m.failed ? " failed-msg" : ""}`}>
-      {continues ? <span className="bubble-spacer" aria-hidden /> : <Avatar username={m.username} avatarUrl={m.avatarUrl} presence={presence} rank={m.class} />}
+      {continues ? <span className="bubble-spacer" aria-hidden /> : <div style={{ cursor: viewedUser ? "pointer" : "default" }} onClick={onViewUserClick}><Avatar username={m.username} avatarUrl={m.avatarUrl} presence={presence} rank={m.class} /></div>}
       <div className="bubble-col">
         {!grouped && (
           <div className="msg-head">
-            <span className={`msg-user${mine ? " me" : ""}`}>{m.username}</span>
+            <span className={`msg-user${mine ? " me" : ""}`} style={{ cursor: viewedUser ? "pointer" : "default", textDecoration: viewedUser ? "underline" : "none" }} onClick={onViewUserClick}>{m.username}</span>
             <span className="msg-lvl">Lv {m.level}</span>
             <span className="msg-time">{fmtTime(m.createdAt)}</span>
           </div>
@@ -142,7 +145,7 @@ function TournamentCard({ tournamentId, live, me, onJoin, onStartNow, onCancel }
   );
 }
 
-export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting", users = [], focusMessageId, onFocusHandled, tournaments = {}, onTournamentJoin, onTournamentStart, onTournamentCancel, colorGame }: Props) {
+export default function Chat({ channel, me, messages, setMessages, hasMore, setHasMore, unread, setUnread, typingUser, onLightbox, compact, poll, onVote, onPollExpire, connState = "connecting", users = [], focusMessageId, onFocusHandled, tournaments = {}, onTournamentJoin, onTournamentStart, onTournamentCancel, onViewUser, colorGame }: Props) {
   const isMobile = useIsMobile();
   const [draft, setDraft] = useState("");
   const [staged, setStaged] = useState<File[]>([]);
@@ -408,7 +411,7 @@ export default function Chat({ channel, me, messages, setMessages, hasMore, setH
             && Math.abs(+new Date(next.createdAt) - +new Date(m.createdAt)) < 120_000;
           return <MessageRow key={m.id} m={m} me={me} grouped={grouped} continues={continues} onLightbox={onLightbox} onRetry={onRetry} onImageLoad={handleImgLoad} flash={m.id === flashId} presence={m.userId === me.id || users.some((u) => u.id === m.userId && u.online) ? "online" : "offline"}
             tournament={m.kind === "tournament" && m.meta?.tournamentId ? tournaments[m.meta.tournamentId] : undefined}
-            onTournamentJoin={onTournamentJoin} onTournamentStart={onTournamentStart} onTournamentCancel={onTournamentCancel} />;
+            onTournamentJoin={onTournamentJoin} onTournamentStart={onTournamentStart} onTournamentCancel={onTournamentCancel} onViewUser={onViewUser} users={users} />;
         })}
        </div>
       </div>

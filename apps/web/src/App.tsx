@@ -11,6 +11,7 @@ import TypingGame, { type DuelSignal } from "./components/TypingGame";
 import ColorGame, { type ColorGameSignal } from "./components/ColorGame";
 import { TopPlayerContext, TopGamblerContext } from "./components/Avatar";
 import StagePopup from "./components/StagePopup";
+import ProfilePopup from "./components/ProfilePopup";
 
 export interface DuelInvite { duelId: string; fromUserId: string; fromUsername: string; wager: number; difficulty: string; expiresAt: number }
 export interface DuelSpectate {
@@ -35,6 +36,7 @@ export default function App() {
   const [members, setMembers] = useState<Member[]>([]);
   const [channelUsers, setChannelUsers] = useState<Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>>({});
   const [allUsers, setAllUsers] = useState<any[]>([]);
+  const [viewUser, setViewUser] = useState<User | null>(null);
   const [topGamblerName, setTopGamblerName] = useState<string | null>(null); // #1 by net game EXP (lowercase username)
   const [voicePeers, setVoicePeers] = useState<VoicePeer[]>([]); // peers in MY voice room (mesh sync + call UI)
   const [channelVoicePeers, setChannelVoicePeers] = useState<VoicePeer[]>([]); // peers in the viewed text channel's voice room
@@ -684,6 +686,8 @@ export default function App() {
             onEnter={(c) => selectChannel(c)} onLocked={(c) => setLockedView(c)}
             onProfile={() => setShowProfile(true)} onSettings={() => setShowSettings(true)} onLogout={() => void handleLogout()}
             onProfileChange={async () => { const d = await api.me(); setMe(d.user); }}
+            onViewUser={(u: User) => setViewUser(u)}
+            allUsers={allUsers}
             notifications={notifications} notifUnread={notifUnread} onOpenNotification={openNotification} onMarkAllNotifications={() => void markNotifRead()} />
         )}
         {inVoice && (
@@ -717,6 +721,7 @@ export default function App() {
       {duelInvitePopup}
       {spectatePopup}
       {wordsmith}
+      {viewUser && <ProfilePopup open={true} user={viewUser} me={me} onClose={() => setViewUser(null)} />}
       {(leftOpen || rightOpen) && <div className="drawer-backdrop" onClick={() => { setLeftOpen(false); setRightOpen(false); }} />}
       <aside className={`col-left${leftOpen ? " open" : ""}`} aria-label="Channels">
         <LeftSidebar channels={channels} channelUsers={channelUsers} activeId={activeId} me={me} onSelect={(c) => void selectChannel(c)}
@@ -768,6 +773,7 @@ export default function App() {
             onTournamentStart={(id) => sendWS({ type: "tournament_start_now", tournamentId: id })}
             onTournamentCancel={(id) => sendWS({ type: "tournament_cancel", tournamentId: id })}
             users={allUsers} focusMessageId={focusMsgId} onFocusHandled={() => setFocusMsgId(null)}
+            onViewUser={(u: User) => setViewUser(u)}
             colorGame={colorGame} />
         ) : <div style={{ padding: 30, color: "var(--muted)" }}>Loading channels…</div>}
       </main>
@@ -779,6 +785,7 @@ export default function App() {
         <RightSidebar channelId={activeId} channelName={activeChannel?.display_name ?? ""} me={me}
           members={members} allUsers={allUsers} voicePeers={channelVoicePeers} speakingIds={speakingIds} inVoice={voiceChannelId === activeId}
           onToggleVoice={() => void toggleVoice()} onToggleMute={toggleMute} onToggleDeafen={toggleDeafen} onLeaveVoice={leaveVoice}
+          onViewUser={(u: User) => setViewUser(u)}
           voiceError={voiceError} muted={muted} deafened={deafened}
           music={music} refreshMusic={() => void refreshMusic(activeId)} onLightbox={(src, name) => setLightbox({ src, name })} />
       </aside>
