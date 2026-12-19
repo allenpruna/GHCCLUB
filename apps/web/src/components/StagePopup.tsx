@@ -17,11 +17,12 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
   const [err, setErr] = useState("");           // inline invalid-link message under the input
   const [linkErr, setLinkErr] = useState("");   // modal popup: invalid link
   const [confirmType, setConfirmType] = useState<"queue" | "remove" | null>(null);
-  const [pendingLink, setPendingLink] = useState<{ source: "youtube" | "direct"; source_ref: string; title: string } | null>(null);
+  const [pendingLink, setPendingLink] = useState<{ source: "youtube" | "direct" | "facebook" | "twitch"; source_ref: string; title: string } | null>(null);
   const [pendingRemoveId, setPendingRemoveId] = useState("");   // url waiting to be queued after confirm
   const ytHostRef = useRef<HTMLDivElement>(null);
   const ytPlayerRef = useRef<any>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const posRef = useRef(0);
   const loadedForRef = useRef<string | null>(null);
   const resumeAtRef = useRef(0);
@@ -130,13 +131,22 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
   }, [volume]);
 
   /** Validate a pasted link. Returns { source, source_ref } or null if invalid. */
-  function validateLink(raw: string): { source: "youtube" | "direct"; source_ref: string; title: string } | null {
+  function validateLink(raw: string): { source: "youtube" | "direct" | "facebook" | "twitch"; source_ref: string; title: string } | null {
     const trimmed = raw.trim();
     if (!trimmed) return null;
     const vid = videoIdFromUrl(trimmed);
     if (vid) return { source: "youtube", source_ref: vid, title: "YouTube video" };
+
+    // Facebook video
     try {
       const u = new URL(trimmed);
+      const host = u.hostname.toLowerCase();
+      if (host === "facebook.com" || host === "www.facebook.com" || host === "fb.watch") {
+        return { source: "facebook", source_ref: trimmed, title: "Facebook video" };
+      }
+      if (host === "twitch.tv" || host === "www.twitch.tv") {
+        return { source: "twitch", source_ref: trimmed, title: "Twitch stream" };
+      }
       if (u.protocol === "http:" || u.protocol === "https:") {
         return { source: "direct", source_ref: trimmed, title: u.pathname.split("/").pop() || trimmed };
       }
@@ -144,10 +154,26 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
     return null;
   }
 
+  function iframeSrc(item: StageItem): string {
+    const host = window.location.hostname;
+    if (item.source === "facebook") {
+      return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(item.source_ref)}&show_text=0&width=100%&height=100%`;
+    }
+    if (item.source === "twitch") {
+      const u = new URL(item.source_ref);
+      const parts = u.pathname.split("/").filter(Boolean);
+      if (parts[0] === "videos") {
+        return `https://player.twitch.tv/?video=${parts[1]}&parent=${host}`;
+      }
+      return `https://player.twitch.tv/?channel=${parts[0]}&parent=${host}`;
+    }
+    return item.source_ref;
+  }
+
   async function handleAddUrl() {
     setErr(""); setLinkErr("");
     const v = validateLink(urlInput);
-    if (!v) { setLinkErr("Invalid link. Paste a valid YouTube or direct video URL."); return; }
+    if (!v) { setLinkErr("Invalid link. Paste a valid YouTube, Facebook, Twitch, or direct video URL."); return; }
     setPendingLink(v);
     setConfirmType("queue");
   }
@@ -204,13 +230,22 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
           {np?.source === "youtube" && (
             <div ref={ytHostRef} style={{ width: "100%", height: "100%" }} />
           )}
-          {np && np.source !== "youtube" && (
+          {(np?.source === "facebook" || np?.source === "twitch") && (
+            <iframe
+              ref={iframeRef}
+              src={np ? iframeSrc(np) : ""}
+              style={{ width: "100%", height: "100%", display: "block", border: "none" }}
+              allow="autoplay; fullscreen"
+              allowFullScreen
+            />
+          )}
+          {np && np.source === "direct" && (
             <video ref={videoRef} autoPlay playsInline style={{ width: "100%", height: "100%", display: "block" }} />
           )}
           {!np && (
             <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
               <span style={{ fontSize: 40, marginBottom: 8 }}>🎬</span>
-              <div>Nothing playing yet. Add a YouTube link or video URL to start the stage.</div>
+              <div>Nothing playing yet. Add a YouTube, Facebook, Twitch, or video URL to start the stage.</div>
             </div>
           )}
           {err && <div style={{ position: "absolute", bottom: 12, left: 0, right: 0, color: "#ff8a8a", fontSize: 12, textAlign: "center" }}>{err}</div>}
