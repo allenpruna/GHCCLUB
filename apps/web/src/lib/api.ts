@@ -1,4 +1,4 @@
-export interface User { id: string; username: string; role: string; exp: number; level: number; avatarUrl?: string | null; levelProgress?: number; levelCurrentExp?: number; levelNextExp?: number; class?: string; joinedAt?: string | null }
+export interface User { id: string; username: string; role: string; exp: number; level: number; avatarUrl?: string | null; coverImage?: string | null; bio?: string | null; socialLinks?: Record<string, string> | null; levelProgress?: number; levelCurrentExp?: number; levelNextExp?: number; class?: string; joinedAt?: string | null }
 export interface Channel { id: string; display_name: string; description: string; required_exp: number; unlocked: boolean; remainingExp?: number }
 export interface Attachment { id: string; kind: "image" | "file" | "audio"; filename: string; mimeType: string; sizeBytes: number; url: string; thumbUrl: string | null; width?: number | null; height?: number | null }
 export interface Message { id: string; channelId: string; userId: string; username: string; role: string; avatarUrl?: string | null; level: number; exp?: number; class?: string; content: string; createdAt: string; editedAt?: string | null; clientMsgId?: string | null; attachments: Attachment[]; pending?: boolean; failed?: string; localFiles?: File[]; kind?: string; meta?: { tournamentId?: string } }
@@ -68,6 +68,13 @@ export const api = {
     const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error ?? "Upload failed"); return d as { avatarUrl: string };
   },
   deleteAvatar: () => req("/api/me/avatar", { method: "DELETE" }),
+  updateProfile: (b: { bio?: string | null; socialLinks?: Record<string, string> | null }) => req("/api/me/profile", { method: "PUT", body: JSON.stringify(b) }),
+  uploadCover: async (file: File) => {
+    const fd = new FormData(); fd.append("file", file, file.name);
+    const res = await fetch("/api/me/cover", { method: "POST", credentials: "include", body: fd });
+    const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error ?? "Upload failed"); return d as { coverUrl: string };
+  },
+  deleteCover: () => req("/api/me/cover", { method: "DELETE" }),
   vapidPublicKey: () => req<{ publicKey: string }>("/api/push/vapid-public-key"),
   pushSubscribe: (sub: any) => req("/api/push/subscribe", { method: "POST", body: JSON.stringify(sub) }),
   adminUsers: () => req<{ users: any[] }>("/api/admin/users"),

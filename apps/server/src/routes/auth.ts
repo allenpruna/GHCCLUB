@@ -126,9 +126,51 @@ export async function authRoutes(app: FastifyInstance) {
     return { settings: clean };
   });
 
+  app.put("/api/me/profile", { preHandler: requireAuth }, async (req, reply) => {
+    const u = currentUser(req);
+    const body = z.object({ bio: z.string().max(500).optional().nullable(), socialLinks: z.record(z.string()).optional().nullable() }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: "Invalid profile" });
+    const { bio, socialLinks } = body.data;
+    const updates: string[] = [];
+    const vals: any[] = [];
+    if (bio !== undefined) { updates.push(`bio=$${updates.length + 1}`); vals.push(bio); }
+    if (socialLinks !== undefined) { updates.push(`social_links=$${updates.length + 1}`); vals.push(JSON.stringify(socialLinks)); }
+    if (updates.length === 0) return reply.code(400).send({ error: "Nothing to update" });
+    vals.push(u.id);
+    await q(`UPDATE users SET ${updates.join(",")}, updated_at=now() WHERE id=$${updates.length + 1}`, vals);
+    return { ok: true };
+  });
+
+  app.post("/api/me/cover", { preHandler: requireAuth }, async (req, reply) => {
+    const u = currentUser(req);
+    if (!req.isMultipart()) return reply.code(400).send({ error: "Upload an image file" });
+    let buf: Buffer | null = null;
+    for await (const part of req.parts()) {
+      if (part.type === "file" && (part.fieldname === "file" || part.fieldname === "cover")) buf = await part.toBuffer();
+    }
+    if (!buf || !buf.length) return reply.code(400).send({ error: "No image received" });
+    if (buf.length > config.maxUploadBytes) return reply.code(413).send({ error: "Cover image must be 25 MB or smaller" });
+    const s = sniff(buf);
+    if (!s || s.kind !== "image") return reply.code(415).send({ error: "Only PNG, JPEG, GIF, WebP images are allowed" });
+    const key = `${crypto.randomUUID()}.webp`;
+    let data: Buffer;
+    try {
+      const src = isHeic(buf) ? await heicToJpeg(buf) : buf;
+      data = await sharp(src).rotate().resize(1200, 400, { fit: "cover", position: "centre" }).webp({ quality: 82 }).toBuffer();
+    } catch { return reply.code(415).send({ error: "Could not read that image" }); }
+    await q(`UPDATE users SET cover_image_key=$2, cover_image_data=$3, updated_at=now() WHERE id=$1`, [u.id, key, data]);
+    return { coverUrl: `/api/covers/${key}` };
+  });
+
+  app.delete("/api/me/cover", { preHandler: requireAuth }, async (req, reply) => {
+    const u = currentUser(req);
+    await q(`UPDATE users SET cover_image_key=NULL, cover_image_data=NULL, updated_at=now() WHERE id=$1`, [u.id]);
+    return { ok: true };
+  });
+
   app.get("/api/me/profile", { preHandler: requireAuth }, async (req) => {
     const u = currentUser(req);
-    const usr = (await q(`SELECT id,username,role,exp,level,joined_at FROM users WHERE id=$1`, [u.id])).rows[0];
+    const usr = (await q(`SELECT id,username,role,exp,level,joined_at,bio,cover_image_key,social_links FROM users WHERE id=$1`, [u.id])).rows[0];
     const stats = (await q(`SELECT
         (SELECT count(*) FROM messages WHERE user_id=$1) AS messages,
         (SELECT coalesce(sum(extract(epoch FROM (coalesce(left_at,now())-joined_at))),0) FROM voice_sessions WHERE user_id=$1) AS voice_seconds,
@@ -186,6 +228,9 @@ export function publicUser(u: any) {
   const lvl = levelForExp(u.exp ?? 0);
   return { id: u.id, username: u.username, role: u.role, exp: u.exp, level: u.level ?? lvl.level,
     avatarUrl: u.avatar_key ? `/api/avatars/${u.avatar_key}` : (u.avatarUrl ?? null),
+    coverImage: u.cover_image_key ? `/api/covers/${u.cover_image_key}` : null,
+    bio: u.bio ?? null,
+    socialLinks: u.social_links ?? {},
     levelProgress: lvl.progress, levelCurrentExp: lvl.currentExp, levelNextExp: lvl.nextLevelExp,
     class: classForExp(u.exp ?? 0), joinedAt: u.joined_at ?? u.joinedAt ?? null };
 }

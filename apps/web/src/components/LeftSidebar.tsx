@@ -3,6 +3,7 @@ import { type Channel, type Notif } from "../lib/api";
 import Avatar from "./Avatar";
 import GlitchLogo from "./GlitchLogo";
 import NotificationsPanel from "./NotificationsPanel";
+import ProfilePopup from "./ProfilePopup";
 
 interface Props {
   channels: Channel[]; channelUsers?: Record<string, { userId: string; username: string; avatarUrl?: string | null; inVoice?: boolean; muted?: boolean }[]>; activeId: string; me: any; onSelect: (c: Channel) => void;
@@ -77,19 +78,7 @@ interface Props {
       </div>
 
       {showProfilePopup && (
-        <>
-          <div className="overlay" onClick={() => setShowProfilePopup(false)}>
-            <div className="modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
-              <div className="modal-head" style={{ justifyContent: "center" }}><h2>Profile</h2></div>
-              <div className="modal-body" style={{ padding: 20, textAlign: "center" }}>
-                <p style={{ margin: 0, color: "var(--text)" }}>Profile popup coming soon.</p>
-              </div>
-              <div style={{ padding: 12, display: "flex", justifyContent: "flex-end" }}>
-                <button className="mini-btn" onClick={() => setShowProfilePopup(false)}>Close</button>
-              </div>
-            </div>
-          </div>
-        </>
+        <ProfilePopup open={showProfilePopup} user={p.me} me={p.me} onClose={() => setShowProfilePopup(false)} />
       )}
     </>
   );

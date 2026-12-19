@@ -52,6 +52,17 @@ export async function fileRoutes(app: FastifyInstance) {
     reply.header("Content-Type", "image/webp").header("Cache-Control", "private, max-age=86400");
     return reply.send(fs.createReadStream(p));
   });
+
+  // Profile cover images (wide WebP stored in DB).
+  app.get("/api/covers/:key", { preHandler: requireAuth }, async (req, reply) => {
+    const key = (req.params as any).key as string;
+    if (!safeKey(key)) return reply.code(400).send({ error: "Bad key" });
+    const row = (await q(`SELECT cover_image_data FROM users WHERE cover_image_key=$1`, [key])).rows[0];
+    if (row?.cover_image_data) {
+      return reply.header("Content-Type", "image/webp").header("Cache-Control", "private, max-age=86400").send(row.cover_image_data);
+    }
+    return reply.code(404).send({ error: "Not found" });
+  });
   app.get("/api/files/:key", { preHandler: requireAuth }, async (req, reply) => {
     const key = (req.params as any).key as string;
     if (!safeKey(key)) return reply.code(400).send({ error: "Bad key" });
