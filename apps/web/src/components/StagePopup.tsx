@@ -70,7 +70,7 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
             width: "100%", height: "100%", videoId: item.source_ref,
             playerVars: { autoplay: 0, controls: 0, showinfo: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0 },
             events: {
-              onReady: (e: any) => { const cur = state?.nowPlaying; if (cur?.source === "youtube") syncYt(e.target, cur); },
+              onReady: (e: any) => { const cur = state?.nowPlaying; if (cur?.source === "youtube") { syncYt(e.target, cur); e.target.hideControls?.(); } },
               onStateChange: (e: any) => {
                 const cur = state?.nowPlaying;
                 if (cur?.source !== "youtube") return;
@@ -118,6 +118,7 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
         if (Math.abs(cur - pos) > 2.5) player.seekTo(pos, true);
       }
       if (wantPlay) player.playVideo();
+      player.hideControls?.();
     } catch {}
   }
 
