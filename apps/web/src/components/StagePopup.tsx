@@ -223,10 +223,10 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
   );
 
   const modalContent = (
-    <div className="overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ width: "90vw", height: "90vh", maxWidth: "90vw", maxHeight: "90vh", overflow: "hidden", position: "relative" }}>
+      <div className="overlay" onClick={onClose}>
+        <div className="modal stage-modal" onClick={(e) => e.stopPropagation()} style={{ width: "90vw", height: "90vh", maxWidth: "90vw", maxHeight: "90vh", overflow: "hidden", position: "relative" }}>
         {/* Player fills entire popup */}
-        <div style={{ width: "100%", height: "100%", background: "#000", overflow: "hidden" }}>
+        <div className="stage-player-container" style={{ width: "100%", height: "100%", background: "#000", overflow: "hidden" }}>
           {np?.source === "youtube" && (
             <div ref={ytHostRef} style={{ width: "100%", height: "100%" }} />
           )}
@@ -267,7 +267,7 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
         </div>
 
         {/* Bottom-right: scrollable queue container + queue controls */}
-        <div style={{ position: "absolute", bottom: 0, right: 0, width: "42vw", maxWidth: "42vw", zIndex: 5, background: "rgba(0,0,0,.35)", borderRadius: "12px 0 0 12px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+        <div className="stage-queue-panel" style={{ position: "absolute", bottom: 0, right: 0, width: "42vw", maxWidth: "42vw", zIndex: 5, background: "rgba(0,0,0,.35)", borderRadius: "12px 0 0 12px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
           <div style={{ overflowY: "auto", flex: 1, padding: "8px 10px" }}>
             <div style={{ fontWeight: 600, fontSize: 12.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>Queue ({state?.queue.length ?? 0})</div>
             {(state?.queue ?? []).map((item) => (
