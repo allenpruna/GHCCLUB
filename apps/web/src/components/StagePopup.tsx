@@ -259,8 +259,8 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
           Stage
         </div>
 
-        {/* Bottom-left: volume control */}
-        <div className="stage-volume-control" style={{ position: "absolute", bottom: 12, left: 12, zIndex: 5, display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.35)", borderRadius: 8, padding: "6px 10px" }}>
+        {/* Bottom-left: volume control (desktop) */}
+        <div className="stage-volume-control stage-volume-desktop" style={{ position: "absolute", bottom: 12, left: 12, zIndex: 5, display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.35)", borderRadius: 8, padding: "6px 10px" }}>
           <span style={{ fontSize: 11, color: "var(--muted)" }}>Vol</span>
           <input type="range" min={0} max={100} step={1} value={volume} onChange={(e) => setVolume(parseInt(e.target.value, 10))} style={{ width: 110 }} />
           <span style={{ fontSize: 11, color: "var(--text)", fontWeight: 600, minWidth: 20, textAlign: "right" }}>{volume}%</span>
@@ -278,6 +278,12 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
                 <button className="mini-btn" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => { setPendingRemoveId(item.id); setConfirmType("remove"); }} disabled={!isStaff && item.requested_by !== me.id} title="Remove">✕</button>
               </div>
             ))}
+          </div>
+          {/* Mobile volume control (shown above input field on mobile) */}
+          <div className="stage-volume-control stage-volume-mobile" style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.35)", borderRadius: 8, padding: "6px 10px" }}>
+            <span style={{ fontSize: 11, color: "var(--muted)" }}>Vol</span>
+            <input type="range" min={0} max={100} step={1} value={volume} onChange={(e) => setVolume(parseInt(e.target.value, 10))} style={{ width: 110 }} />
+            <span style={{ fontSize: 11, color: "var(--text)", fontWeight: 600, minWidth: 20, textAlign: "right" }}>{volume}%</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderTop: "1px solid rgba(255,255,255,.12)" }}>
             <div style={{ width: "100%", display: "flex", alignItems: "center", gap: 6 }}>
