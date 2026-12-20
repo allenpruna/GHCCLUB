@@ -243,7 +243,7 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
             <video ref={videoRef} autoPlay playsInline style={{ width: "100%", height: "100%", display: "block" }} />
           )}
           {!np && (
-            <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
+            <div className="stage-nothing-playing" style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
               <span style={{ fontSize: 40, marginBottom: 8 }}>🎬</span>
               <div>Nothing playing yet. Add a YouTube, Facebook, Twitch, or video URL to start the stage.</div>
             </div>
@@ -280,9 +280,9 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
             ))}
           </div>
           {/* Mobile volume control (shown above input field on mobile) */}
-          <div className="stage-volume-control stage-volume-mobile" style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.35)", borderRadius: 8, padding: "6px 10px" }}>
+          <div className="stage-volume-control stage-volume-mobile" style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.35)", borderRadius: 8, padding: "6px 10px", width: "100%" }}>
             <span style={{ fontSize: 11, color: "var(--muted)" }}>Vol</span>
-            <input type="range" min={0} max={100} step={1} value={volume} onChange={(e) => setVolume(parseInt(e.target.value, 10))} style={{ width: 110 }} />
+            <input type="range" min={0} max={100} step={1} value={volume} onChange={(e) => setVolume(parseInt(e.target.value, 10))} style={{ flex: 1 }} />
             <span style={{ fontSize: 11, color: "var(--text)", fontWeight: 600, minWidth: 20, textAlign: "right" }}>{volume}%</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderTop: "1px solid rgba(255,255,255,.12)" }}>
