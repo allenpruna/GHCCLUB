@@ -258,6 +258,7 @@ export default function StagePopup({ stage: stageProp, open, channelId, me, onCl
         <div className="stage-label" style={{ position: "absolute", top: 10, left: 10, zIndex: 5, fontWeight: 700, fontSize: 14, color: "var(--text)" }}>
           Stage
         </div>
+        <button className="stage-close-mobile" onClick={onClose} aria-label="Close stage">✕</button>
 
         {/* Bottom-left: volume control (desktop) */}
         <div className="stage-volume-control stage-volume-desktop" style={{ position: "absolute", bottom: 12, left: 12, zIndex: 5, display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,.35)", borderRadius: 8, padding: "6px 10px" }}>
